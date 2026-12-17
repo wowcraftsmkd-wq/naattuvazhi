@@ -25,6 +25,6 @@ export const TOWN_EVENTS = [
 // Owners send their shop details from inside the game. Creator Kerala approves them on dashboard.html.
 // ADMIN_PK is the public half of the dashboard key (made once on the admin's phone on dashboard.html).
 // Only decisions signed by this key count; until it is set, requests can't be sent yet.
-export const ADMIN_PK = null;
+export const ADMIN_PK = '07eaf916f08dd0d18823ce157de28ef4fdc8f7e566491035ca1e2006fb082857';
 // Offer ids taken down by hand.
 export const REMOVED = [];
