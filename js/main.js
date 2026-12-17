@@ -311,6 +311,7 @@ function updateTraffic(dt = 0.016) {
     const lane = n.path.hw * (n.kind === 'bus' ? 0.5 : 0.55);
     n.pos.x += n.dir.z * lane; n.pos.z += -n.dir.x * lane; // keep left, as in India
     n.mesh.position.copy(n.pos); n.mesh.rotation.y = Math.atan2(n.dir.x, n.dir.z);
+    if (n.knock) { const kn = n.knock; kn.t = Math.max(0, kn.t - dt * 0.6); const e = kn.t; n.mesh.position.x += kn.x * e; n.mesh.position.z += kn.z * e; n.mesh.rotation.y += kn.r * e; n.pos.x += kn.x * e; n.pos.z += kn.z * e; if (!e) n.knock = null; }
     if (n.mesh.userData.wheels) n.mesh.userData.wheels.forEach(w => w.rotation.x = T * n.speed * 2);
   }
 }
@@ -333,6 +334,7 @@ function enterVehicle(v) {
   if (me.bus || me.room) return; if (me.char.userData.held) { toast('കയ്യിലുള്ളത് കഴിച്ച് തീർത്തു 😋'); finishFood(); }
   me.veh = v; v.driver = ACC.pid; v.speed = 0; me.char.parent?.remove(me.char); rebuildMyChar();
   drive.type = v.type; drive.grip = STEER[v.type].grip; drive.max = STEER[v.type].max; drive.ang = 0;
+  outState = ''; v.pull = false; updateOutBtn(v);
   document.body.classList.add('driving'); $('bVeh').classList.add('on'); $('speed').classList.remove('hidden'); sfx.door(); engineOn(v.type);
   if (cam.first) setFirst(true);
   if (v.type === 'bus') toast('ബസ് ഓടിക്കുന്നു 🚌 വലിയ വണ്ടിയാണ്, പതുക്കെ തിരിക്കൂ');
@@ -457,7 +459,7 @@ function setupInput() {
   hold($('sL'), () => { input.sl = 1; $('sL').classList.add('on'); }, () => { input.sl = 0; $('sL').classList.remove('on'); });
   hold($('sR'), () => { input.sr = 1; $('sR').classList.add('on'); }, () => { input.sr = 0; $('sR').classList.remove('on'); });
   $('bSteer').onclick = nextSteerStyle; setSteerStyle(steerStyle === 'tilt' ? 'btn' : steerStyle);
-  $('bRepair').onclick = repairVeh;
+  $('bRepair').onclick = repairVeh; $('bOut').onclick = outButton;
   $('bView').onclick = () => setFirst(!cam.first);
   $('bChat').onclick = openChat; $('bRace').onclick = racePanel; $('bBus').onclick = busPanel;
   $('bShare').onclick = sharePanel; $('bMenu').onclick = menuPanel; $('panelX').onclick = closePanel;
@@ -487,13 +489,17 @@ const drive = { ang: 0, held: false, max: 2.6, grip: 'wheel', type: 'car' };
 function setupDrive() {
   const cv = $('driveCv'); let pid = null, last = 0, startX = 0, base = 0;
   const center = () => { const r = cv.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
-  cv.addEventListener('pointerdown', e => { e.preventDefault(); pid = e.pointerId; cv.setPointerCapture(pid); drive.held = true; const [cx, cy] = center(); last = Math.atan2(e.clientX - cx, -(e.clientY - cy)); startX = e.clientX; base = drive.ang; resumeAudio(); });
+  let downT = 0, downXY = [0, 0];
+  cv.addEventListener('pointerdown', e => { e.preventDefault(); if (steerStyle !== 'wheel') { horn(); return; } downT = performance.now(); downXY = [e.clientX, e.clientY]; pid = e.pointerId; cv.setPointerCapture(pid); drive.held = true; const [cx, cy] = center(); last = Math.atan2(e.clientX - cx, -(e.clientY - cy)); startX = e.clientX; base = drive.ang; resumeAudio(); });
   cv.addEventListener('pointermove', e => {
     if (e.pointerId !== pid) return;
     if (drive.grip === 'wheel') { const [cx, cy] = center(); const a = Math.atan2(e.clientX - cx, -(e.clientY - cy)); let d = a - last; if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; last = a; drive.ang = clamp(drive.ang + d, -drive.max, drive.max); }
     else drive.ang = clamp(base + (e.clientX - startX) / 90 * drive.max, -drive.max, drive.max);
   });
-  const up = e => { if (e.pointerId !== pid) return; pid = null; drive.held = false; };
+  const up = e => { if (e.pointerId !== pid) return; pid = null; drive.held = false;
+    // a quick tap on the middle of the wheel sounds the horn, as in a real car
+    const r = cv.getBoundingClientRect(), [cx, cy] = center();
+    if (performance.now() - downT < 280 && Math.hypot(e.clientX - downXY[0], e.clientY - downXY[1]) < 10 && Math.hypot(downXY[0] - cx, downXY[1] - cy) < r.width * 0.24) horn(); };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 }
 // returns -1..1 (right is positive) and lets the wheel turn back by itself when let go
@@ -542,7 +548,7 @@ function drawDrive() {
     if (!bus) { g.strokeStyle = '#5a5a5a'; g.lineWidth = 22; for (const a of [-2.6, -0.54]) { g.beginPath(); g.arc(0, 0, R, a, a + 0.5); g.stroke(); } } // leather grips
     g.strokeStyle = '#2d2d2d'; g.lineWidth = bus ? 10 : 16; const spokes = bus ? [0, Math.PI / 2, Math.PI, -Math.PI / 2] : [-Math.PI / 2 - 0.25, Math.PI / 2 + 0.25, Math.PI];
     for (const a of spokes) { g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.cos(a) * (R - 6), Math.sin(a) * (R - 6) * (bus ? 1 : 1)); g.stroke(); }
-    g.fillStyle = '#262626'; g.beginPath(); g.arc(0, 0, bus ? 26 : 30, 0, 7); g.fill(); g.fillStyle = '#9aa3ad'; g.font = '700 16px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(bus ? 'BUS' : t === 'jeep' ? '4x4' : '●', 0, 1);
+    g.fillStyle = '#262626'; g.beginPath(); g.arc(0, 0, bus ? 26 : 30, 0, 7); g.fill(); g.fillStyle = '#9aa3ad'; g.font = '700 16px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('📯', 0, 1);
     g.fillStyle = '#ffc93c'; g.fillRect(-5, -R - 11, 10, 22); // top mark shows how far it is turned
   } else {
     g.rotate(drive.ang * 0.9); const auto = t === 'auto'; const L = auto ? 92 : 100;
@@ -552,6 +558,7 @@ function drawDrive() {
     g.strokeStyle = '#333'; g.lineWidth = 4; for (const sx of [-1, 1]) { g.beginPath(); g.moveTo(sx * (L - 40), -4); g.lineTo(sx * (L - 6), -16); g.stroke(); } // brake levers
     if (auto) { g.fillStyle = '#222'; g.fillRect(-22, -6, 44, 30); g.fillStyle = '#f6c90e'; g.fillRect(-18, -2, 36, 10); }
     else { g.fillStyle = '#1c1c1c'; g.beginPath(); g.ellipse(0, -10, 30, 22, 0, 0, 7); g.fill(); g.strokeStyle = '#e63946'; g.lineWidth = 3; g.beginPath(); g.arc(0, -10, 16, Math.PI, Math.PI + 1.2 + Math.min(1.9, Math.abs(me.veh?.speed || 0) / 16)); g.stroke(); }
+    g.rotate(-drive.ang * 0.9); g.font = '28px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('📯', 0, 52); // tap the handle for the horn
   }
   g.restore();
 }
@@ -1013,11 +1020,11 @@ function followRoad(v, want) {
   }
   if (best) v.lastRoad = best.r; return best;
 }
-function assistSteer(v, dt) {
+function assistSteer(v, dt, side) {
   const w = me.wp && driveMode === 'auto' ? (() => { const dx = me.wp.x - v.x, dz = me.wp.z - v.z, L = Math.hypot(dx, dz) || 1; return [dx / L, dz / L]; })() : null;
   const f = followRoad(v, w); if (!f) return null;
   const look = 7 + Math.abs(v.speed) * 0.55; const a = aheadOnRoad(f.r, f.si, f.t, f.fwd, look);
-  const lane = f.r.lane ? 0 : Math.min(f.r.hw * 0.5, Math.max(0, f.r.hw - 1.2));
+  const lane = side ? Math.max(0, f.r.hw - (HALFW[v.type] || 0.9) - 0.15) : f.r.lane ? 0 : Math.min(f.r.hw * 0.5, Math.max(0, f.r.hw - 1.2));
   const tx = a.x + a.dz * lane, tz = a.z - a.dx * lane;
   let err = Math.atan2(tx - v.x, tz - v.z) - v.yaw; err = Math.atan2(Math.sin(err), Math.cos(err));
   return { s: clamp(-err * 2.4, -1, 1), err };
@@ -1085,7 +1092,19 @@ function driveStep(v, inp, dt, ix, iy) {
   if (as && !userSteering && (driveMode === 'auto' || Math.abs(as.err) < 0.7)) { const k = driveMode === 'auto' ? 1 : 0.7; s = as.s * k; drive.ang += (s * drive.max - drive.ang) * Math.min(1, dt * 5); }
   // pedals: accelerator goes forward; brake slows you, and once stopped, holding it backs you up (R)
   let gas = iy > 0.1 ? iy : 0, brk = iy < -0.1 ? -iy : 0; if (inp.brake) brk = 1;
-  if (driveMode === 'auto' && !frozen && !(brk && v.speed <= 0.3)) {
+  // pull over: steer to the left edge, slow down, stop, then get out
+  if (v.pull) {
+    if (gas || brk && v.speed < 0.3) { v.pull = false; updateOutBtn(v); }
+    else {
+      const ps = Math.abs(v.speed) > 0.8 ? assistSteer(v, dt, true) : null; if (ps) { s = ps.s; drive.ang += (s * drive.max - drive.ang) * Math.min(1, dt * 5); }
+      gas = 0; brk = v.speed > 4 ? 0.55 : v.speed > 0.3 ? 0.3 : 0;
+      if (Math.abs(v.speed) < 0.3) { v.speed = 0; v.pull = false; toast('വണ്ടി സൈഡാക്കി 🅿️'); setTimeout(() => { if (me.veh === v && Math.abs(v.speed) < 0.5) exitVehicle(); }, 350); }
+    }
+  }
+  // pedals press in smoothly, so speed rises and falls smoothly too
+  v.gasL = (v.gasL || 0) + (gas - (v.gasL || 0)) * Math.min(1, dt * (gas > (v.gasL || 0) ? 3.5 : 8)); v.brkL = (v.brkL || 0) + (brk - (v.brkL || 0)) * Math.min(1, dt * (brk > (v.brkL || 0) ? 6 : 10));
+  gas = v.gasL < 0.02 ? 0 : v.gasL; const brkRaw = brk; brk = v.brkL < 0.02 ? 0 : v.brkL;
+  if (driveMode === 'auto' && !frozen && !v.pull && !(brk && v.speed <= 0.3)) {
     let tgt = Math.min(spec.maxF * 0.55, v.type === 'bus' ? 11 : 14) * (1 - Math.min(0.6, Math.abs(as?.err || 0) * 1.2));
     if (trafficAhead(v, 10 + Math.abs(v.speed))) tgt = 0;
     if (me.wp && Math.hypot(me.wp.x - v.x, me.wp.z - v.z) < 18 && !me.job) tgt = 0;
@@ -1093,7 +1112,7 @@ function driveStep(v, inp, dt, ix, iy) {
     gas = v.speed < tgt - 0.5 ? 1 : 0; brk = v.speed > tgt + 1 ? Math.max(brk, 0.5) : brk;
   }
   const dead = (v.dmg || 0) >= 100; const maxF = spec.maxF * (dead ? 0.25 : 1); const GB = GEARS[v.type] || GEARS.car;
-  if (Math.abs(v.speed) < 0.3 && brk) v.stopT = (v.stopT || 0) + dt; else if (!brk) v.stopT = 0;
+  if (Math.abs(v.speed) < 0.3 && brkRaw) v.stopT = (v.stopT || 0) + dt; else if (!brkRaw) v.stopT = 0;
   const rev = v.speed < -0.2 || (brk && v.stopT > 0.35);
   // gearbox: 1st pulls hard, each higher gear pulls less, so speed keeps building while you hold the accelerator
   v.g ||= 1; const tops = GB.tops; const sp = Math.max(0, v.speed);
@@ -1136,9 +1155,17 @@ function driveStep(v, inp, dt, ix, iy) {
   $('spdN').textContent = Math.round(Math.abs(v.speed) * 3.6);
   $('gear').textContent = rev ? 'R' : Math.abs(v.speed) < 0.3 && !gas ? 'N' : v.g; $('gear').className = rev ? 'r' : ''; drawDial(v, spec, rev);
   const d = v.dmg || 0; $('dmgBar').style.width = d + '%'; $('dmgBar').style.background = d > 70 ? '#ef476f' : d > 40 ? '#ffb703' : '#06d6a0';
-  $('bRepair').classList.toggle('hidden', d < 40);
+  $('bRepair').classList.toggle('hidden', d < 40); updateOutBtn(v);
   if (d > 40 && Math.random() < dt * (d / 25)) puff(v.x + Math.sin(v.yaw) * (spec.len || 3) * 0.45, (v.type === 'bus' ? 2.2 : 1.1), v.z + Math.cos(v.yaw) * (spec.len || 3) * 0.45, d >= 100 ? '#333' : '#999');
 }
+
+// one clear button: moving = pull over and get out, stopped = get out
+let outState = '';
+function updateOutBtn(v) {
+  const st = v.pull ? 'pull' : Math.abs(v.speed) < 1.4 ? 'out' : 'park'; if (st === outState) return; outState = st;
+  const b = $('bOut'); b.textContent = st === 'out' ? '🚪 ഇറങ്ങാം' : st === 'pull' ? '🅿️ സൈഡാക്കുന്നു…' : '🅿️ സൈഡാക്കി ഇറങ്ങാം'; b.className = 'outb ' + st;
+}
+function outButton() { const v = me.veh; if (!v) return; if (Math.abs(v.speed) < 1.4) { v.speed = 0; exitVehicle(); } else { v.pull = !v.pull; updateOutBtn(v); } }
 
 // ================= CRASHES between vehicles =================
 // every vehicle is a few circles along its length; when two overlap they bounce apart
@@ -1160,7 +1187,7 @@ function vehicleHits(v, spec) {
     v.x += best.nx * best.pen * share; v.z += best.nz * best.pen * share;
     const rvx = v.speed * hx - ovx, rvz = v.speed * hz - ovz; const impact = -(rvx * best.nx + rvz * best.nz);
     if (impact > 0) {
-      v.speed += 1.25 * impact * (best.nx * hx + best.nz * hz);
+      v.speed += 1.4 * impact * (best.nx * hx + best.nz * hz);
       v.yawV = (v.yawV || 0) + (best.nx * hz - best.nz * hx) * impact * 0.08; // a side hit spins you a little
       if (impact > 2.2) crash(v, impact, best.px, best.pz);
       onHit?.fn(best, impact);
@@ -1169,7 +1196,7 @@ function vehicleHits(v, spec) {
   for (const n of npcs) {
     const sp = n.hold > 0 ? 0 : n.speed; const big = n.kind === 'bus';
     test(n.pos.x, n.pos.z, n.mesh.rotation.y, big ? [-4.2, -1.4, 1.4, 4.2] : n.kind === 'bike' ? [0] : [-0.6, 0.6], big ? 1.5 : n.kind === 'bike' ? 0.9 : 1.1, n.dir.x * sp, n.dir.z * sp,
-      { share: 1, fn: (b, imp) => { if (imp > 1.5) { n.hold = Math.max(n.hold || 0, 2.5); if (!n.honkT || performance.now() - n.honkT > 3000) { n.honkT = performance.now(); setTimeout(() => sfx.horn(n.kind, 0.7), 350); } } } });
+      { share: 1, fn: (b, imp) => { n.knock = { x: -b.nx * Math.min(1.6, imp * 0.12), z: -b.nz * Math.min(1.6, imp * 0.12), r: (Math.random() - 0.5) * Math.min(0.6, imp * 0.05), t: 1 }; if (imp > 1.5) { n.hold = Math.max(n.hold || 0, 2.5); if (!n.honkT || performance.now() - n.honkT > 3000) { n.honkT = performance.now(); setTimeout(() => sfx.horn(n.kind, 0.7), 350); } } } });
   }
   for (const o of vehicles) {
     if (o === v || !o.mesh.visible) continue; const os = VEHICLES[o.type];
@@ -1195,7 +1222,9 @@ let crashT = 0, crashTold = 0;
 function crash(v, impact, x, z) {
   const now = performance.now(); if (now - crashT < 250) return; crashT = now;
   const k = Math.min(1, impact / 14);
-  sfx.crash(k); cam.shake = Math.max(cam.shake || 0, 0.12 + k * 0.6);
+  sfx.crash(k); cam.shake = Math.max(cam.shake || 0, 0.25 + k * 0.9);
+  const fl = $('hitFlash'); if (fl) { fl.style.opacity = (0.25 + k * 0.5).toFixed(2); setTimeout(() => fl.style.opacity = 0, 90); }
+  for (let i = 0; i < 3 + k * 8; i++) shard(x, 0.9, z);
   try { navigator.vibrate?.(Math.round(40 + k * 160)); } catch { }
   v.dmg = Math.min(100, (v.dmg || 0) + impact * 1.4);
   for (let i = 0; i < 6 + k * 14; i++) spark(x, 0.7 + Math.random() * 0.6, z, k);
@@ -1211,6 +1240,7 @@ function repairVeh() {
 const fxs = []; let fxGeo = null;
 function fxMesh(color, size) { fxGeo ||= new THREE.BoxGeometry(1, 1, 1); const m = new THREE.Mesh(fxGeo, new THREE.MeshBasicMaterial({ color, transparent: true })); m.scale.setScalar(size); scene.add(m); return m; }
 function spark(x, y, z, k) { if (fxs.length > 120) return; const m = fxMesh(Math.random() < 0.5 ? '#ffd166' : '#ff8c1a', 0.08 + Math.random() * 0.06); m.position.set(x, y, z); fxs.push({ m, vx: (Math.random() - 0.5) * 9 * (0.5 + k), vy: 2 + Math.random() * 5, vz: (Math.random() - 0.5) * 9 * (0.5 + k), life: 0.35 + Math.random() * 0.3, g: 14 }); }
+function shard(x, y, z) { if (fxs.length > 120) return; const m = fxMesh(Math.random() < 0.6 ? '#bfe3ff' : '#6b7280', 0.07 + Math.random() * 0.08); m.position.set(x, y, z); fxs.push({ m, vx: (Math.random() - 0.5) * 6, vy: 1 + Math.random() * 3, vz: (Math.random() - 0.5) * 6, life: 1.2, g: 12 }); }
 function puff(x, y, z, color) { if (fxs.length > 120) return; const m = fxMesh(color, 0.35); m.material.opacity = 0.55; m.position.set(x + (Math.random() - 0.5) * 0.4, y, z + (Math.random() - 0.5) * 0.4); fxs.push({ m, vx: (Math.random() - 0.5) * 0.6, vy: 1.2, vz: (Math.random() - 0.5) * 0.6, life: 1.4, g: -0.3, grow: 1.4 }); }
 function updateFx(dt) {
   for (let i = fxs.length - 1; i >= 0; i--) {

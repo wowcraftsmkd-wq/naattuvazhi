@@ -108,11 +108,11 @@ body[data-steer="btn"] #driveCv { width: 96px; height: 96px; pointer-events: non
 body[data-steer="btn"] #steerArr { display: flex; }
 body[data-steer="tilt"] #driveCv { width: 130px; height: 130px; pointer-events: none; }
 body.driving #pedals { display: grid; grid-template-columns: auto auto; grid-template-rows: auto auto; gap: 12px; align-items: end; position: absolute; right: calc(12px + env(safe-area-inset-right)); bottom: calc(12px + env(safe-area-inset-bottom)); pointer-events: auto; }
-.repair { grid-column: 1; grid-row: 1; width: 56px; height: 56px; border-radius: 50%; font-size: 26px; background: #ffb703; justify-self: center; animation: pulse 1.2s infinite; }
+.repair { grid-column: 1; grid-row: 2; width: 56px; height: 56px; border-radius: 50%; font-size: 26px; background: #ffb703; justify-self: center; animation: pulse 1.2s infinite; }
 .pedal { touch-action: none; border-radius: 18px; font-weight: 800; color: #111; box-shadow: 0 5px 16px rgba(0,0,0,.4); display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding-bottom: 12px; background-image: repeating-linear-gradient(0deg, rgba(0,0,0,.12) 0 4px, transparent 4px 12px); }
 .pedal b { font-size: 14px; } .pedal small { font-size: 10px; font-weight: 600; opacity: .85; }
-.pedal.gas { grid-column: 2; grid-row: 1 / span 2; width: 92px; height: 150px; background-color: #2fcf7c; }
-.pedal.brake { grid-column: 1; grid-row: 2; width: 104px; height: 92px; background-color: #ef476f; color: #fff; }
+.pedal.gas { grid-column: 2; grid-row: 2 / span 2; width: 92px; height: 150px; background-color: #2fcf7c; }
+.pedal.brake { grid-column: 1; grid-row: 3; width: 104px; height: 92px; background-color: #ef476f; color: #fff; }
 .pedal.on { transform: scale(.94) translateY(3px); filter: brightness(1.15); box-shadow: 0 2px 6px rgba(0,0,0,.4); }
 body.driving #rbtns { bottom: calc(190px + env(safe-area-inset-bottom)); grid-template-columns: repeat(2, 52px); }
 body.driving #rbtns .rb { width: 52px; height: 52px; font-size: 21px; }
@@ -150,3 +150,34 @@ body.inroom #minimap { opacity: .4; }
 #speed .spdIn b { font-size: 26px; } #speed .spdIn span { display: block; font-size: 10px; margin-top: -2px; }
 #speed .spdIn #gear { position: static; transform: none; margin-top: 10px; font-size: 13px; padding: 0 7px; }
 #speed .dmg { position: absolute; left: 27px; bottom: 0; }
+.outb { grid-column: 1 / span 2; grid-row: 1; justify-self: stretch; border-radius: 999px; padding: 10px 14px; font-size: 16px; font-weight: 700; background: rgba(8,14,32,.85); border: 2px solid rgba(255,255,255,.35); }
+.outb.out { background: #ffc93c; color: #111; border-color: #ffc93c; animation: pulse 1.4s infinite; }
+.outb.pull { background: #2bd4ff; color: #062033; }
+#hitFlash { position: fixed; inset: 0; pointer-events: none; z-index: 4; background: radial-gradient(circle, transparent 35%, rgba(255,40,40,.85)); opacity: 0; transition: opacity .25s; }
+/* v4: while driving only the steering, brake and accelerator are in the thumb zones; everything else is hidden or moved to the top */
+body.driving #tl, body.driving .tbtns, body.driving #lbtns, body.driving #rbtns, body.driving #chatLog, body.driving #chatBar,
+body.driving #bEat, body.driving #jobHud, body.driving #prompt, body.driving #offerToast { display: none !important; }
+body.driving #minimap { width: 82px; height: 82px; border-width: 2px; pointer-events: none; opacity: .9; }
+body.driving #speed { left: calc(8px + env(safe-area-inset-left)); top: calc(8px + env(safe-area-inset-top)); bottom: auto; transform: scale(.82); transform-origin: top left; pointer-events: none; }
+body.driving .dtop { position: fixed; left: calc(10px + env(safe-area-inset-left)); top: calc(118px + env(safe-area-inset-top)); flex-direction: column; align-items: flex-start; }
+body.driving .mode { font-size: 12px; padding: 4px 10px; opacity: .85; }
+body.driving #bOut { position: fixed; right: calc(10px + env(safe-area-inset-right)); top: calc(100px + env(safe-area-inset-top)); font-size: 14px; padding: 8px 12px; }
+body.driving #bRepair { position: fixed; right: calc(10px + env(safe-area-inset-right)); top: calc(148px + env(safe-area-inset-top)); width: 46px; height: 46px; font-size: 22px; }
+body.driving #pedals { grid-template-rows: auto auto; gap: 10px; }
+.pedal.gas { grid-row: 1 / span 2; width: min(92px, 21vw); }
+.pedal.brake { grid-row: 2; width: min(104px, 21vw); }
+.sarr { width: min(96px, 21vw); height: min(96px, 21vw); }
+#steerArr { gap: 10px; }
+#driveCv { width: min(200px, 46vw); height: min(200px, 46vw); }
+body[data-steer="btn"] #driveCv { width: 84px; height: 84px; pointer-events: auto; }
+body[data-steer="tilt"] #driveCv { pointer-events: auto; }
+/* phone on its side: plenty of width, little height */
+@media (orientation: landscape) and (max-height: 520px) {
+  body.driving #speed { left: 50%; top: auto; bottom: calc(6px + env(safe-area-inset-bottom)); transform: translateX(-50%) scale(.8); transform-origin: bottom center; }
+  body.driving .dtop { top: calc(10px + env(safe-area-inset-top)); flex-direction: row; }
+  body.driving #bOut { top: calc(10px + env(safe-area-inset-top)); right: calc(104px + env(safe-area-inset-right)); }
+  body.driving #bRepair { top: calc(56px + env(safe-area-inset-top)); right: calc(104px + env(safe-area-inset-right)); }
+  #driveCv { width: min(170px, 42vh); height: min(170px, 42vh); }
+  .sarr { width: min(84px, 21vh); height: min(84px, 21vh); }
+  .pedal.gas { height: min(150px, 38vh); } .pedal.brake { height: min(92px, 24vh); }
+}
