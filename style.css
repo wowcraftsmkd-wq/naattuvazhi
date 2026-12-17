@@ -156,7 +156,7 @@ body.inroom #minimap { opacity: .4; }
 #hitFlash { position: fixed; inset: 0; pointer-events: none; z-index: 4; background: radial-gradient(circle, transparent 35%, rgba(255,40,40,.85)); opacity: 0; transition: opacity .25s; }
 /* v4: while driving only the steering, brake and accelerator are in the thumb zones; everything else is hidden or moved to the top */
 body.driving #tl, body.driving .tbtns, body.driving #lbtns, body.driving #rbtns, body.driving #chatLog, body.driving #chatBar,
-body.driving #bEat, body.driving #jobHud, body.driving #prompt, body.driving #offerToast { display: none !important; }
+body.driving #bEat, body.driving #jobHud, body.driving #prompt { display: none !important; }
 body.driving #minimap { width: 82px; height: 82px; border-width: 2px; pointer-events: none; opacity: .9; }
 body.driving #speed { left: calc(8px + env(safe-area-inset-left)); top: calc(8px + env(safe-area-inset-top)); bottom: auto; transform: scale(.82); transform-origin: top left; pointer-events: none; }
 body.driving .dtop { position: fixed; left: calc(10px + env(safe-area-inset-left)); top: calc(118px + env(safe-area-inset-top)); flex-direction: column; align-items: flex-start; }
@@ -181,3 +181,22 @@ body[data-steer="tilt"] #driveCv { pointer-events: auto; }
   .sarr { width: min(84px, 21vh); height: min(84px, 21vh); }
   .pedal.gas { height: min(150px, 38vh); } .pedal.brake { height: min(92px, 24vh); }
 }
+/* real shop offers and Mannarkkad programmes */
+#offerToast { position: absolute; left: 50%; top: calc(112px + env(safe-area-inset-top)); transform: translateX(-50%); width: min(330px, 62vw); background: rgba(8,14,32,.92); border: 2px solid #ff8c42; border-radius: 16px; padding: 10px 12px; pointer-events: auto; box-shadow: 0 8px 24px rgba(0,0,0,.45); animation: pop .3s ease-out; }
+#offerToast.feat { border-color: #ffc93c; background: linear-gradient(160deg, rgba(60,44,6,.95), rgba(8,14,32,.95)); }
+#offerToast.hidden { display: none; }
+body.driving #offerToast { top: calc(190px + env(safe-area-inset-top)); }
+@media (orientation: landscape) and (max-height: 520px) { #offerToast, body.driving #offerToast { top: calc(52px + env(safe-area-inset-top)); width: min(330px, 40vw); } }
+@keyframes pop { from { transform: translateX(-50%) scale(.85); opacity: 0; } to { transform: translateX(-50%) scale(1); opacity: 1; } }
+#offerToast .oh { display: flex; align-items: center; gap: 8px; } #offerToast .oh b { color: #ffc93c; font-size: 15px; } #offerToast .ox { margin-left: auto; width: 28px; height: 28px; border-radius: 50%; background: rgba(255,255,255,.1); }
+#offerToast .os, .offer .os { font-weight: 700; margin-top: 4px; } #offerToast .ot, .offer .ot { font-size: 15px; }
+#offerToast .ob { display: flex; gap: 8px; margin-top: 8px; } #offerToast .ob button { flex: 1; padding: 8px 6px; border-radius: 12px; background: rgba(255,255,255,.12); font-size: 13px; } #offerToast .ob .primary { background: #ffc93c; color: #111; font-weight: 800; }
+.real { display: inline-block; font-size: 10px; font-weight: 700; background: #2bd4ff; color: #062033; border-radius: 6px; padding: 1px 6px; vertical-align: middle; }
+.price { color: #ffc93c; font-size: 1.15em; }
+.offer { display: flex; gap: 8px; align-items: center; background: rgba(255,255,255,.06); border: 1px solid var(--line); border-left: 4px solid #ff8c42; border-radius: 12px; padding: 8px 10px; margin: 6px 0; }
+.offer.feat { border-left-color: #ffc93c; background: rgba(255,201,60,.12); } .offer.ev { border-left-color: #ff4fa3; }
+.offer .grow { flex: 1; min-width: 0; } .obtn { display: flex; flex-direction: column; gap: 4px; } .obtn button { padding: 6px 10px; border-radius: 10px; background: rgba(255,255,255,.12); font-size: 12px; white-space: nowrap; }
+.ocard { text-align: center; background: linear-gradient(160deg, #ffc93c, #ff8c42); color: #111; border-radius: 18px; padding: 16px; margin-bottom: 10px; } .ocard h2 { color: #111; margin: 6px 0; } .ocard .big { font-size: 40px; font-weight: 800; }
+.ocard .muted { color: #3a2a00; } .ocard .code { font-size: 26px; font-weight: 800; letter-spacing: 3px; background: #fff; border-radius: 10px; padding: 6px; margin: 10px auto; width: fit-content; }
+.ocard.done { filter: grayscale(1); opacity: .7; }
+.stag.offer { background: #ff8c42; color: #111; font-weight: 700; } .stag.event { background: #ff4fa3; color: #fff; font-weight: 700; }

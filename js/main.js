@@ -5,7 +5,7 @@ import { SKIN, TOPS, BOTTOMS, FEET, HAIR, HAIR_W, AGES, AGES_W, topsFor, botsFor
 import { buildRoom } from './interior.js';
 import * as Net from './net.js';
 import { CATS, catOf, Wallet, QUIZ, todaysMissions } from './shops.js';
-import { PINS, LISTINGS, ADDED } from './listings.js';
+import { PINS, LISTINGS, ADDED, OFFERS, TOWN_EVENTS } from './listings.js';
 
 const $ = id => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches;
@@ -237,7 +237,7 @@ async function startGame(townId) {
   else { me.pos.set(W.spawn[0], 0, W.spawn[1]); me.yaw = W.spawn[2]; }
   collide(me.pos, 0.4); cam.yaw = me.yaw + Math.PI + 0.5;
   clock = new THREE.Clock();
-  setupInput(); setupHud(); setupDrive(); setupSky();
+  setupInput(); setupHud(); setupDrive(); setupOffers(); setupSky();
   setBar(100);
   $('loading').classList.add('hidden'); $('hud').classList.remove('hidden');
   const bonus = Wallet.daily(); if (bonus) toast(`ഇന്നത്തെ സമ്മാനം: +${bonus} കോയിൻ 🎁`);
@@ -463,7 +463,7 @@ function setupInput() {
   $('bView').onclick = () => setFirst(!cam.first);
   $('bChat').onclick = openChat; $('bRace').onclick = racePanel; $('bBus').onclick = busPanel;
   $('bShare').onclick = sharePanel; $('bMenu').onclick = menuPanel; $('panelX').onclick = closePanel;
-  $('bSky').onclick = () => enterSky(); $('bEvent').onclick = eventPanel; $('bMission').onclick = missionPanel; $('bJob').onclick = jobPanel;
+  $('bSky').onclick = () => enterSky(); $('bEvent').onclick = eventPanel; $('bOffer').onclick = () => offerPanel(); $('bMission').onclick = missionPanel; $('bJob').onclick = jobPanel;
   $('bEat').onclick = eatBite;
   $('wpX').onclick = () => { if (me.job) { endJob(); toast('ജോലി നിർത്തി'); } else clearWaypoint(); };
   $('panel').addEventListener('pointerdown', e => { if (e.target === $('panel')) closePanel(); });
@@ -624,10 +624,12 @@ function shopPanel(shop) {
   const items = shopItems(shop).map((it, i) => `<button data-i="${i}">${esc(it[0])}<small>${it[1] ? it[1] + ' കോയിൻ' : 'ഫ്രീ'}</small></button>`).join('');
   openPanel(`${shop.photo ? `<img class="shopPhoto" src="${esc(shop.photo)}" alt="">` : ''}<div class="shopHead"><div class="ic">${cat.icon}</div><div><h2>${esc(shop.ml)}</h2><div>${esc(shop.real ? shop.en : cat.ml)}</div></div></div>
     ${!inside && cat.room ? `<button class="primary" id="goIn">ഉള്ളിലേക്ക് കയറാം 🚪</button>` : ''}
+    ${shopOffersHtml(shop)}
     ${starsHtml(shop)}
     ${items ? `<h3>${esc(cat.ml)} • നിങ്ങളുടെ കയ്യിൽ <span style="color:var(--acc)" id="pCoins">${Wallet.get()}</span> കോയിൻ</h3><div class="items">${items}</div>` : ''}
     <h3>ഇത് നിങ്ങളുടെ കടയാണോ?</h3><div class="muted small">കടയുടെ ശരിയായ പേരും ബോർഡിന്റെ ഫോട്ടോയും അലൈൻ മീഡിയക്ക് വാട്‌സ്ആപ്പിൽ അയക്കൂ. അവർ ഉറപ്പ് വരുത്തിയ ശേഷം ഗെയിമിൽ മാറും.</div>
-    <div class="list"><a class="lrow" target="_blank" rel="noopener" href="${ownerWa(shop)}"><span>എന്റെ കടയുടെ വിവരം അയക്കാം</span><b>💬</b></a></div>`);
+    <div class="list"><a class="lrow" target="_blank" rel="noopener" href="${ownerWa(shop)}"><span>എന്റെ കടയുടെ വിവരം അയക്കാം</span><b>💬</b></a><a class="lrow" target="_blank" rel="noopener" href="${offerWa(shop)}"><span>എന്റെ കടയിലെ ഓഫർ ഇടാം</span><b>🏷️</b></a></div>`);
+  bindOfferBtns();
   bindStars(shop, () => shopPanel(shop));
   const list = shopItems(shop);
   $('panelBody').querySelectorAll('[data-i]').forEach(b => b.onclick = () => buy(shop, list[+b.dataset.i]));
@@ -762,6 +764,8 @@ function setupSky() {
   const big = new Set(['bus', 'depot', 'cinema', 'view', 'school', 'civic', 'big', 'hotel', 'media']);
   W.places.forEach(p => add({ ml: p.ml, x: p.x, z: p.z, id: p.id, shop: W.shops.find(s => s.id === p.id) }, big.has(p.kind) ? 'big' : ''));
   W.shops.filter(s => !s.real).forEach(s => add({ ml: s.ml, x: s.x, z: s.z, id: s.id, shop: s }, 'small'));
+  liveOffers.forEach(o => add({ ml: (o.featured ? '⭐ ' : '🏷️ ') + shopNm(o.shopObj), x: o.at.x, z: o.at.z, id: o.shop, shop: o.shopObj }, 'offer'));
+  upcomingEvents().forEach(e => { if (e.at) add({ ml: `${e.icon || '🎉'} ${e.title} • ${evDateMl(e)}`, x: e.at.x, z: e.at.z, id: 'ev-' + e.id }, 'event'); });
   $('skyClose').onclick = exitSky; $('skyMe').onclick = () => { const p = myXZ(); sky.x = p.x; sky.z = p.z; };
 }
 const myXZ = () => me.veh ? { x: me.veh.x, z: me.veh.z } : me.pos;
@@ -881,8 +885,9 @@ function evPlace(ev) {
 }
 function eventPanel() {
   const now = Math.floor(Date.now() / EV_MS); const rows = [now, now + 1, now + 2].map(s => { const e = evOf(s); return `<button data-ev="${s}"><span>${e.icon} ${esc(e.ml)}</span><small class="muted">${s === now ? 'ഇപ്പോൾ' : evTime(s)}</small></button>`; }).join('');
-  openPanel(`<h2>📅 ടൗൺ ഇവന്റുകൾ</h2><p class="muted">ഓരോ 20 മിനിറ്റിലും ഒന്ന്. ചേർന്നാൽ +50 കോയിൻ. കൂട്ടുകാർക്ക് ലിങ്ക് അയച്ചാൽ അവർ നേരെ ഇവന്റിലെത്തും.</p><div class="list">${rows}</div><div class="list"><a id="evWa" class="lrow" target="_blank" rel="noopener"><span>ഇപ്പോഴത്തെ ഇവന്റിലേക്ക് വിളിക്കാം</span><b>💬</b></a></div>`);
+  openPanel(`${townEventsHtml()}<h2>📅 ടൗൺ ഇവന്റുകൾ</h2><p class="muted">ഓരോ 20 മിനിറ്റിലും ഒന്ന്. ചേർന്നാൽ +50 കോയിൻ. കൂട്ടുകാർക്ക് ലിങ്ക് അയച്ചാൽ അവർ നേരെ ഇവന്റിലെത്തും.</p><div class="list">${rows}</div><div class="list"><a id="evWa" class="lrow" target="_blank" rel="noopener"><span>ഇപ്പോഴത്തെ ഇവന്റിലേക്ക് വിളിക്കാം</span><b>💬</b></a></div>`);
   const e = evOf(now); $('evWa').href = 'https://wa.me/?text=' + encodeURIComponent(`${e.icon} ${e.ml}: നാട്ടുവഴിയിൽ ഇപ്പോൾ. വാ! ${GAME_URL}?town=${town.id}&ev=${now}&go=1`);
+  bindTownEvents();
   $('panelBody').querySelectorAll('[data-ev]').forEach(b => b.onclick = () => { const s = +b.dataset.ev; if (s !== now) { toast(`${evTime(s)}ന് തുടങ്ങും`); return; } closePanel(); joinEvent(s); });
 }
 function joinEvent(slot) {
@@ -892,6 +897,135 @@ function joinEvent(slot) {
   const p = evPlace(ev); if (p) { setWaypoint(p.x, p.z, p.ml); toast(p.ml + 'ലേക്ക് വഴി കാണിക്കുന്നു 🧭'); }
 }
 function handleEventLink() { const ev = params.get('ev'); if (ev && +ev === Math.floor(Date.now() / EV_MS)) setTimeout(() => joinEvent(+ev), 1200); else if (ev) setTimeout(() => toast('ആ ഇവന്റ് കഴിഞ്ഞു. 📅 നോക്കൂ'), 1200); }
+
+// ================= REAL SHOP OFFERS & MANNARKKAD PROGRAMMES =================
+// Offers are real deals at real shops, added only by Align Media for owners it has verified (listings.js).
+// They are not coin items: the player saves one and shows it at the shop. Each one ends by itself.
+const ymd = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const dateMl = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('ml-IN', { day: 'numeric', month: 'short' }); };
+let liveOffers = [];
+const shopNm = s => (s.ml.includes('•') && s.en) ? s.en : s.ml; // a board that shows a tagline: use the shop's own name
+const offerSeen = new Set(); let offerToastT = 0;
+const savedOffers = () => { try { return JSON.parse(localStorage.getItem('nv_offers') || '[]'); } catch { return []; } };
+const isSaved = id => savedOffers().some(o => o.id === id);
+function placeAt(ref) {
+  if (Array.isArray(ref)) { const [x, z] = toXZ(ref[0], ref[1]); return { x, z, ml: '' }; }
+  const p = W.places.find(q => q.id === ref) || W.shops.find(q => q.id === ref); return p ? { x: p.x, z: p.z, ml: p.ml } : null;
+}
+function setupOffers() {
+  const today = ymd();
+  liveOffers = OFFERS.filter(o => o.from <= today && today <= o.to).map(o => {
+    const shopObj = W.shops.find(s => s.id === o.shop); if (!shopObj) return null;
+    const at = shopObj.door ? { x: shopObj.door[0], z: shopObj.door[1] } : { x: shopObj.x, z: shopObj.z };
+    return { ...o, shopObj, at };
+  }).filter(Boolean).sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0));
+  // a "special offer" board above each shop that has one; the featured slot gets a bigger gold board
+  for (const o of liveOffers) {
+    const spr = labelSprite(o.featured ? '⭐ സ്പെഷ്യൽ ഓഫർ' : '🏷️ സ്പെഷ്യൽ ഓഫർ', o.featured ? '#ffc93c' : '#ff8c42', '#111');
+    const sc = o.featured ? 1.35 : 1; spr.scale.set(7 * sc, 1.75 * sc, 1); spr.position.set(o.at.x, (o.shopObj.h || 6) + 4.5, o.at.z); spr.userData.bob = Math.random() * 6; scene.add(spr); offerSprites.push(spr);
+  }
+  // today's programmes: a sign, a light beam and a small crowd at the place
+  todaysEvents().forEach((e, k) => {
+    if (!e.at) return; const spr = labelSprite(`${e.icon || '🎉'} ${e.title} • ${e.time || ''}`, '#ff4fa3', '#fff'); spr.scale.set(12, 1.8, 1); spr.position.set(e.at.x, 10, e.at.z); scene.add(spr); offerSprites.push(spr);
+    for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2 + k, r = 5 + (i % 3) * 1.6; const c = makeCharacter(npcLook(i * 5 + 3 + k)); c.position.set(e.at.x + Math.cos(a) * r, 0, e.at.z + Math.sin(a) * r); c.rotation.y = Math.atan2(-Math.cos(a), -Math.sin(a)); animateCharacter(c, 0, 0, false); scene.add(c); }
+  });
+  checkReminders(); setInterval(checkReminders, 60000);
+}
+const offerSprites = [];
+function labelSprite(text, bg, fg) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 128; const g = c.getContext('2d');
+  g.font = '700 54px "Anek Malayalam", sans-serif'; const w = Math.min(500, g.measureText(text).width + 60);
+  g.fillStyle = bg; g.beginPath(); g.roundRect((512 - w) / 2, 10, w, 108, 54); g.fill(); g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 5; g.stroke();
+  g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 256, 66, 470);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: true, transparent: true }));
+}
+// near a shop with an offer, and walking, stopped or rolling slowly: show the offer card once
+function checkOffers() {
+  if (sky.on || me.room || me.race || !liveOffers.length) return;
+  if (offerToastT && performance.now() > offerToastT) hideOfferToast();
+  const fast = me.veh && Math.abs(me.veh.speed) > 2.8; if (fast) return;
+  const p = myXZ(); let best = null, bd = me.veh ? 22 : 16;
+  for (const o of liveOffers) { const d = Math.hypot(o.at.x - p.x, o.at.z - p.z); if (d < bd && !offerSeen.has(o.id)) { bd = d; best = o; } }
+  if (best) { offerSeen.add(best.id); showOfferToast(best); }
+}
+function offerLine(o) { return `${esc(o.title)}${o.price ? ` <b class="price">${esc(o.price)}</b>` : ''}`; }
+function showOfferToast(o) {
+  const el = $('offerToast'); sfx.bell?.();
+  el.className = o.featured ? 'feat' : '';
+  el.innerHTML = `<div class="oh"><b>${o.featured ? '⭐' : '🏷️'} സ്പെഷ്യൽ ഓഫർ</b><span class="real">${o.demo ? 'ഡെമോ' : 'കടയിലെ യഥാർത്ഥ ഓഫർ'}</span><button class="ox" id="oX">✕</button></div>
+    <div class="os">${esc(shopNm(o.shopObj))}</div><div class="ot">${offerLine(o)}</div><div class="muted small">${dateMl(o.to)} വരെ</div>
+    <div class="ob"><button id="oSave" class="primary">${isSaved(o.id) ? '✔️ സേവ് ചെയ്തു' : 'ഓഫർ സേവ് ചെയ്യാം'}</button><button id="oAll">എല്ലാ ഓഫറുകളും</button></div>`;
+  $('oX').onclick = hideOfferToast; $('oSave').onclick = () => { saveOffer(o); $('oSave').textContent = '✔️ സേവ് ചെയ്തു'; offerToastT = performance.now() + 2500; };
+  $('oAll').onclick = () => { hideOfferToast(); offerPanel(); };
+  offerToastT = performance.now() + 14000;
+}
+function hideOfferToast() { $('offerToast').className = 'hidden'; offerToastT = 0; }
+function saveOffer(o) {
+  const list = savedOffers(); if (!list.some(x => x.id === o.id)) { list.unshift({ id: o.id, shop: o.shop, shopMl: shopNm(o.shopObj), title: o.title, price: o.price, to: o.to, demo: !!o.demo, at: ymd() }); localStorage.setItem('nv_offers', JSON.stringify(list.slice(0, 60))); }
+  sfx.coin(); toast('ഓഫർ സേവ് ചെയ്തു. 🏷️ ഓഫറുകളിൽ കാണാം');
+}
+function offerCode(id) { let h = 0; for (const c of id + ACC.pid) h = (h * 31 + c.charCodeAt(0)) >>> 0; return 'NV-' + h.toString(36).toUpperCase().slice(0, 6); }
+function offerPanel(tab) {
+  const today = ymd(); const mine = savedOffers();
+  const rows = liveOffers.map(o => `<div class="offer ${o.featured ? 'feat' : ''}"><div class="grow"><div class="os">${o.featured ? '⭐ ' : ''}${esc(shopNm(o.shopObj))}${o.demo ? ' <span class="real">ഡെമോ</span>' : ''}</div><div class="ot">${offerLine(o)}</div><div class="muted small">${dateMl(o.to)} വരെ</div></div>
+    <div class="obtn"><button data-save="${o.id}">${isSaved(o.id) ? '✔️' : 'സേവ്'}</button><button data-go="${o.id}">🧭 വഴി</button></div></div>`).join('') || '<p class="muted">ഇപ്പോൾ ഓഫറുകൾ ഒന്നുമില്ല.</p>';
+  const saved = mine.map(o => `<button class="lrow" data-show="${o.id}"><span>${esc(o.shopMl)}: ${esc(o.title)}${o.price ? ' • ' + esc(o.price) : ''}</span><small class="muted">${o.to < today ? 'കാലാവധി കഴിഞ്ഞു' : dateMl(o.to) + ' വരെ'}</small></button>`).join('');
+  openPanel(`<h2>🏷️ മണ്ണാർക്കാട്ടിലെ ഓഫറുകൾ</h2><p class="muted small">ഇത് കടകളിലെ യഥാർത്ഥ ഓഫറുകളാണ്, ഗെയിം കോയിൻ അല്ല. അലൈൻ മീഡിയ ഉറപ്പാക്കിയ കടകൾ മാത്രം. സേവ് ചെയ്ത് കടയിൽ കാണിക്കാം.</p>
+    ${rows}
+    <h3>എന്റെ സേവ് ചെയ്ത ഓഫറുകൾ</h3>${saved ? `<div class="list">${saved}</div>` : '<p class="muted small">ഒന്നുമില്ല. കടയുടെ അടുത്ത് പോകുമ്പോൾ ഓഫർ കാണിക്കും.</p>'}
+    <h3>നിങ്ങളുടെ കടയിൽ ഓഫർ ഉണ്ടോ?</h3><p class="muted small">ഓഫറിന്റെ വിവരം അലൈൻ മീഡിയക്ക് വാട്സ്ആപ്പ് ചെയ്യൂ. കട ഉറപ്പാക്കിയ ശേഷം ഗെയിമിൽ വരും. "ഫീച്ചേഡ് ഓഫർ" ആയാൽ ലിസ്റ്റിൽ ഏറ്റവും മുകളിലും വലിയ ബോർഡിലും.</p>
+    <div class="list"><a class="lrow" target="_blank" rel="noopener" href="${offerWa(null)}"><span>ഓഫർ അയക്കാം</span><b>💬</b></a></div>`);
+  bindOfferBtns();
+  $('panelBody').querySelectorAll('[data-show]').forEach(b => b.onclick = () => offerCard(mine.find(o => o.id === b.dataset.show)));
+  if (tab) offerCard(mine.find(o => o.id === tab));
+}
+function bindOfferBtns() {
+  $('panelBody').querySelectorAll('[data-save]').forEach(b => b.onclick = () => { const o = liveOffers.find(x => x.id === b.dataset.save); if (o) { saveOffer(o); b.textContent = '✔️'; } });
+  $('panelBody').querySelectorAll('[data-go]').forEach(b => b.onclick = () => { const o = liveOffers.find(x => x.id === b.dataset.go); if (o) { closePanel(); setWaypoint(o.at.x, o.at.z, shopNm(o.shopObj)); toast(shopNm(o.shopObj) + 'ലേക്ക് വഴി കാണിക്കുന്നു 🧭'); } });
+}
+// the card the player shows at the real shop
+function offerCard(o) {
+  if (!o) return; const done = o.to < ymd();
+  openPanel(`<div class="ocard ${done ? 'done' : ''}"><div class="real">${o.demo ? 'ഡെമോ' : 'നാട്ടുവഴി ഓഫർ'}</div><h2>${esc(o.title)}</h2>${o.price ? `<div class="big">${esc(o.price)}</div>` : ''}
+    <div>${esc(o.shopMl)}</div><div class="muted">${done ? 'കാലാവധി കഴിഞ്ഞു' : dateMl(o.to) + ' വരെ'}</div><div class="code">${offerCode(o.id)}</div><div class="muted small">${esc(profile.n || '')} • കടയിൽ ഈ സ്ക്രീൻ കാണിക്കൂ</div></div>
+    <div class="list"><button class="lrow" id="oBack"><span>എല്ലാ ഓഫറുകളും</span><b>🏷️</b></button></div>`);
+  $('oBack').onclick = () => offerPanel();
+}
+function shopOffersHtml(shop) {
+  const list = liveOffers.filter(o => o.shop === shop.id); if (!list.length) return '';
+  return `<h3>🏷️ സ്പെഷ്യൽ ഓഫർ</h3>` + list.map(o => `<div class="offer ${o.featured ? 'feat' : ''}"><div class="grow"><div class="ot">${offerLine(o)}${o.demo ? ' <span class="real">ഡെമോ</span>' : ''}</div><div class="muted small">കടയിലെ യഥാർത്ഥ ഓഫർ • ${dateMl(o.to)} വരെ</div></div><div class="obtn"><button data-save="${o.id}">${isSaved(o.id) ? '✔️' : 'സേവ്'}</button></div></div>`).join('');
+}
+function offerWa(shop) {
+  const txt = `നാട്ടുവഴി ഗെയിം: എന്റെ കടയിലെ ഓഫർ\n${shop ? `കട: ${shop.ml} (${shop.en || ''})\nഐഡി: ${shop.id}\n` : 'കട: \n'}ഓഫർ: \nവില: ₹\nതുടങ്ങുന്ന തീയതി: \nഅവസാന തീയതി: \nഫോട്ടോ ഉണ്ടെങ്കിൽ കൂടെ അയക്കാം`;
+  return `https://wa.me/${ALIGN_WA}?text=${encodeURIComponent(txt)}`;
+}
+// ---- Mannarkkad programmes: festivals, sales, sevens matches, meetings ----
+function evList() {
+  const today = ymd();
+  return TOWN_EVENTS.map(e => ({ ...e, date: e.date === 'today' ? today : e.date, at: placeAt(e.place) })).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
+}
+const upcomingEvents = () => { const t = ymd(); return evList().filter(e => e.date >= t); };
+const todaysEvents = () => { const t = ymd(); return evList().filter(e => e.date === t); };
+const evDateMl = e => (e.date === ymd() ? 'ഇന്ന്' : dateMl(e.date)) + (e.time ? ' ' + e.time : '');
+const reminders = () => { try { return JSON.parse(localStorage.getItem('nv_remind') || '[]'); } catch { return []; } };
+function townEventsHtml() {
+  const rem = reminders();
+  const rows = upcomingEvents().map(e => `<div class="offer ev"><div class="grow"><div class="ot">${e.icon || '🎉'} ${esc(e.title)}${e.demo ? ' <span class="real">ഡെമോ</span>' : ''}</div><div class="muted small">${evDateMl(e)} • ${esc(e.placeMl || e.at?.ml || '')}</div></div>
+    <div class="obtn"><button data-rem="${e.id}">${rem.includes(e.id) ? '🔔 ✔️' : '🔔 ഓർമ്മിപ്പിക്കൂ'}</button>${e.at ? `<button data-evgo="${e.id}">🧭 പോകാം</button>` : ''}</div></div>`).join('');
+  return `<h2>🎉 മണ്ണാർക്കാട് പരിപാടികൾ</h2>${rows || '<p class="muted small">വരുന്ന പരിപാടികൾ ഇല്ല.</p>'}
+    <p class="muted small">ഉത്സവം, സെയിൽ, സെവൻസ് മത്സരം, പരിപാടി എന്തുമാകട്ടെ: വിവരം അലൈൻ മീഡിയക്ക് അയച്ചാൽ ഇവിടെയും മാപ്പിലും വരും.</p>
+    <div class="list"><a class="lrow" target="_blank" rel="noopener" href="https://wa.me/${ALIGN_WA}?text=${encodeURIComponent('നാട്ടുവഴി ഗെയിം: മണ്ണാർക്കാട് പരിപാടി\nപരിപാടി: \nതീയതി: \nസമയം: \nസ്ഥലം: ')}"><span>പരിപാടി ചേർക്കാം</span><b>💬</b></a></div>`;
+}
+function bindTownEvents() {
+  const list = evList();
+  $('panelBody').querySelectorAll('[data-rem]').forEach(b => b.onclick = () => { const r = reminders(); const id = b.dataset.rem; const on = !r.includes(id); localStorage.setItem('nv_remind', JSON.stringify(on ? [...r, id] : r.filter(x => x !== id))); b.textContent = on ? '🔔 ✔️' : '🔔 ഓർമ്മിപ്പിക്കൂ'; toast(on ? 'ആ ദിവസം ഗെയിം തുറക്കുമ്പോൾ ഓർമ്മിപ്പിക്കും 🔔' : 'ഓർമ്മപ്പെടുത്തൽ മാറ്റി'); });
+  $('panelBody').querySelectorAll('[data-evgo]').forEach(b => b.onclick = () => { const e = list.find(x => x.id === b.dataset.evgo); if (e?.at) { closePanel(); setWaypoint(e.at.x, e.at.z, e.title); toast('പരിപാടി സ്ഥലത്തേക്ക് വഴി കാണിക്കുന്നു 🧭'); } });
+}
+function checkReminders() {
+  const r = reminders(); if (!r.length) return;
+  for (const e of todaysEvents()) if (r.includes(e.id) && !sessionStorage.getItem('nv_rem_' + e.id)) { sessionStorage.setItem('nv_rem_' + e.id, '1'); toast(`🔔 ഇന്ന് ${e.time || ''}: ${e.title}`); }
+}
 
 // ================= DAILY MISSIONS =================
 function misState() { const { day } = todaysMissions(); try { return JSON.parse(localStorage.getItem('nv_mis_' + day) || '{}'); } catch { return {}; } }
@@ -1442,6 +1576,8 @@ function drawMinimap() {
   const dot = (x, z, c, r = 6) => { let dx = (x - p.x) * k, dz = (z - p.z) * k; const L = Math.hypot(dx, dz); if (L > 138) { dx *= 138 / L; dz *= 138 / L; } g.fillStyle = c; g.beginPath(); g.arc(dx, dz, r, 0, 7); g.fill(); };
   for (const n of npcs) if (n.kind === 'bus') { const dx = n.pos.x - p.x, dz = n.pos.z - p.z; if (Math.hypot(dx, dz) < R) dot(n.pos.x, n.pos.z, '#e63946', 5); }
   for (const r of remotes.values()) if (!r.room) dot(r.group.position.x, r.group.position.z, '#06d6a0', 8);
+  for (const o of liveOffers) dot(o.at.x, o.at.z, o.featured ? '#ffc93c' : '#ff8c42', 5);
+  for (const e of todaysEvents()) if (e.at) dot(e.at.x, e.at.z, '#ff4fa3', 7);
   if (me.race) { const c = me.race.cps[me.race.i]; dot(c.x, c.z, '#ffc93c', 10); }
   if (me.wp) { dot(me.wp.x, me.wp.z, '#0b1530', 11); dot(me.wp.x, me.wp.z, '#ffc93c', 8); }
   g.restore();
@@ -1526,7 +1662,7 @@ function frame() {
   if (sky.on) { scene.fog.near = 2500; scene.fog.far = 6000; }
   if (me.room) { scene.fog.near = 400; scene.fog.far = 800; if (rainLines) rainLines.visible = false; }
   if (wpBeam?.visible) wpBeam.material.opacity = 0.25 + Math.sin(t * 3) * 0.1;
-  slowT += dt; if (slowT > 0.2) { slowT = 0; updatePrompt(); if (!sky.on) drawMinimap(); updateWp(); applyGear(); }
+  slowT += dt; if (slowT > 0.2) { slowT = 0; updatePrompt(); checkOffers(); if (!sky.on) drawMinimap(); updateWp(); applyGear(); }
   updateTags();
   renderer.render(scene, camera);
 }

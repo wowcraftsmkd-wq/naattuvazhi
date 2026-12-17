@@ -8,3 +8,16 @@
 export const PINS = {};
 export const LISTINGS = {};
 export const ADDED = [];
+
+// OFFERS: real offers at shops whose owner Align Media has verified. Only Align Media adds them here,
+//   from the owner's WhatsApp message (no spam: nobody else can post). Each one ends by itself after "to".
+//   { id, shop: shop id, title, price: '₹50' or '', photo: path or '', from: 'YYYY-MM-DD', to: 'YYYY-MM-DD',
+//     featured: true for the paid "featured offer" slot (top of the list, gold board), demo: true for a sample }
+export const OFFERS = [
+  { id: 'demo-align', shop: 'align', title: 'ഡെമോ: നിങ്ങളുടെ കടയുടെ ഓഫർ ഇങ്ങനെ കാണും', price: '', photo: '', from: '2026-12-17', to: '2027-01-31', featured: true, demo: true },
+];
+// EVENTS: real Mannarkkad programmes (festivals, sales, sevens matches, meetings), added by Align Media.
+//   { id, title, date: 'YYYY-MM-DD' ('today' only for the demo), time: '18:00', place: a place or shop id, or [lat, lon], placeMl, icon, demo }
+export const TOWN_EVENTS = [
+  { id: 'demo-ev', title: 'ഡെമോ: മണ്ണാർക്കാട് പരിപാടി ഇങ്ങനെ കാണും', date: 'today', time: '18:00', place: 'busstand', icon: '🎉', demo: true },
+];
