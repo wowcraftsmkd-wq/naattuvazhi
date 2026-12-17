@@ -130,7 +130,7 @@ function setupHome() {
     $('create').classList.remove('hidden'); $('me').classList.add('hidden'); $('cGo').textContent = 'സേവ് ചെയ്യാം'; $('cRestore').classList.add('hidden');
   };
   $('invite').href = waLink();
-  $('play').onclick = () => startGame('mannarkkad');
+  $('play').onclick = () => safeStart('mannarkkad');
   if (profile) showMe(); else { $('create').classList.remove('hidden'); drawLook(); }
   loadLeaderboard();
 }
@@ -187,6 +187,11 @@ function applyLocalData(t) {
   for (const a of ADDED) if (!t.places.some(p => p.id === a.id)) t.places.push({ kind: 'shop', size: [12, 10], h: 7, bg: '#1d3557', fg: '#ffffff', ...a, at: a.lat ? toXZ(a.lat, a.lon) : a.at });
 }
 
+function hasWebGL() { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } }
+function safeStart(townId) {
+  const fail = () => { const m = $('loadMsg'); if (m) m.innerHTML = 'ഈ ബ്രൗസറിൽ 3D ഓടുന്നില്ല.<br>ഫോണിൽ Chrome-ൽ തുറന്ന് നോക്കൂ, അല്ലെങ്കിൽ പേജ് ഒന്ന് റീലോഡ് ചെയ്യൂ.'; };
+  startGame(townId).catch(e => { console.error(e); fail(); });
+}
 async function startGame(townId) {
   if (started) return; started = true;
   lookView?.dispose();
@@ -1862,4 +1867,4 @@ function tickSlow() {
 // ================= BOOT =================
 const params = new URLSearchParams(location.search);
 setupHome();
-if (profile && params.get('town') === 'mannarkkad' && params.get('go') === '1') startGame('mannarkkad');
+if (profile && params.get('town') === 'mannarkkad' && params.get('go') === '1') safeStart('mannarkkad');
