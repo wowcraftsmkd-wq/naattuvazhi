@@ -303,3 +303,17 @@ body.driving #bSlap, body.inroom #bSlap { display: none !important; }
 #dizzy { position: fixed; inset: 0; pointer-events: none; z-index: 5; opacity: 0; transition: opacity .3s; background: radial-gradient(circle, transparent 55%, rgba(255,214,10,.35)); }
 #dizzy.on { opacity: 1; animation: dizSpin 0.9s linear infinite; }
 @keyframes dizSpin { 0% { filter: hue-rotate(0); } 100% { filter: hue-rotate(360deg); } }
+
+/* inside a shop: a big, always-visible way out, at the top centre, clear of the notch and the other buttons */
+#bExitRoom { display: none; position: fixed; z-index: 40; left: 50%; transform: translateX(-50%); top: calc(10px + env(safe-area-inset-top)); min-height: 46px; padding: 10px 22px; border-radius: 999px; font: 800 17px "Anek Malayalam", sans-serif; color: #1a1a1a; background: rgba(255,255,255,.96); border: 2px solid #ffc93c; box-shadow: 0 6px 18px rgba(0,0,0,.35); pointer-events: auto; }
+#bExitRoom:active { transform: translateX(-50%) scale(.96); }
+body.inroom #bExitRoom { display: block; }
+body.inroom #wpHud, body.inroom #offerToast { top: calc(66px + env(safe-area-inset-top)); }
+body.inroom #bMore, body.inroom #bVeh, body.inroom #bHorn { display: none !important; }
+/* QA: the eat button sits just above the action button instead of on top of it */
+#bEat { bottom: calc(34% + 58px); }
+/* QA: on a sideways phone the chat lines sat on top of the left buttons and the joystick */
+@media (orientation: landscape) and (max-height: 520px) {
+  #chatLog { left: calc(190px + env(safe-area-inset-left)); bottom: calc(12px + env(safe-area-inset-bottom)); width: min(300px, 34vw); }
+  #chatLog div { font-size: 13px; }
+}

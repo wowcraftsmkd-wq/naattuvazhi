@@ -400,6 +400,8 @@ function exitVehicle() {
   if (me.job?.pax && me.job.stage === 'ride') { toast('യാത്രക്കാരൻ ഇറങ്ങിപ്പോയി'); endJob(); }
 }
 function spawnOwnVehicle(type) {
+  if (me.room) { const R = dropRoom(); me.pos.set(R.out.x, 0, R.out.z); }
+  if (me.bus) leaveBus();
   const id = 'own-' + ACC.pid; let v = vehicles.find(x => x.id === id);
   const color = profile.vc || ['#e63946', '#1d3557', '#ffb703', '#2a9d8f', '#ffffff'][Math.floor(Math.random() * 5)];
   if (v && v.type !== type) { scene.remove(v.mesh); vehicles.splice(vehicles.indexOf(v), 1); v = null; }
@@ -453,11 +455,16 @@ const blockedByWater = (x, z) => W.inRiver(x, z) && W.roadDist(x, z).d > 0.5;
 
 // ================= INPUT =================
 function setupInput() {
+  $('bExitRoom').onclick = () => { if (!$('panel').classList.contains('hidden')) closePanel(); leaveShop(); };
+  // the phone's back gesture (and Escape) closes whatever is open on top, one layer at a time, instead of leaving the game
+  try { history.pushState({ nv: 1 }, ''); } catch { }
+  addEventListener('popstate', () => { if (backLayer()) { try { history.pushState({ nv: 1 }, ''); } catch { } } });
   $("bMode").onclick = nextDriveMode; setDriveMode(driveMode);
   addEventListener('keydown', e => {
     if (document.activeElement?.tagName === 'INPUT' || document.activeElement?.tagName === 'TEXTAREA') { if (document.activeElement === $('chatInput')) { if (e.key === 'Enter') sendChat(); if (e.key === 'Escape') closeChat(); } return; }
-    if (!$('panel').classList.contains('hidden')) { if (e.key === 'Escape') closePanel(); return; }
-    if (sky.on) { if (e.key === 'Escape' || e.code === 'KeyM') exitSky(); return; }
+    if (e.key === 'Escape' || (e.key === 'Backspace' && me.room)) { e.preventDefault(); backLayer(); return; }
+    if (!$('panel').classList.contains('hidden')) return;
+    if (sky.on) { if (e.code === 'KeyM') exitSky(); return; }
     if (busyOverlay()) return;
     input.keys.add(e.code);
     if (e.code === 'KeyE') vehButton();
@@ -525,13 +532,13 @@ function setupInput() {
   $('bSteer').onclick = nextSteerStyle; setSteerStyle(steerStyle === 'tilt' ? 'btn' : steerStyle);
   $('bRepair').onclick = repairVeh; $('bOut').onclick = outButton;
   $('bView').onclick = () => setFirst(!cam.first);
-  $('bChat').onclick = openChat; $('bRace').onclick = racePanel; $('bBus').onclick = busPanel;
+  $('bChat').onclick = () => $('chatBar').classList.contains('hidden') ? openChat() : closeChat(); $('bRace').onclick = racePanel; $('bBus').onclick = busPanel;
   $('bSlap').onclick = doSlap;
   $('bShare').onclick = sharePanel; $('bMenu').onclick = menuPanel; $('panelX').onclick = closePanel;
   // Side drawer: ☰ opens it, any item (or a tap on the town) closes it.
   $('bMore').onclick = (e) => { e.stopPropagation(); document.body.classList.toggle('drawer'); };
   $('drawer').addEventListener('click', () => document.body.classList.remove('drawer'), true);
-  $('c').addEventListener('pointerdown', () => document.body.classList.remove('drawer'));
+  $('c').addEventListener('pointerdown', () => { document.body.classList.remove('drawer'); if (!$('chatBar').classList.contains('hidden') && !$('chatInput').value.trim()) closeChat(); });
   $('bSky').onclick = () => enterSky(); $('bRain').onclick = rainPanel; $('bEvent').onclick = eventPanel; $('bOffer').onclick = () => offerPanel(); $('bMission').onclick = missionPanel; $('bJob').onclick = jobPanel;
   $('bEat').onclick = eatBite; $('bAddShop').onclick = () => myShopHere();
   $('wpX').onclick = () => { if (me.job) { endJob(); toast('ജോലി നിർത്തി'); } else clearWaypoint(); };
@@ -649,7 +656,17 @@ function setupHud() {
   drawMinimapBase();
 }
 function openPanel(html) { $('panelBody').innerHTML = html; $('panel').classList.remove('hidden'); }
-function closePanel() { $('panel').classList.add('hidden'); }
+function closePanel() { $('panel').classList.add('hidden'); if (myShopPin?.visible && myShopSaved()?.status !== 'pending') myShopPin.visible = false; }
+// close the top-most thing that is open; false when nothing was open
+function backLayer() {
+  if (!$('panel').classList.contains('hidden')) { closePanel(); return true; }
+  if (busyOverlay()) { const b = ['atmX', 'arHome', 'cExit', 'fExit', 'arBack'].map(i => document.getElementById(i)).find(x => x && !x.closest('.hidden')); if (b) { b.click(); return true; } }
+  if (!$('chatBar').classList.contains('hidden')) { closeChat(); return true; }
+  if (sky.on) { exitSky(); return true; }
+  if (me.room) { leaveShop(); return true; }
+  if (me.bus) { leaveBus(); return true; }
+  return false;
+}
 function openChat() { $('chatBar').classList.remove('hidden'); setTimeout(() => $('chatInput').focus(), 50); }
 function closeChat() { $('chatBar').classList.add('hidden'); $('chatInput').blur(); }
 function chatLine(name, text) { const d = document.createElement('div'); d.innerHTML = `<b>${esc(name)}:</b> ${esc(text)}`; $('chatLog').appendChild(d); while ($('chatLog').children.length > 6) $('chatLog').firstChild.remove(); }
@@ -819,22 +836,30 @@ function finishFood() { if (me.char) holdFood(me.char, null); me.bites = 0; upda
 function roomOrigin(shop) { return { x: W.bounds.maxX + 600 + (shop.idx % 20) * 30, z: W.bounds.minZ + Math.floor(shop.idx / 20) * 30 }; }
 function enterShop(shop) {
   const key = catOf(shop), cat = CATS[key]; if (!cat.room) { shopPanel(shop); return; }
-  if (me.veh) exitVehicle();
+  if (me.room || me.entering || sky.on || busyOverlay()) return; if (me.bus) leaveBus();
+  if (me.veh) exitVehicle(); me.entering = true;
   fade('🚪 ' + shop.ml, 450, () => {
-    const room = buildRoom(roomOrigin(shop), shop, { ...cat, items: shopItems(shop) }, key); scene.add(room.group);
-    me.room = { shop, room, out: { x: me.pos.x, z: me.pos.z, yaw: me.yaw } };
+    me.entering = false; const room = buildRoom(roomOrigin(shop), shop, { ...cat, items: shopItems(shop) }, key); scene.add(room.group);
+    me.room = { shop, room, out: { x: me.pos.x, z: me.pos.z, yaw: me.yaw }, t0: performance.now() };
     me.pos.set(room.entry.x, 0, room.entry.z); me.yaw = room.entry.yaw; cam.yaw = me.yaw + Math.PI; cam.dist = 2.6; cam.pitch = 0.35;
     scene.fog.near = 400; document.body.classList.add('inroom'); mission('enter'); applyGear();
-    toast(`${shop.ml}ൽ കയറി. സാധനത്തിന്റെ അടുത്ത് ചെന്ന് വാങ്ങാം`);
+    toast(`🚪 ${shop.ml}: ഉള്ളിൽ കയറി. സാധനത്തിന്റെ അടുത്ത് ചെന്ന് വാങ്ങാം`);
   });
 }
 function leaveShop() {
-  const R = me.room; if (!R) return; standUp();
+  const R = me.room; if (!R || R.leaving) return; R.leaving = true; standUp();
+  if (!$('panel').classList.contains('hidden')) closePanel();
   fade('🚪', 350, () => {
-    scene.remove(R.room.group); R.room.group.traverse(o => { o.geometry?.dispose(); });
-    me.room = null; const s = R.shop; me.pos.set(s.x, 0, s.z); me.yaw = s.rot ?? R.out.yaw; collide(me.pos, 0.4); cam.yaw = me.yaw + Math.PI; cam.dist = 9; cam.pitch = 0.42;
-    document.body.classList.remove('inroom'); applyGear();
+    if (me.room !== R) return; dropRoom(); const s = R.shop; const o = R.out; const dx = o.x - s.x, dz = o.z - s.z;
+    // back where you went in, a step out from the door, facing the street
+    me.pos.set(o.x, 0, o.z); me.yaw = Math.hypot(dx, dz) > 0.5 ? Math.atan2(dx, dz) : o.yaw + Math.PI; me.pos.x += Math.sin(me.yaw) * 0.8; me.pos.z += Math.cos(me.yaw) * 0.8; collide(me.pos, 0.4); me.char?.position.copy(me.pos); cam.yaw = me.yaw + Math.PI; cam.dist = 9; cam.pitch = 0.42;
   });
+}
+// take the room away at once (also used when a ticket or a test ride takes you straight out of the shop)
+function dropRoom() {
+  const R = me.room; if (!R) return null; standUp(); me.sit = null;
+  scene.remove(R.room.group); R.room.group.traverse(o => { o.geometry?.dispose(); });
+  me.room = null; scene.fog.near = 120; document.body.classList.remove('inroom'); applyGear(); return R;
 }
 function sitDown(s) { me.sit = s; me.pos.set(s.x, 0, s.z); me.yaw = s.yaw; }
 function standUp() { if (!me.sit) return; const s = me.sit; me.sit = null; me.pos.x -= Math.sin(s.yaw) * 0.7; me.pos.z -= Math.cos(s.yaw) * 0.7; }
@@ -1015,7 +1040,7 @@ function startJob(kind) {
   const B = far[Math.floor(Math.random() * far.length)] || W.shops[0];
   me.job = { kind, A, B, stage: 'pick', pax: false, dist: Math.hypot(B.x - A.x, B.z - A.z) };
   setWaypoint(A.x, A.z, A.ml); $('jobHud').classList.remove('hidden'); $('jobHud').textContent = jobText();
-  toast(kind === 'auto' ? `യാത്രക്കാരൻ ${A.ml}ന്റെ അടുത്ത് കാത്തുനിൽക്കുന്നു` : `${A.ml}ൽ നിന്ന് ഫുഡ് എടുക്കണം`);
+  toast(kind === 'auto' ? `യാത്രക്കാരൻ കാത്തുനിൽക്കുന്നു: ${A.ml}` : `ഫുഡ് എടുക്കേണ്ടത്: ${A.ml}`);
 }
 const jobPay = j => Math.round(j.kind === 'auto' ? 40 + j.dist * 0.08 : 30 + j.dist * 0.06);
 function jobText() { const j = me.job; if (!j) return ''; return j.stage === 'pick' ? (j.kind === 'auto' ? '🛺 യാത്രക്കാരനെ എടുക്കാൻ' : '🏍️ ഫുഡ് എടുക്കാൻ') : (j.kind === 'auto' ? `🛺 ഇറക്കാൻ (${jobPay(j)} കോയിൻ)` : `🏍️ എത്തിക്കാൻ (${jobPay(j)} കോയിൻ)`); }
@@ -1046,7 +1071,7 @@ function eventPanel() {
   openPanel(`${townEventsHtml()}<h2>📅 ടൗൺ ഇവന്റുകൾ</h2><p class="muted">ഓരോ 20 മിനിറ്റിലും ഒന്ന്. ചേർന്നാൽ +50 കോയിൻ. കൂട്ടുകാർക്ക് ലിങ്ക് അയച്ചാൽ അവർ നേരെ ഇവന്റിലെത്തും.</p><div class="list">${rows}</div><div class="list"><a id="evWa" class="lrow" target="_blank" rel="noopener"><span>ഇപ്പോഴത്തെ ഇവന്റിലേക്ക് വിളിക്കാം</span><b>💬</b></a></div>`);
   const e = evOf(now); $('evWa').href = 'https://wa.me/?text=' + encodeURIComponent(`${e.icon} ${e.ml}: നാട്ടുവഴിയിൽ ഇപ്പോൾ. വാ! ${GAME_URL}${inviteQ()}&ev=${now}&go=1`);
   bindTownEvents();
-  $('panelBody').querySelectorAll('[data-ev]').forEach(b => b.onclick = () => { const s = +b.dataset.ev; if (s !== now) { toast(`${evTime(s)}ന് തുടങ്ങും`); return; } closePanel(); joinEvent(s); });
+  $('panelBody').querySelectorAll('[data-ev]').forEach(b => b.onclick = () => { const s = +b.dataset.ev; if (s !== now) { toast(`തുടങ്ങുന്നത്: ${evTime(s)}`); return; } closePanel(); joinEvent(s); });
 }
 function joinEvent(slot) {
   const ev = evOf(slot);
@@ -1263,7 +1288,7 @@ function missionPanel() {
 // ================= BUS (ride one on the road, or buy a ticket) =================
 function fade(text, ms, then) { const f = $('fade'); f.textContent = text; f.classList.remove('hidden'); setTimeout(() => { f.classList.add('hidden'); then?.(); }, ms); }
 function travelTo(placeId) {
-  const p = W.places.find(x => x.id === placeId) || W.places[0]; if (me.veh) exitVehicle();
+  const p = W.places.find(x => x.id === placeId) || W.places[0]; if (me.veh) exitVehicle(); if (me.room) dropRoom(); if (me.bus) leaveBus();
   fade('🚌 ബസ് യാത്ര… ' + p.ml, 2200, () => { const q = W.roadDist(p.x, p.z); me.pos.set(q.cx + (p.x - q.cx) * 0.4, 0, q.cz + (p.z - q.cz) * 0.4); collide(me.pos, 0.4); cam.yaw = Math.atan2(me.pos.x - p.x, me.pos.z - p.z); toast(p.ml + ' എത്തി'); mission('bus'); });
 }
 function nearestBus(r = 9) { let b = null, bd = r; for (const n of npcs) if (n.kind === 'bus') { const d = n.pos.distanceTo(me.pos); if (d < bd) { bd = d; b = n; } } return b; }
@@ -1289,7 +1314,7 @@ function vehButton() {
 // ---------- races ----------
 let ring = null, arrow = null;
 function racePanel() {
-  if (me.race) { endRace(false); return; }
+  if (me.race) { endRace(false); toast('റേസ് നിർത്തി'); return; }
   openPanel(`<h2>🏁 റേസ്</h2><p class="muted">യഥാർത്ഥ റോഡുകളിലൂടെ. ജയിച്ചാൽ കോയിനും നാടിന് പോയിന്റും.</p><div class="list">${town.races.map(r => { const b = +localStorage.getItem('nv_best_' + r.id) || 0; return `<button data-r="${r.id}"><span>${esc(r.ml)}</span><small class="muted">${b ? 'മികച്ചത് ' + b.toFixed(1) + 's' : 'പുതിയത്'}</small></button>`; }).join('')}</div>`);
   $('panelBody').querySelectorAll('[data-r]').forEach(b => b.onclick = () => { closePanel(); startRace(town.races.find(r => r.id === b.dataset.r)); });
 }
@@ -1302,7 +1327,7 @@ function startRace(r) {
   me.race = { r, cps, i: 0, t0: 0, frozen: true };
   $('raceHud').classList.remove('hidden'); $('raceName').textContent = r.ml; $('raceTime').textContent = '0.0'; $('raceCp').textContent = `0 / ${cps.length}`;
   let n = 3; const c = $('count'); c.classList.remove('hidden'); c.textContent = n; sfx.beep(0);
-  const iv = setInterval(() => { n--; if (n > 0) { c.textContent = n; sfx.beep(0); } else { clearInterval(iv); c.textContent = 'പോ!'; sfx.beep(1); me.race.frozen = false; me.race.t0 = performance.now(); setTimeout(() => c.classList.add('hidden'), 700); } }, 800);
+  const RR = me.race; const iv = setInterval(() => { if (me.race !== RR) { clearInterval(iv); c.classList.add('hidden'); return; } n--; if (n > 0) { c.textContent = n; sfx.beep(0); } else { clearInterval(iv); c.textContent = 'പോ!'; sfx.beep(1); RR.frozen = false; RR.t0 = performance.now(); setTimeout(() => c.classList.add('hidden'), 700); } }, 800);
 }
 function updateRace() {
   const R = me.race; if (!R) return; const cp = R.cps[R.i];
@@ -1334,7 +1359,7 @@ async function shareCard() {
   const gr = g.createLinearGradient(0, 700, 0, 1350); gr.addColorStop(0, 'rgba(11,21,48,0)'); gr.addColorStop(1, 'rgba(11,21,48,.95)'); g.fillStyle = gr; g.fillRect(0, 0, 1080, 1350);
   const gt = g.createLinearGradient(0, 0, 0, 260); gt.addColorStop(0, 'rgba(11,21,48,.85)'); gt.addColorStop(1, 'rgba(11,21,48,0)'); g.fillStyle = gt; g.fillRect(0, 0, 1080, 260);
   g.fillStyle = '#fff'; g.font = '800 96px "Anek Malayalam"'; g.textAlign = 'left'; g.fillText('നാട്ടുവഴി', 60, 130);
-  g.font = '500 40px "Anek Malayalam"'; g.fillStyle = '#ffd46b'; g.fillText(town.ml + 'ിൽ ഞാനുണ്ട്. നീയും വാ!', 60, 190);
+  g.font = '500 40px "Anek Malayalam"'; g.fillStyle = '#ffd46b'; g.fillText((town.mlIn || town.ml + ' ൽ') + ' ഞാനുണ്ട്. നീയും വാ!', 60, 190);
   const av = await new Promise(r => { const i = new Image(); i.onload = () => r(i); i.src = avatarOf(profile); });
   g.save(); g.beginPath(); g.arc(150, 1090, 90, 0, 7); g.clip(); g.drawImage(av, 60, 1000, 180, 180); g.restore(); g.strokeStyle = '#ffc93c'; g.lineWidth = 8; g.beginPath(); g.arc(150, 1090, 92, 0, 7); g.stroke();
   g.fillStyle = '#fff'; g.font = '700 64px "Anek Malayalam"'; g.fillText(profile.n, 270, 1080); g.font = '500 38px "Anek Malayalam"'; g.fillStyle = '#c9d3f5'; g.fillText('നാട്: ' + homeName(profile.home), 270, 1135);
@@ -1726,15 +1751,17 @@ function distVol(p) { const d = p.distanceTo(me.veh ? me.veh.mesh.position : me.
 
 // ---------- voice ----------
 let micStream = null;
+let micHeld = false;
 async function micDown() {
-  resumeAudio();
+  resumeAudio(); micHeld = true;
   if (!micStream) {
     try { micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); micStream.getAudioTracks().forEach(t => t.enabled = false); net?.voice(micStream); toast('മൈക്ക് റെഡി. അമർത്തിപ്പിടിച്ച് സംസാരിക്കൂ 🎤'); return; }
     catch { toast('മൈക്ക് അനുവദിച്ചില്ല. ബ്രൗസർ സെറ്റിംഗ്സിൽ മൈക്ക് ഓൺ ചെയ്യൂ'); return; }
   }
+  if (!micHeld) return; // let go while the phone was still asking for the mic: don't leave it on
   micStream.getAudioTracks().forEach(t => t.enabled = true); me.talking = true; $('bMic').classList.add('on');
 }
-function micUp() { if (micStream) micStream.getAudioTracks().forEach(t => t.enabled = false); me.talking = false; $('bMic').classList.remove('on'); }
+function micUp() { micHeld = false; if (micStream) micStream.getAudioTracks().forEach(t => t.enabled = false); me.talking = false; $('bMic').classList.remove('on'); }
 // ================= AUDIO =================
 let AC = null, eng = null, rainGain = null;
 const sfx = { door() { }, coin() { }, horn() { }, beep() { }, win() { }, bell() { }, pop() { }, crash() { } };
@@ -1804,7 +1831,7 @@ async function pollRain() { if (!town) return; const v = await Net.fetchRainVote
   rainCount = v; const want = v.yes > v.no ? 1 : 0; if (want !== rainVote && v.yes + v.no) toast(want ? '🌧️ കൂടുതൽ പേർ മഴ ചോദിച്ചു. മഴ വരുന്നു…' : '☀️ മഴ മാറി'); rainVote = want; }
 function rainPanel() {
   const mine = localStorage.getItem('nv_rainvote_' + town.id), fresh = Date.now() - (+localStorage.getItem('nv_rainvote_at') || 0) < 30 * 60000;
-  openPanel(`<h2>🌦️ ${esc(town.ml)}: മഴ വേണോ?</h2><p class="muted">കൂടുതൽ പേർ മഴ വേണം എന്ന് പറഞ്ഞാൽ ${esc(town.ml)}ൽ എല്ലാവർക്കും മഴ പെയ്യും. ഒരു വോട്ട് 30 മിനിറ്റ് നിൽക്കും.</p>
+  openPanel(`<h2>🌦️ ${esc(town.ml)}: മഴ വേണോ?</h2><p class="muted">കൂടുതൽ പേർ മഴ വേണം എന്ന് പറഞ്ഞാൽ ഈ പട്ടണത്തിൽ എല്ലാവർക്കും മഴ പെയ്യും. ഒരു വോട്ട് 30 മിനിറ്റ് നിൽക്കും.</p>
     <div class="msRow"><div class="offer"><div class="grow"><div class="ot">🌧️ മഴ വേണം</div><div class="muted small">${rainCount.yes} പേർ</div></div></div><div class="offer"><div class="grow"><div class="ot">☀️ വേണ്ട</div><div class="muted small">${rainCount.no} പേർ</div></div></div></div>
     <div class="list"><button id="rvY" class="${fresh && mine === 'y' ? 'hi' : ''}"><span>🌧️ മഴ വേണം${fresh && mine === 'y' ? ' ✔️' : ''}</span><b></b></button><button id="rvN" class="${fresh && mine === 'n' ? 'hi' : ''}"><span>☀️ മഴ വേണ്ട${fresh && mine === 'n' ? ' ✔️' : ''}</span><b></b></button></div>
     <p class="muted small">ഇപ്പോൾ: ${rainVote ? 'മഴ 🌧️' : 'മഴ ഇല്ല ☀️'} • സമയം കേരളത്തിലെ ശരിക്കുള്ള സമയം പോലെ</p>`);
@@ -2047,7 +2074,7 @@ function slapPose(ch, o, dt, t) {
 }
 function updateSlap(dt, t) {
   if (slapCool > 0) slapCool -= dt;
-  if (me.knock) { const k = me.knock; me.pos.x += k.vx * dt; me.pos.z += k.vz * dt; k.vx *= 0.86; k.vz *= 0.86; collide(me.pos, 0.4); if ((k.t -= dt) <= 0) me.knock = null; }
+  if (me.knock) { const k = me.knock; const nx = me.pos.x + k.vx * dt, nz = me.pos.z + k.vz * dt; if (!blockedByWater(nx, nz)) { me.pos.x = nx; me.pos.z = nz; } k.vx *= 0.86; k.vz *= 0.86; collide(me.pos, 0.4); if ((k.t -= dt) <= 0) me.knock = null; }
   if (me.dizzy > 0) { me.dizzy -= dt; if (me.char) { me.char.rotation.y = me.yaw + Math.sin(t * 9) * 0.6 * Math.min(1, me.dizzy); me.char.rotation.z = Math.sin(t * 14) * 0.15 * Math.min(1, me.dizzy); } if (me.dizzy <= 0) { $('dizzy')?.classList.remove('on'); if (me.char) me.char.rotation.z = 0; } }
   if (me.char) slapPose(me.char, me, dt, t);
   for (let i = starFx.length - 1; i >= 0; i--) { const f = starFx[i]; f.life -= dt; f.g.children.forEach(m => { const a = m.userData.a + t * 5; m.position.set(Math.cos(a) * 0.35, Math.sin(t * 7 + m.userData.a) * 0.05, Math.sin(a) * 0.35); m.rotation.y += dt * 6; }); if (f.life <= 0) { f.g.parent?.remove(f.g); f.g.children.forEach(m => { m.geometry.dispose(); m.material.dispose(); }); starFx.splice(i, 1); } }
@@ -2059,6 +2086,9 @@ function updatePrompt() {
   if (me.bus) show = ['ബസ്സിൽ നിന്ന് ഇറങ്ങാം', leaveBus];
   else if (me.room) {
     const R = me.room.room, p = me.pos; let best = null, bd = 1e9;
+    { // walking back out through the doorway leaves the shop (once you have been inside, so you don't bounce straight out)
+      const dr = R.spots.find(x => x.kind === 'door'); if (dr) { const dd = Math.hypot(dr.x - p.x, dr.z - p.z); if (dd > 1.6) me.room.wentIn = true; else if (me.room.wentIn && !me.sit && (dd < 0.55 || (p.z > dr.z + 0.3 && Math.abs(p.x - dr.x) < 1.0))) { leaveShop(); return; } }
+    }
     for (const s of R.spots) { const d = Math.hypot(s.x - p.x, s.z - p.z); if (d < s.r && d < bd) { bd = d; best = s; } }
     let seat = null; if (!best && !me.sit) for (const s of R.seats) if (Math.hypot(s.x - p.x, s.z - p.z) < 0.9) { seat = s; break; }
     if (me.sit) show = ['എഴുന്നേൽക്കാം', standUp];
@@ -2079,7 +2109,7 @@ function updatePrompt() {
     else if (gr) show = ['⚽ ഫുട്ബോൾ കളിക്കാം (5s / 7s / 11s)', () => playArena('football')];
     else if (best) show = [CATS[catOf(best)].room ? `ഉള്ളിൽ കയറാം: ${best.ml} 🚪` : best.ml, () => CATS[catOf(best)].room ? enterShop(best) : shopPanel(best)];
     else if (stand) show = [`🎫 ${stand.ml}: ടിക്കറ്റ് എടുക്കാം`, busPanel];
-    else if (v) show = [`${VEHICLES[v.type].ml}യിൽ കയറാം`, () => enterVehicle(v)];
+    else if (v) show = [`${({auto:'ഓട്ടോയിൽ',car:'കാറിൽ',bike:'ബൈക്കിൽ',jeep:'ജീപ്പിൽ',bus:'ബസ്സിൽ'})[v.type] || VEHICLES[v.type].ml} കയറാം`, () => enterVehicle(v)];
     else if (bus) show = [`${bus.name} ബസ്സിൽ കയറാം (10)`, () => boardBus(bus)];
     const vp = W.places.find(pl => pl.id === 'viewpoint'); if (vp && Math.hypot(vp.x - me.pos.x, vp.z - me.pos.z) < 40) mission('view');
   }

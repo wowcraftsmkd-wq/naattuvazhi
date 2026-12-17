@@ -49,7 +49,7 @@ const GAMES = {
 /** ctx: { game, town, townMl, sec, me:{pid,n}, invite(mode)->url, onEnd({coins,msg}), onClose(), announce(text) } */
 export function openLobby(ctx) {
   const G = GAMES[ctx.game]; showOverlay(true); ac();
-  const L = $('arLobby'); L.classList.remove('hidden'); $('arHud').innerHTML = ''; $('arBanner').classList.add('hidden');
+  const L = $('arLobby'); L._h = ''; L.classList.remove('hidden'); $('arHud').innerHTML = ''; $('arBanner').classList.add('hidden');
   let mode = +(localStorage.getItem('nv_mode_' + ctx.game) || G.def);
   const joinedAt = Date.now(); const peers = new Map(); // pid -> {n, mode, t, seen}
   let room = null, lb = null, gs = null, started = false, cdTimer = null, cdEnd = 0, iv = null, announced = false;
@@ -67,7 +67,7 @@ export function openLobby(ctx) {
   function render() {
     if (started) return; const w = waiting(), n = need(); const full = w.length >= n;
     const others = G.modes.filter(m => m.id !== mode).map(m => { const c = [...peers.values()].filter(p => p.mode === m.id).length; return c ? `${m.ml}: ${c} പേർ` : ''; }).filter(Boolean).join(' • ');
-    L.innerHTML = `<div class="arCard"><h2>${G.ml}</h2><div class="muted">${esc(ctx.townMl)}${ctx.sec > 1 ? ' • ഭാഗം ' + ctx.sec : ''}</div>
+    const H = `<div class="arCard"><h2>${G.ml}</h2><div class="muted">${esc(ctx.townMl)}${ctx.sec > 1 ? ' • ഭാഗം ' + ctx.sec : ''}</div>
       <div class="arChips">${G.modes.map(m => `<button data-m="${m.id}" class="${m.id === mode ? 'on' : ''}">${m.ml}</button>`).join('')}</div>
       <div class="arCount"><b>${Math.min(w.length, n)}</b> / ${n} ${G.unit}</div>
       <div class="arBar"><i style="width:${Math.min(100, w.length / n * 100)}%"></i></div>
@@ -77,12 +77,15 @@ export function openLobby(ctx) {
       <button id="arSolo">കമ്പ്യൂട്ടറിനോട് ഒറ്റയ്ക്ക് കളിക്കാം</button>
       <a id="arWa" class="wa" target="_blank" rel="noopener">വാട്‌സ്ആപ്പിൽ ടീമിനെ വിളിക്കാം</a>
       <button id="arBack" class="ghost">പുറത്തേക്ക്</button></div>`;
+    // only rebuild the card when something on it changed, so a tap is never lost to a redraw
+    if (L._h !== H) { L._h = H; L.innerHTML = H;
     L.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { mode = +b.dataset.m; localStorage.setItem('nv_mode_' + ctx.game, mode); beat(); render(); });
     $('arStart').onclick = () => sendStart(waiting().slice(0, n));
     $('arSolo').onclick = () => begin({ mid: ctx.me.pid + '-' + Date.now(), mode, ps: [{ pid: ctx.me.pid, n: ctx.me.n }], solo: 1 });
     $('arBack').onclick = () => close(true);
     const waTxt = ctx.game === 'football' ? `⚽ ${ctx.townMl} ഗ്രൗണ്ടിൽ ${G.modes.find(m => m.id === mode).ml} കളിക്കാൻ ${n - w.length} പേർ കൂടി വേണം! വാ:` : `🎯 ക്യാരംസ് കളിക്കാൻ ${n - w.length} പേർ കൂടി വേണം! വാ:`;
     $('arWa').href = 'https://wa.me/?text=' + encodeURIComponent(waTxt + '\n' + ctx.invite(mode));
+    }
     if (full) { const iAmFirst = w[0].pid === ctx.me.pid; if (iAmFirst && !cdTimer) { cdEnd = Date.now() + 3000; cdTimer = setTimeout(() => { cdTimer = null; const w2 = waiting(); if (w2.length >= need() && !started) sendStart(w2.slice(0, need())); }, 3000); } }
     else if (cdTimer) { clearTimeout(cdTimer); cdTimer = null; }
     if (!announced && ctx.announce) { announced = true; ctx.announce(ctx.game === 'football' ? `⚽ ഫുട്ബോൾ ഗ്രൗണ്ടിൽ ടീം നോക്കുന്നു. വാ!` : `🎯 ക്ലബ്ബിൽ ക്യാരംസ് കളിക്കാൻ ആളെ നോക്കുന്നു. വാ!`); }

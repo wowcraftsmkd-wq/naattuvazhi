@@ -10,7 +10,7 @@ export const TOWNS = [
     id: 'mannarkkad',
     ready: true,
     name: 'Mannarkkad',
-    ml: 'മണ്ണാർക്കാട്',
+    ml: 'മണ്ണാർക്കാട്', mlIn: 'മണ്ണാർക്കാട്ടിൽ',
     region: 'പാലക്കാട്',
     scale: 1,
     // Ground and mood colours
