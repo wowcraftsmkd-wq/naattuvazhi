@@ -31,12 +31,11 @@ export const CATS = {
   fastfood: { ml: 'ഫ്രൈഡ് ചിക്കൻ', icon: '🍗', room: 'diner', wall: '#ffffff', items: [
     food('ചിക്കൻ ബക്കറ്റ്', 599, 100, 'bucket'), food('ബർഗർ', 189, 60, 'burger'), food('പോപ്കോൺ ചിക്കൻ', 149, 45, 'bucket'),
     food('ഫ്രഞ്ച് ഫ്രൈസ്', 109, 30, 'bucket'), food('കൂൾ ഡ്രിങ്ക്', 79, 20, 'cup')] },
-  sweets: { ml: 'സ്വീറ്റ്സ് & സ്നാക്സ്', icon: '🍬', room: 'counter', wall: '#fff6e0', items: [
+  sweets: { ml: 'സ്വീറ്റ്സ് & സ്നാക്സ്', icon: '🍬', room: 'cafe', wall: '#fff6e0', items: [
     food('കോഴിക്കോടൻ ഹൽവ (250g)', 90, 40, 'sweet'), food('ലഡു (250g)', 70, 35, 'sweet'), food('ജിലേബി (250g)', 80, 35, 'sweet'),
     food('മൈസൂർ പാക്ക്', 90, 35, 'sweet'), food('ഏത്തക്ക ചിപ്സ് (250g)', 110, 30, 'chips'), food('ശർക്കര ഉപ്പേരി', 100, 30, 'chips')] },
-  bakery: { ml: 'ബേക്കറി', icon: '🍰', room: 'counter', wall: '#fff2e6', items: [
-    food('വെജ് പഫ്സ്', 20, 30, 'sweet'), food('മുട്ട പഫ്സ്', 25, 35, 'sweet'), food('ചിക്കൻ കട്ലറ്റ്', 25, 35, 'sweet'),
-    food('കേക്ക് പീസ്', 40, 30, 'cake'), ['ബർത്ത്ഡേ കേക്ക് (1kg)', 650, 'item', 'ബർത്ത്ഡേ കേക്ക്', 'cake'], food('ഫ്രഷ് ജ്യൂസ്', 50, 40, 'cup'), food('മിൽക്ക് ഷേക്ക്', 70, 50, 'cup'), food('ഐസ്ക്രീം കോൺ', 35, 25, 'icecream')] },
+  bakery: { ml: 'ബേക്കറി', icon: '🍰', room: 'cafe', wall: '#fff2e6', items: [
+    food('വെജ് പഫ്സ്', 20, 30, 'puff'), food('മുട്ട പഫ്സ്', 25, 35, 'puff'), food('ചിക്കൻ പഫ്സ്', 30, 40, 'puff'), food('ചിക്കൻ കട്ലറ്റ്', 25, 35, 'bun'), food('സമൂസ', 15, 25, 'puff'), food('ക്രീം ബൺ', 20, 30, 'bun'), food('കേക്ക് പീസ്', 40, 30, 'cake'), ['ബർത്ത്ഡേ കേക്ക് (1kg)', 650, 'item', 'ബർത്ത്ഡേ കേക്ക്', 'cake'], food('ചായ', 12, 20, 'tea'), food('കോഫി', 15, 20, 'cup'), food('ഫ്രഷ് ജ്യൂസ്', 50, 40, 'juice'), food('മിൽക്ക് ഷേക്ക്', 70, 50, 'juice'), food('ഐസ്ക്രീം കോൺ', 35, 25, 'icecream')] },
   restaurant: { ml: 'കേരള റെസ്റ്റോറന്റ്', icon: '🍛', room: 'diner', wall: '#f3e9da', items: [
     food('സദ്യ', 180, 100, 'leaf'), food('കേരള പൊറോട്ട ചിക്കൻ കറി', 160, 90), food('കുഴിമന്തി', 260, 100),
     food('ചിക്കൻ ബ്രോസ്റ്റ്', 240, 90), food('ഫ്രൈഡ് റൈസ്', 170, 80), food('ഹണി ഗ്ലേസ്ഡ് ചിക്കൻ', 280, 90), food('ഫ്രഷ് ലൈം', 40, 25, 'cup')] },
@@ -88,7 +87,7 @@ export const CATS = {
     food('വെജ് ഊണ്', 70, 100, 'leaf'), food('മസാല ദോശ', 60, 70), food('ഇഡ്ഡലി വട', 45, 55), food('പൂരി മസാല', 50, 60), food('ഫിൽട്ടർ കാപ്പി', 20, 25, 'cup')] },
   biriyani: { ml: 'ബിരിയാണി ഹൗസ്', icon: '🍗', room: 'diner', wall: '#fbeee0', items: [
     food('ചിക്കൻ ബിരിയാണി', 160, 100), food('ബീഫ് ബിരിയാണി', 170, 100), food('കുഴിമന്തി (ക്വാർട്ടർ)', 220, 100), food('അൽഫാം (ക്വാർട്ടർ)', 200, 90), food('സുലൈമാനി', 15, 20, 'cup')] },
-  juice: { ml: 'ജ്യൂസ് കോർണർ', icon: '🥤', room: 'counter', wall: '#eef8e2', items: [
+  juice: { ml: 'ജ്യൂസ് കോർണർ', icon: '🥤', room: 'cafe', wall: '#eef8e2', items: [
     food('നാരങ്ങാവെള്ളം', 20, 30, 'cup'), food('കുലുക്കി സർബത്ത്', 40, 40, 'cup'), food('അവിൽ മിൽക്ക്', 80, 60, 'cup'),
     food('ഷാർജ ഷേക്ക്', 70, 60, 'cup'), food('ഫലൂദ', 110, 70, 'cup'), food('തണ്ണിമത്തൻ ജ്യൂസ്', 40, 40, 'cup'), food('ഐസ്ക്രീം കോൺ', 40, 25, 'icecream'), food('ഐസ്ക്രീം കപ്പ് (ചോക്കലേറ്റ്)', 50, 30, 'icecream')] },
   textile: { ml: 'തുണിക്കട', icon: '👕', room: 'textile', wall: '#fbf3f3', items: [

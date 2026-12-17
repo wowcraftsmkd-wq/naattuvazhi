@@ -351,6 +351,27 @@ export function buildRoom(origin, shop, cat, catKey) {
     const slots = []; for (let i = 0; i < 5; i++) { slots.push([-RW / 2 + 0.9, 0.3, -3.0 + i * 1.55, Math.PI / 2, 1.0]); slots.push([RW / 2 - 0.9, 0.3, -3.0 + i * 1.55, -Math.PI / 2, 1.0]); }
     for (const s of slots.slice(0, items.length)) { box(0.9, 0.3, 0.9, P('#ffffff', 60), s[0], 0, s[2]); solid(s[0], s[2], 0.5, 0.5); }
     placeItems(items, slots);
+  } else if (room === 'cafe') {
+    // bakery / sweets / juice: glass display counter full of puffs and cakes, menu board, small tables to sit and eat
+    counter(4.2, true); keeper({ ...ownerLook, top: 0, bot: 0, mu: 0 }); if (R() < 0.6) keeper({ sx: 1, age: 1, sk: (sk + 1) % 5, top: 13, bot: 8, hair: 1, ft: 2 }, -1.4, counterZ - 0.75);
+    // trays inside the glass
+    const tray = catKey === 'juice' ? ['juice', 'icecream', 'cup'] : catKey === 'sweets' ? ['sweet', 'sweet', 'chips'] : ['puff', 'cake', 'bun', 'puff'];
+    for (let i = 0; i < 12; i++) { const f = makeFood(tray[i % tray.length]); f.position.set(-1.85 + i * 0.335, 0.45 + (i % 2) * 0.28, counterZ + 0.05); f.scale.setScalar(1.6); g.add(f); }
+    if (catKey === 'bakery') { const c = itemModel('cake'); c.position.set(1.6, 0.99, counterZ); g.add(c); for (let i = 0; i < 4; i++) box(0.28, 0.14, 0.16, '#d08c3f', -RW / 2 + 1.0 + i * 0.4, 1.6, -RD / 2 + 0.25); }
+    if (catKey === 'juice') { for (let i = 0; i < 3; i++) add(new THREE.CylinderGeometry(0.12, 0.1, 0.35, 12), M(['#ff9f1c', '#e63946', '#90be6d'][i], { op: 0.8, glow: 0.3 }), 0.9 + i * 0.35, 1.15, counterZ - 0.1); }
+    // back shelf with jars
+    box(4.6, 0.04, 0.3, P('#8d6e4c', 20), 0, 1.5, -RD / 2 + 0.2); for (let i = 0; i < 9; i++) add(new THREE.CylinderGeometry(0.09, 0.09, 0.26, 10), M(['#e9c46a', '#f4a261', '#e76f51', '#ffd6a5'][i % 4], { op: 0.85 }), -2.0 + i * 0.5, 1.65, -RD / 2 + 0.2);
+    // menu board with prices
+    add(new THREE.PlaneGeometry(2.6, 1.0), new THREE.MeshBasicMaterial({ map: textTex(['മെനു', ...items.filter(it => it[2] === 'energy').slice(0, 3).map(it => it[0] + '  ' + it[1])], '#3d2314', '#ffe8a3', 480, 200) }), -3.6, 2.0, -RD / 2 + 0.04);
+    // round tables with two chairs each: sit and eat
+    const rt = (x, z) => { add(new THREE.CylinderGeometry(0.42, 0.42, 0.04, 20), P(ST.table === '#e9ecef' ? '#ffffff' : ST.table, 60), x, 0.76, z); add(new THREE.CylinderGeometry(0.05, 0.05, 0.76, 8), P('#333'), x, 0.38, z); add(new THREE.CylinderGeometry(0.22, 0.22, 0.03, 12), P('#333'), x, 0.015, z); solid(x, z, 0.42, 0.42); chairAt(x, z - 0.7, 0); chairAt(x, z + 0.7, Math.PI); };
+    for (const [x, z] of [[-3.4, 0.4], [3.4, 0.4], [-3.4, 3.0], [3.4, 3.0]]) rt(x, z);
+    if (R() < 0.7) { const fan = new THREE.Group(); fan.position.set(0, RH - 0.25, 1.5); g.add(fan); for (let i = 0; i < 3; i++) { const bl = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.02, 0.12), M('#8d99ae')); bl.position.x = 0.45; const h = new THREE.Group(); h.rotation.y = i * 2.094; h.add(bl); fan.add(h); } anims.push(t => { fan.rotation.y = t * 6; }); }
+    const free = () => seats.filter(s => !s.taken);
+    customer({ sx: 0, age: 1, sk: Math.floor(R() * 5), top: 2, bot: 4, mu: 1, ft: 3 }, free()[1], tray[0]);
+    if (R() < 0.6) customer({ sx: 1, age: 0, sk: Math.floor(R() * 5), top: 11, bot: 8, hair: 0, ft: 2 }, free()[4], catKey === 'juice' ? 'juice' : 'icecream');
+    // buy at the counter front
+    items.forEach((it, i) => spots.push({ x: ox - 1.65 + (i % 4) * 1.1, z: oz + counterZ + 0.9 + Math.floor(i / 4) * 0.55, r: 0.5, kind: 'item', item: it }));
   } else {
     // store or counter shop: wall shelves full of stock, a counter
     counter(3.2); keeper(ownerLook);

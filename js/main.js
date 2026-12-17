@@ -669,7 +669,13 @@ function buy(shop, it, ok) {
   if (fx === 'energy') {
     const fm = foodModel(model, name); if (me.char.userData.held) finishFood();
     holdFood(me.char, fm); me.bites = 3; me.biteVal = val; updateEatBtn(); closePanel();
-    toast(`${name} വാങ്ങി. 'കഴിക്കുക' അമർത്തൂ 😋`);
+    // inside an eatery: take the nearest free seat at a table, so you sit and eat like everyone else
+    const fr = me.room && !me.sit ? me.room.room.seats.filter(s => !s.taken) : [];
+    if (fr.length) {
+      const p = me.pos; fr.sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z));
+      fade('🪑', 260, () => { sitDown(fr[0]); cam.yaw = me.yaw + Math.PI; cam.dist = 2.4; cam.pitch = 0.3; });
+      toast(`${name} വാങ്ങി, ടേബിളിൽ ഇരുന്നു. 'കഴിക്കുക' അമർത്തൂ 😋`);
+    } else toast(`${name} വാങ്ങി. 'കഴിക്കുക' അമർത്തൂ 😋`);
     if (/ചായ|കാപ്പി|tea/i.test(name) || catOf(shop) === 'tea') mission('tea');
   }
   else if (fx === 'wear') {

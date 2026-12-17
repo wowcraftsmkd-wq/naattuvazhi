@@ -372,7 +372,14 @@ export function animateCharacter(ch, phase, amt, seated, t = performance.now() /
     } else if (u.grip === 'wheel') { // steering wheel: both hands on the rim, turning together
       u.arms[0].rotation.set(-1.05 - st * 0.3, 0, 0.12 + st * 0.12); u.arms[1].rotation.set(-1.05 + st * 0.3, 0, -0.12 + st * 0.12);
       u.fore.forEach(f => f.rotation.x = -0.55);
-    } else { u.arms.forEach(a => a.rotation.set(-0.35, 0, 0)); u.fore.forEach(f => f.rotation.x = -1.1); }
+    } else {
+      u.arms.forEach(a => a.rotation.set(-0.35, 0, 0)); u.fore.forEach(f => f.rotation.x = -1.1);
+      if (u.held) { // sitting at a table with food: the hand rests, then lifts to the mouth for each bite; the other hand rests on the table
+        const e = Math.sin(Math.min(1, u.eat || 0) * Math.PI); const idle = Math.sin(t * 1.3) * 0.04;
+        u.arms[0].rotation.set(-0.7 - e * 0.5 + idle, 0, 0.1 + e * 0.22); u.fore[0].rotation.x = -0.9 - e * 1.25;
+        u.arms[1].rotation.set(-0.55, 0, -0.08); u.fore[1].rotation.x = -0.75;
+      }
+    }
     for (const m of u.skirts) bendMundu(m, -1.45, 1.35, -1.45, 1.35, t); return;
   }
   u.hips.position.y = 0.95 + Math.abs(Math.cos(phase)) * 0.04 * amt;
@@ -401,6 +408,8 @@ export function makeFood(model = 'plate') {
   else if (model === 'cup') { add(new THREE.CylinderGeometry(0.04, 0.03, 0.06, 10), '#ffffff', 0, 0, 0); add(new THREE.SphereGeometry(0.04, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), '#f6e3b4', 0, 0.03, 0); add(new THREE.BoxGeometry(0.008, 0.07, 0.015), '#c49a6c', 0.015, 0.06, 0); }
   else if (model === 'tea') { add(new THREE.CylinderGeometry(0.03, 0.025, 0.08, 10), '#e7d7c0', 0, 0, 0); add(new THREE.CylinderGeometry(0.028, 0.028, 0.012, 10), '#b9773a', 0, 0.032, 0); }
   else if (model === 'juice') { add(new THREE.CylinderGeometry(0.035, 0.028, 0.12, 10), '#ff9f1c', 0, 0.02, 0); add(new THREE.CylinderGeometry(0.004, 0.004, 0.1, 5), '#e63946', 0.012, 0.1, 0); }
+  else if (model === 'puff') { const b = add(new THREE.BoxGeometry(0.11, 0.035, 0.08), '#e0a44a', 0, 0, 0); b.rotation.y = 0.3; add(new THREE.BoxGeometry(0.1, 0.01, 0.07), '#f2c879', 0, 0.022, 0).rotation.y = 0.3; }
+  else if (model === 'cake') { add(new THREE.BoxGeometry(0.08, 0.06, 0.1), '#f7d6e0', 0, 0, 0); add(new THREE.BoxGeometry(0.082, 0.014, 0.102), '#7b3f1d', 0, 0.035, 0); add(new THREE.SphereGeometry(0.012, 8, 6), '#e63946', 0, 0.05, 0); }
   else if (model === 'bun') { add(new THREE.SphereGeometry(0.05, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), '#d08c3f', 0, 0, 0); }
   else if (model === 'sweet') { add(new THREE.BoxGeometry(0.12, 0.05, 0.09), '#fff1c1', 0, 0, 0); for (let i = 0; i < 3; i++) add(new THREE.SphereGeometry(0.018, 8, 6), '#f4a259', -0.03 + i * 0.03, 0.03, 0); }
   else if (model === 'chicken') { add(new THREE.SphereGeometry(0.04, 8, 6), '#a0522d', 0, 0.02, 0).scale.set(1, 1.4, 1); add(new THREE.CylinderGeometry(0.008, 0.008, 0.06, 5), '#f5f5f5', 0, -0.04, 0); }
