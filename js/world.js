@@ -1,5 +1,6 @@
 // Builds a town's 3D world from its data in towns.js.
 import * as THREE from 'three';
+import { buildCountryside } from './countryside.js';
 
 const FONT = '"Anek Malayalam", "Noto Sans Malayalam", sans-serif';
 
@@ -187,12 +188,7 @@ export async function buildWorld(scene, town, quality) {
   const gc = []; const pa = gg.attributes.position; const c1 = col(town.palette.grass), c2 = col(town.palette.grass2), c3 = col('#8a7a3a');
   for (let i = 0; i < pa.count; i++) { const x = pa.getX(i), z = pa.getZ(i); const n = (Math.sin(x * 0.03) + Math.sin(z * 0.025 + 1.3) + Math.sin((x + z) * 0.011)) / 3; const c = c1.clone().lerp(c2, 0.5 + n * 0.5); if (Math.abs(n) > 0.8) c.lerp(c3, 0.3); gc.push(c.r, c.g, c.b); }
   gg.setAttribute('color', new THREE.Float32BufferAttribute(gc, 3));
-  const ground = new THREE.Mesh(gg, new THREE.MeshLambertMaterial({ vertexColors: true })); ground.receiveShadow = true; ground.position.set((minX + maxX) / 2, 0, (minZ + maxZ) / 2); scene.add(ground);
-
-  // paddy fields (vayal) south-east, near the river
-  const paddyTex = (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 64; const g = c.getContext('2d'); g.fillStyle = '#7cc242'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#6aae35'; for (let i = 0; i < 64; i += 8) g.fillRect(0, i, 64, 3); g.fillStyle = '#8f6a3a'; g.fillRect(0, 0, 64, 2); g.fillRect(0, 0, 2, 64); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t; })();
-  const paddyAreas = [[960, 400, 180, 120], [1120, 520, 140, 100], [-520, 520, 160, 100], [840, -800, 120, 80]].map(([x, z, w, d]) => [x * S, z * S, w * S, d * S]);
-  for (const [x, z, w, d] of paddyAreas) { const t = paddyTex.clone(); t.needsUpdate = true; t.repeat.set(w / 12, d / 12); const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshLambertMaterial({ map: t })); m.rotation.x = -Math.PI / 2; m.position.set(x, 0.015, z); m.receiveShadow = true; scene.add(m); W.paddy = W.paddy || []; W.paddy.push([x, z, w, d]); }
+  const ground = new THREE.Mesh(gg, new THREE.MeshLambertMaterial({ vertexColors: true, stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc })); ground.receiveShadow = true; ground.position.set((minX + maxX) / 2, 0, (minZ + maxZ) / 2); scene.add(ground);
 
   // rivers: banks + water
   const waterMat = new THREE.MeshPhongMaterial({ color: town.palette.water, shininess: 90, specular: 0x88bbdd, transparent: true, opacity: 0.92 });
@@ -661,6 +657,11 @@ export async function buildWorld(scene, town, quality) {
   const poolMat = new THREE.PointsMaterial({ map: glowTex, size: 16, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }); scene.add(new THREE.Points(poolGeo, poolMat)); W.poolMat = poolMat;
   for (const l of lights) addCollider(l[0], l[1], 0.2, 0.2, 0, 7);
 
+  // ---- the countryside: paddy fields and village ponds on the open land around town ----
+  const bsP = W.places.find(p => p.id === 'busstand'); const centre = bsP ? [bsP.x, bsP.z] : [town.spawn[0] * S, town.spawn[1] * S];
+  const CS = buildCountryside(scene, W, { R, overlaps, occ, bigPlots, quality, centre }); W.country = CS;
+  { const inRiv = W.inRiver; W.inRiver = (x, z, m = 0) => inRiv(x, z, m) || CS.inPond(x, z, m); }
+
   // ---- trees: coconut palms everywhere, mango/jack trees, banana groves ----
   const palms = [], trees = [], bananas = [];
   const { minX: bx0, maxX: bx1, minZ: bz0, maxZ: bz1 } = W.bounds;
@@ -673,6 +674,7 @@ export async function buildWorld(scene, town, quality) {
   }
   // river banks are lined with palms
   for (const rv of W.rivers) for (const s of rv.segs) for (let t = 0; t < s.L; t += 7) for (const side of [-1, 1]) { const x = s.ax + s.dx * t - s.dz * side * (rv.hw + 4 + R() * 4), z = s.az + s.dz * t + s.dx * side * (rv.hw + 4 + R() * 4); if (tryPlace(x, z, 3)) palms.push([x, z, R() * 6.28, 0.9 + R() * 0.4]); }
+  palms.push(...CS.palms);
   const vcMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   const placeTrees = (list, geo) => inst(list, geo, vcMat, (t, o) => { o.position.set(t[0], 0, t[1]); o.rotation.set(0, t[2], 0); o.scale.setScalar(t[3]); });
   placeTrees(palms, palmGeometry()); placeTrees(trees, treeGeometry()); placeTrees(bananas, bananaGeometry());

@@ -234,7 +234,7 @@ async function startGame(townId) {
   await decsP; applyLocalData(town);
   setBar(20); await new Promise(r => setTimeout(r, 30));
 
-  renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: !isTouch, powerPreference: 'high-performance' });
+  renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: !isTouch, powerPreference: 'high-performance', stencil: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, isTouch ? 1.5 : 2)); renderer.setSize(innerWidth, innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
   renderer.shadowMap.enabled = QUALITY === 'high'; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -1293,7 +1293,10 @@ function travelTo(placeId) {
 }
 function nearestBus(r = 9) { let b = null, bd = r; for (const n of npcs) if (n.kind === 'bus') { const d = n.pos.distanceTo(me.pos); if (d < bd) { bd = d; b = n; } } return b; }
 function boardBus(n) { if (!payCash(10)) return; if (me.veh) exitVehicle(); if (me.char.userData.held) finishFood(); me.bus = n; me.char.visible = false; toast(`${n.name} ബസ്സിൽ കയറി 🎫 (10 കോയിൻ)`); sfx.bell(); updateCoins(); mission('bus'); }
-function leaveBus() { const n = me.bus; if (!n) return; me.bus = null; me.char.visible = true; const side = new THREE.Vector3(n.dir.z, 0, -n.dir.x).multiplyScalar(3.2); me.pos.copy(n.pos).add(side); collide(me.pos, 0.4); sfx.bell(); toast('ബസ്സിൽ നിന്ന് ഇറങ്ങി'); }
+function leaveBus() { const n = me.bus; if (!n) return; me.bus = null; me.char.visible = true; const side = new THREE.Vector3(n.dir.z, 0, -n.dir.x).multiplyScalar(3.2); me.pos.copy(n.pos).add(side);
+  // on a bridge, step off on the dry side, or walk along to the end of the bridge, never into the river
+  if (blockedByWater(me.pos.x, me.pos.z)) { me.pos.copy(n.pos).sub(side); for (let k = 0; k < 40 && blockedByWater(me.pos.x, me.pos.z); k++) me.pos.addScaledVector(n.dir, 2); }
+  collide(me.pos, 0.4); sfx.bell(); toast('ബസ്സിൽ നിന്ന് ഇറങ്ങി'); }
 function busPanel() {
   const dests = [['busstand', 'മണ്ണാർക്കാട് ബസ് സ്റ്റാൻഡ്'], ['ksrtc', 'കെഎസ്ആർടിസി ഡിപ്പോ'], ['shivasakthi', 'ശിവശക്തി സിനിമാസ്'], ['capital', 'കോടതിപ്പടി'], ['kfc', 'കുന്തിപ്പുഴ പാലം'], ['mes', 'എം ഇ എസ് കല്ലടി കോളേജ്'], ['gmart', 'നന്ദിലത്ത് ജി-മാർട്ട്'], ['viewpoint', 'നോട്ടമല വ്യൂ പോയിന്റ്']].filter(([id]) => W.places.some(p => p.id === id));
   openPanel(`<h2>🚌 ബസ് യാത്ര</h2><p class="muted">റോഡിലൂടെ പോകുന്ന ബസ്സിന്റെ അടുത്ത് ചെന്നാൽ നേരിട്ട് കയറാം (10 കോയിൻ). അല്ലെങ്കിൽ ടിക്കറ്റ് എടുത്ത് നേരെ എത്താം:</p><div class="list">${dests.map(([id, n]) => `<button data-d="${id}"><span>${n}</span><b style="color:var(--acc)">25</b></button>`).join('')}</div>`);
@@ -1810,6 +1813,30 @@ function updateRiverSound() {
   if (!AC) return; makeRiverSound(); if (!riverG) return; const p = myXZ(); const d = me.room ? 999 : W.riverDist(p.x, p.z);
   riverG.gain.setTargetAtTime(d < 70 ? 0.22 * Math.pow(1 - Math.max(0, d) / 70, 1.6) : 0, AC.currentTime, 0.4);
 }
+// night by the fields and ponds: frogs croaking and crickets, louder the closer you are
+let nightG = null, frogT = 0;
+function makeNightSound() {
+  if (!AC || nightG) return; nightG = AC.createGain(); nightG.gain.value = 0; nightG.connect(AC.destination);
+  // crickets: a high, pulsing chirr
+  const o = AC.createOscillator(); o.type = 'sine'; o.frequency.value = 4400; const am = AC.createGain(); am.gain.value = 0; const lfo = AC.createOscillator(); lfo.frequency.value = 27; const lg = AC.createGain(); lg.gain.value = 0.5;
+  lfo.connect(lg); lg.connect(am.gain); const slow = AC.createOscillator(); slow.frequency.value = 0.7; const sg = AC.createGain(); sg.gain.value = 0.35; slow.connect(sg); sg.connect(am.gain);
+  const cg = AC.createGain(); cg.gain.value = 0.05; o.connect(am); am.connect(cg); cg.connect(nightG); o.start(); lfo.start(); slow.start();
+}
+function frogCroak(vol) {
+  // a frog: a short, throaty, falling pulse train, two or three times
+  const t0 = AC.currentTime, n = 2 + Math.floor(Math.random() * 3), f = 140 + Math.random() * 120;
+  for (let i = 0; i < n; i++) {
+    const t = t0 + i * (0.16 + Math.random() * 0.05); const o = AC.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f * 1.25, t); o.frequency.exponentialRampToValueAtTime(f * 0.8, t + 0.12);
+    const lp = AC.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900; const g = AC.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.13);
+    o.connect(lp); lp.connect(g); g.connect(nightG); o.start(t); o.stop(t + 0.15);
+  }
+}
+function updateNightSound(dt) {
+  if (!AC || !W.country) return; makeNightSound(); if (!nightG) return; const p = myXZ(); const night = W.uNight.value;
+  const d = me.room ? 999 : W.country.wetDist(p.x, p.z); const k = night > 0.4 && d < 90 ? Math.pow(1 - Math.max(0, d) / 90, 1.3) * Math.min(1, (night - 0.4) * 3) : 0;
+  nightG.gain.setTargetAtTime(k, AC.currentTime, 0.6);
+  if (k > 0.05 && (frogT -= dt) <= 0) { frogT = 0.4 + Math.random() * 1.8; frogCroak(0.03 + Math.random() * 0.03); }
+}
 function resumeAudio() { if (AC && AC.state !== 'running') AC.resume().catch(() => { }); voices.forEach(v => v.a.play().catch(() => { })); }
 function engineOn(t) { if (!eng) return; eng.on = true; eng.type = t; eng.lfoG.gain.value = t === 'auto' ? 0.05 : t === 'bike' ? 0.03 : 0.01; }
 function engineOff() { if (!eng) return; eng.on = false; }
@@ -1848,6 +1875,7 @@ function updateEnvironment(dt) {
   const night = clamp(1 - (sunUp + 0.12) / 0.3, 0, 1);
   raining += (rainVote - raining) * Math.min(1, dt * 0.15); // rain only when most players in the town want it
   updateRiverSound();
+  updateNightSound(dt);
   W.uNight.value = night;
   const p = me.veh ? me.veh.mesh.position : me.pos;
   sun.position.set(p.x + Math.cos(ang) * 120, Math.max(8, sunUp * 160), p.z + 60); sun.target.position.copy(p);
@@ -1882,6 +1910,8 @@ function drawMinimapBase() {
   const P = (x, z) => [(x - b.minX) * mmScale, (z - b.minZ) * mmScale];
   g.lineCap = g.lineJoin = 'round';
   for (const r of W.rivers) { g.strokeStyle = '#3a8fb7'; g.lineWidth = r.hw * 2 * mmScale; g.beginPath(); r.gpts.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](...P(...p))); g.stroke(); }
+  // paddy fields and ponds
+  if (W.country) { g.fillStyle = '#86b84a'; for (const c of W.country.cells) { const [x, y] = P(c.x, c.z); g.fillRect(x, y, 36 * mmScale + 0.5, 36 * mmScale + 0.5); } g.fillStyle = '#3a8fb7'; for (const pd of W.country.ponds) { const [x, y] = P(pd.x, pd.z); g.beginPath(); g.arc(x, y, Math.max(2, pd.w / 2 * mmScale), 0, 7); g.fill(); } }
   for (const r of W.roads) { g.strokeStyle = r.lane ? '#d9c3a5' : r.main ? '#ffd166' : '#f1f1f1'; g.lineWidth = Math.max(r.lane ? 1.5 : 3, r.hw * 2 * mmScale); g.beginPath(); r.gpts.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](...P(...p))); g.stroke(); }
   g.fillStyle = '#0f4c81'; for (const p of W.places) { const [x, y] = P(p.x, p.z); g.fillRect(x - 3, y - 3, 6, 6); }
 }
@@ -1928,7 +1958,7 @@ function frame() {
       if (len > 0.05) {
         const camF = new THREE.Vector3(-Math.sin(cam.yaw), 0, -Math.cos(cam.yaw)), camR = new THREE.Vector3(-camF.z, 0, camF.x);
         const dir = camF.multiplyScalar(iy).add(camR.multiplyScalar(ix)).normalize();
-        const run = inp.run && !R; spd = (run ? (me.energy > 1 ? 9.5 : 6.8) : R ? 2.2 : 4.6) * len; if (run) me.energy = Math.max(0, me.energy - dt * 3);
+        const run = inp.run && !R; spd = (run ? (me.energy > 1 ? 9.5 : 6.8) : R ? 2.2 : 4.6) * len; if (run) me.energy = Math.max(0, me.energy - dt * 3); if (!R && W.country?.plotAt(me.pos.x, me.pos.z)) spd *= 0.65; // wading through the paddy is slower than the bund
         const nx = me.pos.x + dir.x * spd * dt, nz = me.pos.z + dir.z * spd * dt;
         if (R || !blockedByWater(nx, nz)) { me.pos.x = nx; me.pos.z = nz; }
         me.yaw = lerpA(me.yaw, Math.atan2(dir.x, dir.z), Math.min(1, dt * 12));
@@ -1979,6 +2009,7 @@ function frame() {
   }
   if (cam.shake > 0.005 && !sky.on) { const k = cam.shake; camera.position.x += (Math.random() - 0.5) * k; camera.position.y += (Math.random() - 0.5) * k * 0.6; camera.position.z += (Math.random() - 0.5) * k; cam.shake *= Math.pow(0.004, dt); }
   updateEnvironment(dt);
+  if (W.country && !me.room) W.country.update(dt, t, me.veh ? me.veh.mesh.position : me.bus ? me.bus.pos : me.pos, W.uNight.value);
   if (sky.on) { scene.fog.near = 2500; scene.fog.far = 6000; }
   if (me.room) { scene.fog.near = 400; scene.fog.far = 800; if (rainLines) rainLines.visible = false; }
   if (wpBeam?.visible) wpBeam.material.opacity = 0.25 + Math.sin(t * 3) * 0.1;
