@@ -134,7 +134,8 @@ body.sky #skyUi { display: block; }
 body.sky #hud > *:not(#tr), body.sky #tr > *:not(.tbtns), body.sky #tags, body.sky #chatBar { display: none !important; }
 #skyTags { position: fixed; inset: 0; pointer-events: none; z-index: 6; overflow: hidden; }
 .stag { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; background: rgba(8,14,32,.72); border-radius: 8px; padding: 1px 8px; font-size: 12px; color: #fff; }
-.stag.big { font-size: 16px; font-weight: 700; background: rgba(255,201,60,.92); color: #111; padding: 2px 10px; }
+.stag.big { font-size: 15px; font-weight: 700; background: rgba(10,18,40,.78); color: #fff; padding: 3px 11px 2px; border: 1px solid rgba(255,255,255,.22); border-radius: 99px; box-shadow: 0 2px 10px rgba(0,0,0,.3); cursor: pointer; }
+.stag.big::before { content: '📍'; margin-right: 4px; font-size: 13px; }
 .stag.small { font-size: 11px; opacity: .85; }
 #skyMeDot { position: fixed; z-index: 7; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: #2bd4ff; border: 3px solid #fff; box-shadow: 0 0 0 6px rgba(43,212,255,.35); pointer-events: none; }
 #skyBar { position: fixed; z-index: 8; left: 50%; transform: translateX(-50%); bottom: calc(14px + env(safe-area-inset-bottom)); display: flex; gap: 8px; align-items: center; background: rgba(8,14,32,.88); border: 1px solid var(--line); border-radius: 999px; padding: 6px; font-size: 13px; color: var(--mut); width: max-content; max-width: 96vw; }

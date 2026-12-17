@@ -115,6 +115,15 @@ export async function fetchHidden(adminPk) {
   return evs.map(e => { try { return JSON.parse(e.content).offer; } catch { return null; } }).filter(Boolean);
 }
 
+// ---------- weather vote: it rains in a town only when most players there want rain ----------
+export const saveRainVote = (acc, town, yes) => publish(acc, K_DATA, [['d', 'nv-wx:' + town], ['t', 'nv-wx1-' + town]], JSON.stringify({ rain: !!yes }));
+export async function fetchRainVotes(town, mins = 30) {
+  const since = Math.floor(Date.now() / 1000) - mins * 60;
+  const evs = newest((await query({ kinds: [K_DATA], '#t': ['nv-wx1-' + town], since, limit: 500 }, 3000)).filter(e => e.created_at >= since && verifyEvent(e)));
+  let yes = 0, no = 0; for (const e of evs) { try { JSON.parse(e.content).rain ? yes++ : no++; } catch { } }
+  return { yes, no };
+}
+
 // ---------- live town room ----------
 export function joinTown(town, acc, h) {
   const roomId = 'town-' + town;

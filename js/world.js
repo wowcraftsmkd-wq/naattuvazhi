@@ -170,6 +170,7 @@ export async function buildWorld(scene, town, quality) {
     return best;
   };
   for (const r of town.rivers) { const pts = r.pts.map(sc); W.rivers.push({ ...r, gpts: pts, hw: r.w * S / 2, segs: segInfo(pts) }); }
+  W.riverDist = (x, z) => { let b = 1e9; for (const r of W.rivers) for (const sg of r.segs) b = Math.min(b, distSeg(x, z, sg).d - r.hw); return b; };
   W.inRiver = (x, z, m = 0) => { for (const r of W.rivers) for (const s of r.segs) if (distSeg(x, z, s).d < r.hw + m) return true; return false; };
 
   // ground

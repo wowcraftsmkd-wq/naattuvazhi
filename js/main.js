@@ -343,6 +343,12 @@ function updateTraffic(dt = 0.016) {
     let wait = n.hold > 0;
     if (!wait && n.dir.lengthSq() > 0) { const dx = mx - n.pos.x, dz = mz - n.pos.z; const al = dx * n.dir.x + dz * n.dir.z; if (al > 0 && al < (n.kind === 'bus' ? 11 : 6.5) && Math.abs(dx * n.dir.z - dz * n.dir.x) < 2.2) wait = true; }
     if (wait) n.lag = (n.lag || 0) + dt;
+    // honking, the Kerala way: when you block them, and now and then when passing close by
+    n.hk = (n.hk || 0) - dt; const pd = Math.hypot(n.pos.x - mx, n.pos.z - mz);
+    if (n.hk <= 0 && pd < 70 && !me.room) {
+      const blocked = wait && n.hold <= 0, chance = blocked ? 0.9 : (n.kind === 'auto' || n.kind === 'bus' ? 0.05 : 0.02) * dt * 60;
+      if (Math.random() < chance) { sfx.horn(n.kind === 'bus' ? 'bus' : n.kind, Math.max(0, 1 - pd / 70) * 0.55); n.hk = blocked ? 2.5 + Math.random() * 2 : 6 + Math.random() * 10; } else if (!blocked) n.hk = 1;
+    }
     const L = n.path.L; let s = ((T - (n.lag || 0)) * n.speed + n.off * 2 * L) % (2 * L); let back = false;
     if (s > L) { s = 2 * L - s; back = true; }
     pathPoint(n.path, s, n.pos, n.dir); if (back) n.dir.negate();
@@ -512,7 +518,7 @@ function setupInput() {
   $('bMore').onclick = (e) => { e.stopPropagation(); document.body.classList.toggle('drawer'); };
   $('drawer').addEventListener('click', () => document.body.classList.remove('drawer'), true);
   $('c').addEventListener('pointerdown', () => document.body.classList.remove('drawer'));
-  $('bSky').onclick = () => enterSky(); $('bEvent').onclick = eventPanel; $('bOffer').onclick = () => offerPanel(); $('bMission').onclick = missionPanel; $('bJob').onclick = jobPanel;
+  $('bSky').onclick = () => enterSky(); $('bRain').onclick = rainPanel; $('bEvent').onclick = eventPanel; $('bOffer').onclick = () => offerPanel(); $('bMission').onclick = missionPanel; $('bJob').onclick = jobPanel;
   $('bEat').onclick = eatBite; $('bAddShop').onclick = () => myShopHere();
   $('wpX').onclick = () => { if (me.job) { endJob(); toast('ജോലി നിർത്തി'); } else clearWaypoint(); };
   $('panel').addEventListener('pointerdown', e => { if (e.target === $('panel')) closePanel(); });
@@ -812,22 +818,21 @@ function standUp() { if (!me.sit) return; const s = me.sit; me.sit = null; me.po
 const sky = { on: false, x: 0, z: 0, h: 520, fly: null, sel: null, tags: [] };
 function setupSky() {
   const box = $('skyTags'); box.innerHTML = '';
-  const add = (p, cls) => { const d = document.createElement('div'); d.className = 'stag ' + cls; d.textContent = p.ml; d.onclick = e => { e.stopPropagation(); skyPick(p); }; box.appendChild(d); sky.tags.push({ el: d, p }); };
-  const big = new Set(['bus', 'depot', 'cinema', 'view', 'school', 'civic', 'big', 'hotel', 'media']);
-  W.places.forEach(p => add({ ml: p.ml, x: p.x, z: p.z, id: p.id, shop: W.shops.find(s => s.id === p.id) }, big.has(p.kind) ? 'big' : ''));
-  W.shops.filter(s => !s.real).forEach(s => add({ ml: s.ml, x: s.x, z: s.z, id: s.id, shop: s }, 'small'));
-  liveOffers.forEach(o => add({ ml: (o.featured ? '⭐ ' : '🏷️ ') + shopNm(o.shopObj), x: o.at.x, z: o.at.z, id: o.shop, shop: o.shopObj }, 'offer'));
-  upcomingEvents().forEach(e => { if (e.at) add({ ml: `${e.icon || '🎉'} ${e.title} • ${evDateMl(e)}`, x: e.at.x, z: e.at.z, id: 'ev-' + e.id }, 'event'); });
+  // only the main places (bus stand, junctions, bridges, hospital, cinema, view point…), never shop names:
+  // tap one and you fly straight down into it
+  const add = (p, cls) => { const d = document.createElement('div'); d.className = 'stag ' + cls; d.textContent = p.ml; d.onclick = e => { e.stopPropagation(); skyGo(p.x, p.z, p.ml); }; box.appendChild(d); sky.tags.push({ el: d, p, pri: cls === 'town' ? 3 : p.pri || 1 }); };
+  const main = { bus: 3, depot: 2, cinema: 1, view: 2, civic: 2, big: 2, arch: 2, green: 1 };
+  W.places.forEach(p => { if (main[p.kind]) add({ ml: p.ml.split('•')[0].trim(), x: p.x, z: p.z, id: p.id, pri: main[p.kind] }, 'big'); });
   $('skyClose').onclick = exitSky; $('skyMe').onclick = () => { const p = myXZ(); sky.x = p.x; sky.z = p.z; };
 }
 const myXZ = () => me.veh ? { x: me.veh.x, z: me.veh.z } : me.pos;
 function enterSky() {
   if (sky.on || me.room || me.race) { if (me.room) toast('ആദ്യം കടയിൽ നിന്ന് പുറത്തിറങ്ങൂ'); return; }
   closePanel(); const p = myXZ(); sky.on = true; sky.x = p.x; sky.z = p.z; sky.h = 520; sky.fly = null; sky.sel = null;
-  camera.far = 6000; camera.updateProjectionMatrix(); document.body.classList.add('sky'); $('skyPop').classList.add('hidden');
+  camera.far = 6000; camera.updateProjectionMatrix(); document.body.classList.add('sky'); offerSprites.forEach(o => o.visible = false); $('skyPop').classList.add('hidden');
   if (me.veh) me.veh.speed = 0;
 }
-function exitSky() { sky.on = false; camera.far = 2200; camera.updateProjectionMatrix(); document.body.classList.remove('sky'); $('skyPop').classList.add('hidden'); }
+function exitSky() { sky.on = false; offerSprites.forEach(o => o.visible = true); camera.far = 2200; camera.updateProjectionMatrix(); document.body.classList.remove('sky'); $('skyPop').classList.add('hidden'); }
 function skyPan(dx, dy) { const k = sky.h / innerHeight * 1.15; sky.x -= dx * k; sky.z -= dy * k; const b = W.bounds; sky.x = clamp(sky.x, b.minX, b.maxX); sky.z = clamp(sky.z, b.minZ, b.maxZ); }
 function skyZoom(k) { sky.h *= k; if (sky.h < 140) { const p = myXZ(); if (Math.hypot(p.x - sky.x, p.z - sky.z) < 120) { exitSky(); return; } } sky.h = clamp(sky.h, 150, 1400); }
 function skyCam() {
@@ -863,11 +868,14 @@ function skyFlyStep(dt) {
   }
 }
 function updateSkyTags() {
-  const v3 = new THREE.Vector3(); const w = innerWidth, h = innerHeight; const small = sky.h < 420;
-  for (const t of sky.tags) {
-    const isSmall = t.el.classList.contains('small'); if (isSmall && !small) { t.el.style.display = 'none'; continue; }
-    v3.set(t.p.x, 0, t.p.z).project(camera); if (v3.z > 1 || Math.abs(v3.x) > 1.1 || Math.abs(v3.y) > 1.1) { t.el.style.display = 'none'; continue; }
-    t.el.style.display = ''; t.el.style.transform = `translate(${(v3.x * 0.5 + 0.5) * w}px,${(-v3.y * 0.5 + 0.5) * h}px) translate(-50%,-50%)`;
+  const v3 = new THREE.Vector3(); const w = innerWidth, h = innerHeight; const placed = [];
+  // most important first; a name that would sit on top of another one is left out
+  const order = sky.tags.slice().sort((a, b) => b.pri - a.pri);
+  for (const t of order) {
+    v3.set(t.p.x, 0, t.p.z).project(camera); if (v3.z > 1 || Math.abs(v3.x) > 1.05 || Math.abs(v3.y) > 1.05) { t.el.style.display = 'none'; continue; }
+    const x = (v3.x * 0.5 + 0.5) * w, y = (-v3.y * 0.5 + 0.5) * h; const hw = Math.min(140, 9 * t.p.ml.length + 24) / 2;
+    if (placed.some(q => Math.abs(q.x - x) < q.hw + hw + 6 && Math.abs(q.y - y) < 34)) { t.el.style.display = 'none'; continue; }
+    placed.push({ x, y, hw }); t.el.style.display = ''; t.el.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`;
   }
   const me3 = myXZ(); v3.set(me3.x, 0, me3.z).project(camera); const mk = $('skyMeDot'); mk.style.transform = `translate(${(v3.x * 0.5 + 0.5) * w}px,${(-v3.y * 0.5 + 0.5) * h}px) translate(-50%,-50%)`;
 }
@@ -1056,7 +1064,7 @@ function buildOffers() {
   }
 }
 function setupOffers() {
-  buildOffers(); showMyShopGhost(); loadNetOffers(); setInterval(loadNetOffers, 5 * 60000);
+  buildOffers(); showMyShopGhost(); loadNetOffers(); setInterval(loadNetOffers, 5 * 60000); pollRain(); setInterval(pollRain, 90000);
   // today's programmes: a sign, a light beam and a small crowd at the place
   todaysEvents().forEach((e, k) => {
     if (!e.at) return; const spr = labelSprite(`${e.icon || '🎉'} ${e.title} • ${e.time || ''}`, '#ff4fa3', '#fff'); spr.scale.set(12, 1.8, 1); spr.position.set(e.at.x, 10, e.at.z); scene.add(spr); offerSprites.push(spr);
@@ -1697,6 +1705,19 @@ function initAudio() {
   const buf = AC.createBuffer(1, AC.sampleRate * 2, AC.sampleRate); const ch = buf.getChannelData(0); for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
   const src = AC.createBufferSource(); src.buffer = buf; src.loop = true; const rf = AC.createBiquadFilter(); rf.type = 'lowpass'; rf.frequency.value = 1400; rainGain = AC.createGain(); rainGain.gain.value = 0; src.connect(rf); rf.connect(rainGain); rainGain.connect(master); src.start();
 }
+// flowing water: a soft, slowly moving rush that grows as you come near the river
+let riverG = null;
+function makeRiverSound() {
+  if (!AC || riverG) return; const len = AC.sampleRate * 3; const b = AC.createBuffer(1, len, AC.sampleRate); const c = b.getChannelData(0); let last = 0;
+  for (let i = 0; i < len; i++) { last = last * 0.97 + (Math.random() * 2 - 1) * 0.03; c[i] = last * 9 + (Math.random() * 2 - 1) * 0.08; }
+  const src = AC.createBufferSource(); src.buffer = b; src.loop = true; const bp = AC.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 900; bp.Q.value = 0.6;
+  const lfo = AC.createOscillator(), lg = AC.createGain(); lfo.frequency.value = 0.23; lg.gain.value = 350; lfo.connect(lg); lg.connect(bp.frequency); lfo.start();
+  riverG = AC.createGain(); riverG.gain.value = 0; src.connect(bp); bp.connect(riverG); riverG.connect(AC.destination); src.start();
+}
+function updateRiverSound() {
+  if (!AC) return; makeRiverSound(); if (!riverG) return; const p = myXZ(); const d = me.room ? 999 : W.riverDist(p.x, p.z);
+  riverG.gain.setTargetAtTime(d < 70 ? 0.22 * Math.pow(1 - Math.max(0, d) / 70, 1.6) : 0, AC.currentTime, 0.4);
+}
 function resumeAudio() { if (AC && AC.state !== 'running') AC.resume().catch(() => { }); voices.forEach(v => v.a.play().catch(() => { })); }
 function engineOn(t) { if (!eng) return; eng.on = true; eng.type = t; eng.lfoG.gain.value = t === 'auto' ? 0.05 : t === 'bike' ? 0.03 : 0.01; }
 function engineOff() { if (!eng) return; eng.on = false; }
@@ -1705,19 +1726,36 @@ function updateEngine(speed, rpm, shifting) {
   const base = { auto: 55, car: 38, bike: 60, jeep: 34, bus: 30 }[eng.type] || 40;
   if (rpm != null) { const span = { auto: 90, car: 130, bike: 190, jeep: 110, bus: 70 }[eng.type] || 120; const f = base + (shifting ? 0.35 : rpm) * span; eng.o1.frequency.setTargetAtTime(f, t, shifting ? 0.03 : 0.07); eng.o2.frequency.setTargetAtTime(f * 0.5, t, 0.07); }
   else { eng.o1.frequency.setTargetAtTime(base + s * (eng.type === 'bike' ? 7 : 4.5), t, 0.08); eng.o2.frequency.setTargetAtTime((base + s * 4.5) * 0.5, t, 0.08); }
-  eng.lp.frequency.setTargetAtTime(400 + s * 40, t, 0.1); eng.lfo.frequency.setTargetAtTime(eng.type === 'auto' ? 14 + s : 30, t, 0.1);
-  eng.g.gain.setTargetAtTime(eng.on ? 0.06 + Math.min(0.08, s * 0.004) : 0, t, 0.15);
+  eng.lp.frequency.setTargetAtTime(260 + s * 22, t, 0.12); eng.lfo.frequency.setTargetAtTime(eng.type === 'auto' ? 14 + s : 30, t, 0.1);
+  eng.g.gain.setTargetAtTime(eng.on ? (eng.type === 'bus' ? 0.03 : 0.018) + Math.min(0.025, s * 0.0012) : 0, t, 0.2);
 }
 function horn() { resumeAudio(); me.horn = (me.horn + 1) % 1000; sfx.horn(me.veh ? me.veh.type : 'bike', 1); }
 // ================= WORLD TIME, WEATHER =================
-const DAY_MS = 24 * 60 * 1000;
-let rainLines = null, raining = 0;
+// ---- rain vote: each player says rain or no rain; the town gets rain only while most recent votes want it ----
+let rainCount = { yes: 0, no: 0 };
+async function pollRain() { if (!town) return; const v = await Net.fetchRainVotes(town.id); const mine = localStorage.getItem('nv_rainvote_' + town.id); const at = +localStorage.getItem('nv_rainvote_at') || 0;
+  // count my own fresh vote even before the relays have it
+  if (mine && Date.now() - at < 30 * 60000 && v.yes + v.no === 0) v[mine === 'y' ? 'yes' : 'no']++;
+  rainCount = v; const want = v.yes > v.no ? 1 : 0; if (want !== rainVote && v.yes + v.no) toast(want ? '🌧️ കൂടുതൽ പേർ മഴ ചോദിച്ചു. മഴ വരുന്നു…' : '☀️ മഴ മാറി'); rainVote = want; }
+function rainPanel() {
+  const mine = localStorage.getItem('nv_rainvote_' + town.id), fresh = Date.now() - (+localStorage.getItem('nv_rainvote_at') || 0) < 30 * 60000;
+  openPanel(`<h2>🌦️ ${esc(town.ml)}: മഴ വേണോ?</h2><p class="muted">കൂടുതൽ പേർ മഴ വേണം എന്ന് പറഞ്ഞാൽ ${esc(town.ml)}ൽ എല്ലാവർക്കും മഴ പെയ്യും. ഒരു വോട്ട് 30 മിനിറ്റ് നിൽക്കും.</p>
+    <div class="msRow"><div class="offer"><div class="grow"><div class="ot">🌧️ മഴ വേണം</div><div class="muted small">${rainCount.yes} പേർ</div></div></div><div class="offer"><div class="grow"><div class="ot">☀️ വേണ്ട</div><div class="muted small">${rainCount.no} പേർ</div></div></div></div>
+    <div class="list"><button id="rvY" class="${fresh && mine === 'y' ? 'hi' : ''}"><span>🌧️ മഴ വേണം${fresh && mine === 'y' ? ' ✔️' : ''}</span><b></b></button><button id="rvN" class="${fresh && mine === 'n' ? 'hi' : ''}"><span>☀️ മഴ വേണ്ട${fresh && mine === 'n' ? ' ✔️' : ''}</span><b></b></button></div>
+    <p class="muted small">ഇപ്പോൾ: ${rainVote ? 'മഴ 🌧️' : 'മഴ ഇല്ല ☀️'} • സമയം കേരളത്തിലെ ശരിക്കുള്ള സമയം പോലെ</p>`);
+  const vote = async y => { localStorage.setItem('nv_rainvote_' + town.id, y ? 'y' : 'n'); localStorage.setItem('nv_rainvote_at', Date.now()); toast('വോട്ട് ചെയ്തു ✔️'); await Net.saveRainVote(ACC, town.id, y); await pollRain(); rainPanel(); };
+  $('rvY').onclick = () => vote(true); $('rvN').onclick = () => vote(false);
+}
+// the sky follows the real clock in Kerala (IST): real night is night in the game, real day is day
+let rainLines = null, raining = 0, rainVote = 0;
+const istDay = (now = Date.now()) => (((now / 1000 + 5.5 * 3600) % 86400) + 86400) % 86400 / 86400;
 function hash1(n) { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); }
 function updateEnvironment(dt) {
-  const now = Date.now(); const t = ((now / DAY_MS) + 0.3) % 1; // shared clock: everyone has the same time of day
-  const ang = (t - 0.25) * Math.PI * 2; const sunUp = Math.sin(ang);
+  const t = istDay(); // sunrise about 6:30, sunset about 6:20 in the evening
+  const ang = (t - 0.269) * Math.PI * 2; const sunUp = Math.sin(ang);
   const night = clamp(1 - (sunUp + 0.12) / 0.3, 0, 1);
-  const rainNow = hash1(Math.floor(now / (5 * 60 * 1000))) < 0.22 ? 1 : 0; raining += (rainNow - raining) * Math.min(1, dt * 0.3);
+  raining += (rainVote - raining) * Math.min(1, dt * 0.15); // rain only when most players in the town want it
+  updateRiverSound();
   W.uNight.value = night;
   const p = me.veh ? me.veh.mesh.position : me.pos;
   sun.position.set(p.x + Math.cos(ang) * 120, Math.max(8, sunUp * 160), p.z + 60); sun.target.position.copy(p);
