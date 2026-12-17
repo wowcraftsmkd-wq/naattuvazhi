@@ -168,7 +168,7 @@ function makeSkirt(m, len, top, bot, folded, RS = 20) {
   mesh.castShadow = true; mesh.userData = { base, len, folded, top, bot };
   return mesh;
 }
-function makeMundu(kind, folded) { return makeSkirt(matT('mundu2-' + kind, munduTex(kind), {}), folded ? 0.46 : 0.88, 0.215, folded ? 0.235 : 0.255, folded, 26); }
+function makeMundu(kind, folded) { return makeSkirt(matT('mundu2-' + kind, munduTex(kind), { side: THREE.DoubleSide }), folded ? 0.46 : 0.88, 0.215, folded ? 0.235 : 0.255, folded, 26); }
 // Where a leg is (z) at a height y below the hip: thigh to the knee, shin to the foot.
 const TH = 0.46, SH = 0.46;
 function legZ(a, b, y) {
@@ -178,23 +178,47 @@ function legZ(a, b, y) {
   if (y >= fy) return kz + (fz - kz) * ((y - ky) / (fy - ky || -1e-3));
   return fz;
 }
-// The cloth wraps both legs at every height: its front stays ahead of the front leg,
-// its back stays behind the back leg, so a leg never comes out through the cloth.
-function bendMundu(m, a0, b0, a1, b1, t) {
+// The cloth wraps both legs at every height. For each ring of the cloth we look at where the thighs and
+// shins really are at that height (with their thickness), so the cloth is always outside them: in front of
+// the front leg, behind the back leg, over the lap when seated, and wide enough when the legs are apart on a bike.
+// Only the very front edge below the knee is held in, where a mundu's two edges overlap, so a long stride
+// opens it a little at the shin as a real one does. The thigh never shows, from any side.
+const LR = 0.115; // leg radius + cloth gap
+function legSpan(a, b, sp, sx, y, out) {
+  const kx = sx * 0.11 + sx * Math.sin(sp) * TH, ky = -Math.cos(a) * TH * Math.cos(sp), kz = -Math.sin(a) * TH;
+  const fx = kx, fy = ky - Math.cos(a + b) * SH, fz = kz - Math.sin(a + b) * SH;
+  const seg = (x0, y0, z0, x1, y1, z1) => {
+    for (let i = 0; i <= 10; i++) {
+      const t = i / 10, py = y0 + (y1 - y0) * t; const dy = Math.abs(py - y); if (dy > LR) continue;
+      const w = Math.sqrt(LR * LR - dy * dy), pz = z0 + (z1 - z0) * t, px = x0 + (x1 - x0) * t;
+      out.zmax = Math.max(out.zmax, pz + w); out.zmin = Math.min(out.zmin, pz - w); out.xmax = Math.max(out.xmax, Math.abs(px) + w);
+    }
+  };
+  seg(sx * 0.11, 0.06, 0, kx, ky, kz); seg(kx, ky, kz, fx, fy, fz);
+}
+function bendMundu(m, a0, b0, a1, b1, t, sp = 0, seated = false) {
   const { base, len, top, bot } = m.userData; const pos = m.geometry.attributes.position;
+  const give = m.userData.give ?? 1, cap = m.userData.cap ?? 1.32;
+  const rows = new Map();
   for (let i = 0; i < pos.count; i++) {
     const x = base[i * 3], y = base[i * 3 + 1], z = base[i * 3 + 2];
     const f = Math.min(1, Math.max(0, -y / len));
-    const rz = (top + (bot - top) * f) * 0.86;
-    const zl = legZ(a0, b0, y), zr = legZ(a1, b1, y);
-    const clr = 0.125 + 0.02 * f; const front = Math.max(zl, zr) + clr, back = Math.min(zl, zr) - clr;
-    const ds = 0.82 + 0.18 * Math.min(1, f * 2.2);
-    const give = m.userData.give ?? 1; const c = (front + back) / 2 * Math.min(1, f * 3 + 0.2) * give;
-    const h = Math.min(rz * (m.userData.cap ?? 1.32), rz * ds + Math.max(0, (front - back) / 2 / 0.84 - rz * ds) * give); // a mundu holds the stride in: it swings, it does not balloon
-    const k = z / rz; // -1 back .. 1 front
-    const spread = 1 - Math.min(0.12, Math.abs(zl - zr) * 0.12 * f);
+    const r0 = top + (bot - top) * f, rz = r0 * 0.86;
+    let R = rows.get(y);
+    if (!R) {
+      const o = { zmax: -1e9, zmin: 1e9, xmax: 0 }; legSpan(a0, b0, sp, -1, y, o); legSpan(a1, b1, sp, 1, y, o);
+      const front = Math.max(rz, (o.zmax + 0.02) * give + rz * (1 - give)), back = Math.max(rz, (-o.zmin + 0.02) * give + rz * (1 - give));
+      const capF = seated ? 1e9 : rz * cap + Math.max(0, 0.62 - f) * 3; // the thigh always covered; at most the shin shows at the front edge
+      R = { front: Math.min(front, capF), back, xs: Math.max(1, (o.xmax + 0.02) / r0 * give + (1 - give)) };
+      rows.set(y, R);
+    }
+    const k = z / rz, sn = x / r0; // -1 back .. 1 front; -1 right .. 1 left
+    // when the legs reach far forward (seated) the front of the cloth goes squarer, so it covers the knees at the sides too
+    const pf = 1 - 0.5 * Math.min(1, Math.max(0, (R.front / rz - 1.2) / 1.2));
+    const kk = k >= 0 ? Math.pow(k, pf) : k, ss = k >= 0 ? Math.sign(sn) * Math.pow(Math.abs(sn), pf) : sn;
     const flutter = Math.sin(t * 5 + x * 9 + y * 6) * 0.004 * f * f;
-    pos.setXYZ(i, x * spread + flutter, y + Math.abs(zl - zr) * 0.12 * f * f, c + k * h + flutter);
+    const lift = seated && k > 0 ? Math.max(0, 1 - f / 0.2) * 0.1 * Math.pow(k, 0.5) : 0; // over the lap: the cloth lies on the thighs
+    pos.setXYZ(i, ss * r0 * R.xs + flutter, y + lift, (k >= 0 ? kk * R.front : k * R.back) + flutter);
   }
   pos.needsUpdate = true; m.geometry.computeVertexNormals();
 }
@@ -457,7 +481,7 @@ export function animateCharacter(ch, phase, amt, seated, t = performance.now() /
         u.arms[1].rotation.set(-0.55, 0, -0.08); u.fore[1].rotation.x = -0.75;
       }
     }
-    for (const m of u.skirts) bendMundu(m, -1.45, 1.35, -1.45, 1.35, t); return;
+    for (const m of u.skirts) bendMundu(m, u.legs[0].rotation.x, u.shins[0].rotation.x, u.legs[1].rotation.x, u.shins[1].rotation.x, t, sp, true); return;
   }
   u.hips.position.y = 0.95 + Math.abs(Math.cos(phase)) * 0.04 * amt;
   const tight = u.tight; const amp = (tight ? 0.3 : 0.65) * (u.age === 3 ? 0.75 : 1), knee = tight ? 0.45 : 0.9;
