@@ -86,29 +86,69 @@ function canvasTex(key, w, h, draw, rx = 1, ry = 1) {
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.colorSpace = THREE.SRGBColorSpace;
   return texCache[key] = t;
 }
-function weave(g, w, h, base, a = 0.05) { g.fillStyle = base; g.fillRect(0, 0, w, h); for (let y = 0; y < h; y += 2) { g.fillStyle = `rgba(0,0,0,${a})`; g.fillRect(0, y, w, 1); } }
+// cotton: a fine uneven grain and soft vertical folds where the cloth hangs (no hard stripes, which read as ribbing)
+function weave(g, w, h, base, a = 0.05) {
+  g.fillStyle = base; g.fillRect(0, 0, w, h);
+  const R = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
+  for (let i = 0; i < w * h / 6; i++) { g.fillStyle = R() < 0.5 ? `rgba(0,0,0,${a * 0.5})` : `rgba(255,255,255,${a * 0.6})`; g.fillRect(R() * w, R() * h, 1 + R() * 2, 1); }
+  for (let i = 0; i < 9; i++) { const x = R() * w, fw = 6 + R() * 14; const gr = g.createLinearGradient(x - fw, 0, x + fw, 0); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.5, `rgba(0,0,0,${a * 1.6})`); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x - fw, h * 0.15 * R(), fw * 2, h); }
+}
 function munduTex(kind) {
-  return canvasTex('mundu-' + kind, 128, 128, (g, w, h) => {
+  return canvasTex('mundu2-' + kind, 256, 256, (g, w, h) => {
     if (kind === 'lungi') {
       g.fillStyle = '#1f5f86'; g.fillRect(0, 0, w, h);
       for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? 'rgba(20,120,70,.55)' : 'rgba(255,255,255,.35)'; g.fillRect(i * 16, 0, 5, h); g.fillRect(0, i * 16, w, 5); }
       g.fillStyle = 'rgba(0,0,0,.25)'; for (let i = 0; i < 8; i++) { g.fillRect(i * 16 + 9, 0, 2, h); g.fillRect(0, i * 16 + 9, w, 2); }
     } else {
-      weave(g, w, h, kind === 'kaavi' ? '#c9662a' : '#f6f5ee', kind === 'kaavi' ? 0.08 : 0.035);
-      // the border runs along the hem (bottom of the texture)
-      if (kind === 'kasavu') { g.fillStyle = '#d4a52a'; g.fillRect(0, h - 16, w, 10); g.fillRect(2, 0, 5, h); g.fillStyle = '#f2cf62'; g.fillRect(0, h - 14, w, 3); g.fillRect(3, 0, 2, h); g.fillStyle = '#b8861b'; g.fillRect(0, h - 5, w, 2); }
-      else if (kind === 'white') { g.fillStyle = '#c9c4ae'; g.fillRect(0, h - 7, w, 2); g.fillRect(3, 0, 1, h); }
-      else { g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(3, 0, 1, h); }
+      weave(g, w, h, kind === 'kaavi' ? '#c9662a' : '#f7f5ec', kind === 'kaavi' ? 0.09 : 0.05);
+      // the kara (border) runs along the hem and down the front edge where the cloth overlaps;
+      // a soft shadow beside the front edge shows the overlap
+      const sh = g.createLinearGradient(0, 0, 22, 0); sh.addColorStop(0, 'rgba(0,0,0,.16)'); sh.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = sh; g.fillRect(8, 0, 22, h);
+      if (kind === 'kasavu') { g.fillStyle = '#c9971f'; g.fillRect(0, h - 26, w, 16); g.fillRect(2, 0, 7, h); g.fillStyle = '#f0cd5c'; g.fillRect(0, h - 23, w, 4); g.fillRect(4, 0, 2, h); g.fillStyle = '#9c7214'; g.fillRect(0, h - 8, w, 3); }
+      else if (kind === 'white') { g.fillStyle = '#b9b39a'; g.fillRect(0, h - 12, w, 3); g.fillRect(0, h - 6, w, 1); g.fillRect(3, 0, 2, h); }
+      else { g.fillStyle = 'rgba(0,0,0,.3)'; g.fillRect(3, 0, 2, h); g.fillStyle = 'rgba(255,220,160,.5)'; g.fillRect(0, h - 10, w, 3); }
     }
   }, kind === 'lungi' ? 3 : 1, 1);
 }
 function checkTex(p) { return canvasTex('chk-' + p[0], 64, 64, (g, w, h) => { g.fillStyle = p[0]; g.fillRect(0, 0, w, h); g.fillStyle = p[1] + 'aa'; g.fillRect(0, 20, w, 8); g.fillRect(20, 0, 8, h); g.fillStyle = p[2] + '88'; g.fillRect(0, 50, w, 4); g.fillRect(50, 0, 4, h); }, 2, 2); }
 function denimTex() { return canvasTex('denim', 64, 64, (g, w, h) => { g.fillStyle = '#2b4c7e'; g.fillRect(0, 0, w, h); for (let i = 0; i < 300; i++) { g.fillStyle = Math.random() < .5 ? 'rgba(255,255,255,.07)' : 'rgba(0,0,0,.08)'; g.fillRect(Math.random() * w, Math.random() * h, 3, 1); } }, 2, 3); }
-function jerseyTex(num) { return canvasTex('jer' + num, 128, 128, (g, w, h) => { g.fillStyle = '#1f5fbf'; g.fillRect(0, 0, w, h); g.fillStyle = '#ffffff'; g.fillRect(0, 0, 10, h); g.fillRect(w - 10, 0, 10, h); g.font = '900 64px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(num), w / 2, h / 2 + 6); }); }
+function jerseyTex(num) { return canvasTex('jer' + num, 128, 128, (g, w, h) => { g.fillStyle = '#1f5fbf'; g.fillRect(0, 0, w, h); g.fillStyle = '#ffffff'; g.fillRect(w * 0.25 - 4, 0, 8, h); g.fillRect(w * 0.75 - 4, 0, 8, h); g.font = '900 64px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(num), w / 2, h / 2 + 6); }); }
 
 const M = {}; const mat = (c, o = {}) => { const k = c + JSON.stringify(o); return M[k] || (M[k] = new THREE.MeshLambertMaterial({ color: c, ...o })); };
 const matT = (key, map, o = {}) => M[key] || (M[key] = new THREE.MeshLambertMaterial({ map, side: THREE.DoubleSide, ...o }));
 
+function dupTex(c) {
+  return canvasTex('dup-' + c, 256, 256, (g, w, h) => {
+    g.clearRect(0, 0, w, h); g.fillStyle = c;
+    const P = (u, v) => [u * w, (1 - v) * h];
+    for (const sh of [0, 1]) { // the U across the front, from shoulder to shoulder (u=0 is the front, so it wraps the seam)
+      g.beginPath();
+      for (let i = 0; i <= 20; i++) { const u = -0.17 + 0.34 * i / 20, v = 0.74 + 0.26 * Math.pow(Math.abs(u) / 0.17, 1.6); g.lineTo(...P(u + sh, Math.min(1, v))); }
+      for (let i = 20; i >= 0; i--) { const u = -0.11 + 0.22 * i / 20, v = 0.84 + 0.16 * Math.pow(Math.abs(u) / 0.11, 1.6); g.lineTo(...P(u + sh, Math.min(1, v))); }
+      g.closePath(); g.fill();
+    }
+    g.fillRect(...P(0.11, 1), 0.3 * w, 0.08 * h); g.fillRect(...P(0.59, 1), 0.3 * w, 0.08 * h); // over the shoulders
+    g.fillRect(...P(0.36, 1), 0.1 * w, h); g.fillRect(...P(0.54, 1), 0.1 * w, h); // the ends down the back
+    g.fillStyle = 'rgba(255,255,255,0.25)'; for (const u of [0.36, 0.45, 0.54, 0.63]) g.fillRect(u * w, 0.92 * h, 0.01 * w, 0.08 * h); // a little fringe
+  });
+}
+function palluTex(c, bd, end) {
+  return canvasTex('pallu2-' + c + bd + (end ? 'e' : ''), 256, 256, (g, w, h) => {
+    if (end) { weave(g, w, h, c, 0.05); g.fillStyle = bd; g.fillRect(0, h - 40, w, 26); g.fillRect(0, 0, 14, h); g.fillRect(w - 14, 0, 14, h); return; }
+    g.clearRect(0, 0, w, h);
+    const band = (pts) => { g.beginPath(); pts.forEach(([u, v], i) => i ? g.lineTo(u * w, (1 - v) * h) : g.moveTo(u * w, (1 - v) * h)); g.closePath(); g.fill(); };
+    const pat = g.createLinearGradient(0, 0, w, 0); pat.addColorStop(0, c); pat.addColorStop(1, c);
+    for (const sh of [0, 1, -1]) {
+      g.fillStyle = c;
+      band([[-0.2 + sh, 0.0], [-0.04 + sh, 0.0], [0.3 + sh, 0.9], [0.15 + sh, 0.9]]); // across the front, right hip to left shoulder
+      band([[0.15 + sh, 0.86], [0.48 + sh, 0.86], [0.48 + sh, 1.0], [0.15 + sh, 1.0]]); // over the shoulder
+      band([[0.33 + sh, 0.0], [0.48 + sh, 0.0], [0.48 + sh, 1.0], [0.33 + sh, 1.0]]); // down the back
+      g.fillStyle = bd; // the border along the lower edge of the band, as on a real pallu
+      band([[-0.04 + sh, 0.0], [0.0 + sh, 0.0], [0.33 + sh, 0.88], [0.3 + sh, 0.9]]);
+      band([[0.45 + sh, 0.0], [0.48 + sh, 0.0], [0.48 + sh, 0.9], [0.45 + sh, 0.9]]);
+    }
+  });
+}
 function sareeTex(c, bd) {
   return canvasTex('saree-' + c + bd, 128, 128, (g, w, h) => {
     weave(g, w, h, c, 0.05);
@@ -128,7 +168,7 @@ function makeSkirt(m, len, top, bot, folded, RS = 20) {
   mesh.castShadow = true; mesh.userData = { base, len, folded, top, bot };
   return mesh;
 }
-function makeMundu(kind, folded) { return makeSkirt(matT('mundu-' + kind, munduTex(kind), {}), folded ? 0.46 : 0.88, 0.235, folded ? 0.25 : 0.27, folded); }
+function makeMundu(kind, folded) { return makeSkirt(matT('mundu2-' + kind, munduTex(kind), {}), folded ? 0.46 : 0.88, 0.215, folded ? 0.235 : 0.255, folded, 26); }
 // Where a leg is (z) at a height y below the hip: thigh to the knee, shin to the foot.
 const TH = 0.46, SH = 0.46;
 function legZ(a, b, y) {
@@ -147,8 +187,10 @@ function bendMundu(m, a0, b0, a1, b1, t) {
     const f = Math.min(1, Math.max(0, -y / len));
     const rz = (top + (bot - top) * f) * 0.86;
     const zl = legZ(a0, b0, y), zr = legZ(a1, b1, y);
-    const front = Math.max(zl, zr) + 0.13, back = Math.min(zl, zr) - 0.13;
-    const give = m.userData.give ?? 1; const c = (front + back) / 2 * Math.min(1, f * 3 + 0.2) * give, h = rz + Math.max(0, (front - back) / 2 / 0.84 - rz) * give;
+    const clr = 0.125 + 0.02 * f; const front = Math.max(zl, zr) + clr, back = Math.min(zl, zr) - clr;
+    const ds = 0.82 + 0.18 * Math.min(1, f * 2.2);
+    const give = m.userData.give ?? 1; const c = (front + back) / 2 * Math.min(1, f * 3 + 0.2) * give;
+    const h = Math.min(rz * (m.userData.cap ?? 1.32), rz * ds + Math.max(0, (front - back) / 2 / 0.84 - rz * ds) * give); // a mundu holds the stride in: it swings, it does not balloon
     const k = z / rz; // -1 back .. 1 front
     const spread = 1 - Math.min(0.12, Math.abs(zl - zr) * 0.12 * f);
     const flutter = Math.sin(t * 5 + x * 9 + y * 6) * 0.004 * f * f;
@@ -161,7 +203,7 @@ export function makeCharacter(look0, opts = {}) {
   const L = normLook(look0);
   const F = L.sx === 1, age = L.age;
   const g = new THREE.Group();
-  const skin = mat(SKIN[L.sk]);
+  const skin = mat(SKIN[L.sk], { emissive: new THREE.Color(SKIN[L.sk]).multiplyScalar(0.22).getStyle() });
   const hairC = age === 3 ? '#cfcbc4' : age === 2 ? '#2e2a27' : '#16110d';
   const hairM = mat(hairC);
   const top = TOPS[L.top], bot = BOTTOMS[L.bot];
@@ -185,6 +227,7 @@ export function makeCharacter(look0, opts = {}) {
     add(new THREE.CylinderGeometry(0.1 * slim, 0.085 * slim, 0.46, 8), legMat, 0, -0.23, 0, leg);
     if (bot.pants === 'shorts' && !longCloth) add(new THREE.CylinderGeometry(0.108, 0.104, 0.3, 8), mat(bot.c), 0, -0.15, 0, leg);
     const shin = new THREE.Group(); shin.position.y = -0.46; leg.add(shin);
+    add(new THREE.SphereGeometry(0.086 * slim, 10, 8), shinMat, 0, 0, 0, shin);
     add(new THREE.CylinderGeometry(0.083 * slim, 0.07 * slim, 0.44, 8), shinMat, 0, -0.22, 0, shin);
     if (longCloth) add(new THREE.CylinderGeometry(0.066, 0.06, 0.12, 8), skin, 0, -0.39, 0, shin); // ankle shows under the cloth
     if (bot.pants === 'track' && !longCloth) add(new THREE.BoxGeometry(0.012, 0.86, 0.03), mat('#ffffff'), sx * 0.095, 0.0, 0, leg).position.y = -0.43;
@@ -202,87 +245,114 @@ export function makeCharacter(look0, opts = {}) {
   // ----- the cloth below the waist -----
   if (longCloth) {
     const m = top.kind === 'saree' ? matT('saree-' + top.c + top.bd, sareeTex(top.c, top.bd)) : top.kind === 'purdah' ? mat(top.c, { side: THREE.DoubleSide }) : matT('skirt-' + bot.c, sareeTex(bot.c, '#f2c14e'));
-    const sk = makeSkirt(m, 0.9, 0.24, top.kind === 'purdah' ? 0.31 : 0.28, false); sk.position.y = 0.03; hips.add(sk); u.skirts.push(sk); u.tight = true;
-    if (top.kind === 'saree') { // the pleats in front and the tuck at the waist
-      add(new THREE.TorusGeometry(0.24, 0.022, 6, 18), m, 0, 0.02, 0, hips).scale.set(1, 1, 0.86);
-    }
+    const sk = makeSkirt(m, 0.92, top.kind === 'purdah' ? 0.22 : 0.198, top.kind === 'purdah' ? 0.31 : 0.27, false, 26); sk.position.y = 0.05; sk.userData.cap = 1.75; hips.add(sk); u.skirts.push(sk); u.tight = true;
   } else if (bot.mundu) {
     const mu = makeMundu(bot.mundu, L.md); hips.add(mu); u.mundu = mu; u.skirts.push(mu); u.tight = !L.md;
     // the tucked roll at the waist and the front edge where it overlaps
-    add(new THREE.TorusGeometry(0.235, 0.028, 6, 18), matT('mundu-' + bot.mundu, munduTex(bot.mundu)), 0, -0.02, 0, hips).scale.set(1, 1, 0.86);
+    const mm = matT('mundu2-' + bot.mundu, munduTex(bot.mundu));
+    add(new THREE.TorusGeometry(0.212, 0.024, 6, 22), mm, 0, -0.005, 0, hips).scale.set(1, 1, 0.86);
   } else {
     // pants seat and waistband
-    add(new THREE.BoxGeometry(F ? 0.42 : 0.42, 0.2, 0.27), bot.pants === 'shorts' ? mat(bot.c) : legMat, 0, -0.06, 0, hips);
-    if (bot.pants === 'jeans' || bot.pants === 'formal') { add(new THREE.BoxGeometry(0.44, 0.045, 0.285), mat('#2a1d14'), 0, 0.03, 0, hips); add(new THREE.BoxGeometry(0.06, 0.04, 0.01), mat('#c9a96a'), 0, 0.03, 0.145, hips); }
-    if (bot.pants === 'track') add(new THREE.BoxGeometry(0.44, 0.04, 0.285), mat('#ffffff'), 0, 0.03, 0, hips);
+    { const seat = add(new THREE.SphereGeometry(0.16, 16, 10, 0, Math.PI * 2, Math.PI * 0.25, Math.PI * 0.5), bot.pants === 'shorts' ? mat(bot.c) : legMat, 0, -0.04, 0, hips); seat.scale.set(1.38, 0.95, 0.82); }
+    add(new THREE.CylinderGeometry(0.15 * 1.0, 0.16, 0.1, 18, 1, true), bot.pants === 'shorts' ? mat(bot.c) : legMat, 0, 0.0, 0, hips).scale.set(1.4, 1, 0.82);
+    if (bot.pants === 'jeans' || bot.pants === 'formal') { add(new THREE.CylinderGeometry(0.152, 0.152, 0.035, 18, 1, true), mat('#2a1d14', { side: THREE.DoubleSide }), 0, 0.04, 0, hips).scale.set(1.41, 1, 0.83); add(new THREE.BoxGeometry(0.05, 0.035, 0.01), mat('#c9a96a'), 0, 0.04, 0.128, hips); }
+    if (bot.pants === 'track') add(new THREE.CylinderGeometry(0.152, 0.152, 0.035, 18, 1, true), mat('#ffffff', { side: THREE.DoubleSide }), 0, 0.04, 0, hips).scale.set(1.41, 1, 0.83);
   }
 
   // ----- body and top -----
-  const TW = F ? 0.42 : 0.5, TD = age === 2 && !F ? 0.33 : 0.29;
+  // The body is turned on a lathe from a real side profile (waist, belly, chest, shoulders), then
+  // flattened front to back, so it reads as a person and not a box. Every top is the same shape
+  // made a little bigger, so cloth sits on the body and falls past the waist where it should.
+  const XS = F ? 1.32 : 1.4, ZS = F ? 0.8 : 0.8;
+  const belly = age === 2 && !F ? 0.02 : 0;
+  const prof = F
+    ? [[0.128, 0.9], [0.134, 0.98], [0.118, 1.08], [0.13, 1.2], [0.152, 1.33], [0.15, 1.43], [0.132, 1.51], [0.1, 1.565], [0.058, 1.6]]
+    : [[0.148, 0.9], [0.15, 0.98], [0.148 + belly, 1.08], [0.156 + belly * 0.6, 1.2], [0.17, 1.33], [0.174, 1.43], [0.158, 1.51], [0.11, 1.565], [0.064, 1.6]];
+  const rAt = y => { if (y <= prof[0][1]) return prof[0][0]; for (let i = 1; i < prof.length; i++) if (y <= prof[i][1]) { const [r0, y0] = prof[i - 1], [r1, y1] = prof[i]; return r0 + (r1 - r0) * (y - y0) / (y1 - y0); } return prof[prof.length - 1][0]; };
+  // a lathe shell: from y0 up to y1, `off` outside the skin, flaring by `flare` towards the hem
+  const shell = (y0, y1, off, flare = 0, hemR) => {
+    const pts = []; const n = 14;
+    for (let i = 0; i <= n; i++) { const y = y0 + (y1 - y0) * i / n; const f = Math.max(0, 1 - (y - y0) / Math.max(0.001, Math.min(0.35, y1 - y0))); let r = rAt(y) + off + flare * f * f; if (hemR && y < prof[0][1]) r = hemR + (rAt(prof[0][1]) + off - hemR) * (y - y0) / (prof[0][1] - y0); pts.push(new THREE.Vector2(r, y)); }
+    const geo = new THREE.LatheGeometry(pts, 22); geo.scale(XS, 1, ZS); return geo;
+  };
+  const frontZ = (y, off) => (rAt(y) + off) * ZS;
+  const shellMesh = (geo, m) => { const o = new THREE.Mesh(geo, m); o.castShadow = true; g.add(o); return o; };
+  const dbl = m => { m.side = THREE.DoubleSide; return m; };
   const long = top.kind === 'kurta';
+  const overMundu = !!bot.mundu || !!bot.skirt;
   let torso;
+  if (top.kind === 'saree') {
+    torso = shellMesh(shell(0.98, 1.6, 0), skin); // the midriff shows between blouse and saree
+    shellMesh(shell(1.27, 1.59, 0.008), mat(top.bl));
+    const sm = matT('saree-' + top.c + top.bd, sareeTex(top.c, top.bd));
+    shellMesh(shell(0.88, 1.17, 0.012, 0.03), sm);
+    // the pallu: across the chest from the right hip to the left shoulder, then down the back.
+    // It is painted on a thin shell that follows the body, so it lies on the cloth instead of floating.
+    shellMesh(shell(0.94, 1.6, 0.028), new THREE.MeshLambertMaterial({ map: palluTex(top.c, top.bd), transparent: true, alphaTest: 0.5, side: THREE.DoubleSide }));
+    const tail = add(new THREE.PlaneGeometry(0.2, 0.42), new THREE.MeshLambertMaterial({ map: palluTex(top.c, top.bd, true), side: THREE.DoubleSide }), 0.075, 0.78, -frontZ(0.95, 0.035)); tail.rotation.x = 0.06; // the end hangs at the back
+  } else {
+    // where the top ends: a kurta to the knee, a shirt or tee worn out over a mundu just below the waist
+    const hem = long ? 0.62 : top.kind === 'churidar' ? 0.93 : top.kind === 'purdah' ? 0.9 : overMundu ? 0.82 : top.kind === 'wtop' ? 0.9 : 0.92;
+    const flare = long ? 0.05 : top.kind === 'purdah' ? 0.02 : 0.014;
+    const tm = top.pat ? matT('top' + L.top, checkTex(top.pat)) : top.kind === 'jersey' ? matT('jer', jerseyTex(10)) : mat(top.c);
+    torso = shellMesh(shell(hem, 1.6, 0.014, flare, long ? 0.2 : null), dbl(tm.clone ? tm : tm));
+    // inside the hem, a slightly darker lining so the open bottom never shows the sky
+    shellMesh(shell(hem + 0.004, hem + 0.06, 0.008), mat(new THREE.Color(top.c).multiplyScalar(0.55).getStyle(), { side: THREE.BackSide }));
+  }
+  if (F) for (const sx of [-1, 1]) { const b = add(new THREE.SphereGeometry(0.068, 14, 10), top.kind === 'saree' ? mat(top.bl) : topMat, sx * 0.058, 1.375, frontZ(1.375, 0.014) - 0.045); b.scale.set(1.08, 0.85, 0.55); }
   if (top.kind === 'churidar') {
-    torso = add(new THREE.BoxGeometry(TW, 0.6, 0.27), topMat, 0, 1.27, 0);
     // the kameez falls to the knee and swings with the legs
     const km = makeSkirt(mat(top.c, { side: THREE.DoubleSide }), 0.52, 0.225, 0.31, true, 16); km.position.y = 0.05; km.userData.give = 0.3; hips.add(km); u.skirts.push(km);
     // dupatta: over both shoulders, hanging in front
-    const dm = mat(top.dup, { side: THREE.DoubleSide });
-    for (const sx of [-1, 1]) { const d = add(new THREE.BoxGeometry(0.11, 0.62, 0.012), dm, sx * 0.15, 1.3, 0.15); d.rotation.set(0.06, 0, sx * -0.08); }
-    add(new THREE.BoxGeometry(0.36, 0.05, 0.11), dm, 0, 1.56, 0.1).rotation.x = 0.5;
-    add(new THREE.BoxGeometry(0.4, 0.5, 0.012), dm, 0, 1.3, -0.15);
-  } else if (top.kind === 'saree') {
-    const bm = mat(top.bl);
-    torso = add(new THREE.BoxGeometry(TW, 0.3, 0.27), bm, 0, 1.43, 0); // blouse
-    add(new THREE.BoxGeometry(TW - 0.02, 0.32, 0.26), matT('saree-' + top.c + top.bd, sareeTex(top.c, top.bd)), 0, 1.13, 0);
-    // the pallu: across the chest from the right hip to the left shoulder, then down the back
-    const pm = matT('pallu-' + top.c + top.bd, sareeTex(top.c, top.bd));
-    const p1 = add(new THREE.BoxGeometry(0.2, 0.74, 0.02), pm, 0.01, 1.3, 0.15); p1.rotation.z = -0.55;
-    const p2 = add(new THREE.BoxGeometry(0.24, 0.8, 0.02), pm, -0.13, 1.2, -0.15); p2.rotation.z = 0.08;
-    add(new THREE.BoxGeometry(0.14, 0.06, 0.3), pm, -0.17, 1.58, 0);
-  } else if (top.kind === 'purdah') {
-    torso = add(new THREE.BoxGeometry(TW + 0.02, 0.66, 0.29), topMat, 0, 1.25, 0);
-  } else if (top.kind === 'wtop') {
-    torso = add(new THREE.BoxGeometry(TW, 0.66, 0.27), topMat, 0, 1.26, 0);
-    add(new THREE.TorusGeometry(0.08, 0.014, 5, 12), topMat, 0, 1.585, 0.02).rotation.x = Math.PI / 2;
-  } else {
-    torso = add(new THREE.BoxGeometry(TW, long ? 0.86 : 0.6, TD), topMat, 0, long ? 1.16 : 1.28, 0);
+    // painted on a thin shell that follows the body: a soft U across the chest, over both shoulders, the two ends down the back
+    shellMesh(shell(0.96, 1.6, 0.03), new THREE.MeshLambertMaterial({ map: dupTex(top.dup), transparent: true, alphaTest: 0.5, side: THREE.DoubleSide }));
   }
-  if (F) { const b = add(new THREE.SphereGeometry(0.11, 10, 8), top.kind === 'saree' ? mat(top.bl) : topMat, 0, 1.37, 0.075); b.scale.set(1.55, 0.62, 0.42); }
   if (top.kind === 'shirt') {
-    // collar, button strip, buttons and a pocket
-    for (const sx of [-1, 1]) { const c = add(new THREE.BoxGeometry(0.13, 0.05, 0.1), topMat, sx * 0.07, 1.6, 0.12); c.rotation.set(-0.4, 0, sx * 0.5); }
-    add(new THREE.BoxGeometry(0.045, 0.58, 0.012), topMat, 0, 1.28, TD / 2 + 0.003);
-    for (let i = 0; i < 5; i++) add(new THREE.SphereGeometry(0.011, 5, 4), mat('#e8e2d0'), 0, 1.52 - i * 0.12, TD / 2 + 0.011);
-    add(new THREE.BoxGeometry(0.11, 0.12, 0.012), topMat, -0.13, 1.4, TD / 2 + 0.005);
-    // worn out over a mundu: shirt tail
-    if (bot.mundu) add(new THREE.BoxGeometry(0.5, 0.06, TD + 0.01), topMat, 0, 0.96, 0);
-  } else if (top.kind === 'tee' || top.kind === 'jersey') {
-    add(new THREE.TorusGeometry(0.085, 0.018, 5, 12), mat(top.kind === 'jersey' ? '#ffffff' : top.c), 0, 1.585, 0.02).rotation.x = Math.PI / 2;
-    if (top.kind === 'jersey') { const n = add(new THREE.PlaneGeometry(0.3, 0.3), matT('jer', jerseyTex(10)), 0, 1.3, -0.148); n.rotation.y = Math.PI; }
+    // a real shirt: collar band and spread collar points, a button strip with buttons, a chest pocket, a back yoke seam
+    const fz = y => frontZ(y, 0.02);
+    add(new THREE.TorusGeometry(0.078, 0.017, 6, 18, Math.PI * 1.55), topMat, 0, 1.585, -0.005).rotation.set(Math.PI / 2 - 0.15, 0, Math.PI / 2 + Math.PI * 0.225);
+    for (const sx of [-1, 1]) { const c = add(new THREE.BoxGeometry(0.085, 0.07, 0.008), topMat, sx * 0.045, 1.555, fz(1.555) + 0.004); c.rotation.set(-0.35, sx * -0.35, sx * 0.65); }
+    add(new THREE.BoxGeometry(0.036, 1.52 - (overMundu ? 0.84 : 0.95), 0.006), mat(new THREE.Color(top.c).multiplyScalar(0.9).getStyle()), 0, (1.52 + (overMundu ? 0.84 : 0.95)) / 2, frontZ(1.2, 0.02)).rotation.x = -0.02;
+    const btn = mat(top.c === '#25252a' ? '#8a8a8a' : '#e8e2d0');
+    for (let i = 0; i < 6; i++) { const y = 1.5 - i * 0.11; if (y < (overMundu ? 0.88 : 0.98)) break; add(new THREE.CylinderGeometry(0.009, 0.009, 0.006, 8), btn, 0, y, fz(y) + 0.006).rotation.x = Math.PI / 2; }
+    const pk = add(new THREE.BoxGeometry(0.1, 0.11, 0.006), topMat, -0.1, 1.36, fz(1.36) - 0.004); pk.rotation.y = -0.18;
+    add(new THREE.BoxGeometry(0.1, 0.012, 0.007), mat(new THREE.Color(top.c).multiplyScalar(0.8).getStyle()), -0.1, 1.41, fz(1.41)).rotation.y = -0.18;
+    add(new THREE.BoxGeometry(0.24, 0.006, 0.006), mat(new THREE.Color(top.c).multiplyScalar(0.85).getStyle()), 0, 1.47, -frontZ(1.47, 0.02));
+  } else if (top.kind === 'tee' || top.kind === 'jersey' || top.kind === 'wtop') {
+    add(new THREE.TorusGeometry(0.078, 0.014, 6, 16), mat(top.kind === 'jersey' ? '#ffffff' : new THREE.Color(top.c).multiplyScalar(0.85).getStyle()), 0, 1.585, 0.0).rotation.x = Math.PI / 2 - 0.2;
   } else if (long) {
-    add(new THREE.BoxGeometry(0.035, 0.32, 0.012), mat('#c9b48a'), 0, 1.45, 0.148);
-    for (let i = 0; i < 3; i++) add(new THREE.SphereGeometry(0.011, 5, 4), mat('#8a6a3a'), 0, 1.55 - i * 0.09, 0.156);
+    add(new THREE.CylinderGeometry(0.075, 0.08, 0.05, 16, 1, true), mat(top.c, { side: THREE.DoubleSide }), 0, 1.6, 0); // band collar
+    add(new THREE.BoxGeometry(0.032, 0.3, 0.006), mat('#c9b48a'), 0, 1.44, frontZ(1.44, 0.02));
+    for (let i = 0; i < 3; i++) add(new THREE.CylinderGeometry(0.009, 0.009, 0.006, 8), mat('#8a6a3a'), 0, 1.54 - i * 0.08, frontZ(1.54 - i * 0.08, 0.026)).rotation.x = Math.PI / 2;
   }
-  // ----- arms: sleeve + forearm + hand -----
+  // ----- arms: shoulder + sleeve + upper arm + forearm + hand -----
   const fullSleeve = top.kind === 'kurta' || top.kind === 'purdah';
-  const sleeveLen = fullSleeve ? 0.62 : top.kind === 'churidar' ? 0.45 : top.kind === 'shirt' ? 0.32 : top.kind === 'saree' ? 0.12 : 0.2;
+  const sleeveLen = fullSleeve ? 0.62 : top.kind === 'churidar' ? 0.42 : top.kind === 'shirt' ? 0.26 : top.kind === 'saree' ? 0.1 : top.kind === 'wtop' ? 0.12 : 0.2;
   const sleeveMat = top.kind === 'saree' ? mat(top.bl) : topMat;
-  const AX = F ? 0.27 : 0.32;
+  const AX = F ? 0.178 : 0.205, AY = 1.495;
+  const ua = F ? 0.05 : 0.058, fa0 = F ? 0.043 : 0.05;
   for (const sx of [-1, 1]) {
-    const arm = new THREE.Group(); arm.position.set(sx * AX, 1.55, 0); g.add(arm);
-    add(new THREE.CylinderGeometry(F ? 0.052 : 0.06, F ? 0.048 : 0.055, 0.3, 7), skin, 0, -0.15, 0, arm);
-    add(new THREE.CylinderGeometry(F ? 0.068 : 0.078, F ? 0.063 : 0.072, Math.min(sleeveLen, 0.31), 7), sleeveMat, 0, -Math.min(sleeveLen, 0.31) / 2 + 0.02, 0, arm);
-    if (top.kind === 'shirt') add(new THREE.CylinderGeometry(0.075, 0.075, 0.04, 7), topMat, 0, -0.3, 0, arm); // folded cuff
+    const arm = new THREE.Group(); arm.position.set(sx * AX, AY, 0); g.add(arm);
+    add(new THREE.SphereGeometry(F ? 0.058 : 0.066, 12, 10), sleeveMat, 0, -0.01, 0, arm).scale.set(1, 0.85, 0.95); // the shoulder, under the cloth
+    add(new THREE.CylinderGeometry(ua, ua * 0.86, 0.3, 10), skin, 0, -0.15, 0, arm);
+    const sl = Math.min(sleeveLen, 0.3);
+    add(new THREE.CylinderGeometry(ua + 0.016, ua + 0.022, sl, 12, 1, true), dbl(sleeveMat.clone()), 0, -sl / 2 + 0.01, 0, arm);
+    if (top.kind === 'shirt') add(new THREE.TorusGeometry(ua + 0.02, 0.007, 5, 14), topMat, 0, -sl + 0.012, 0, arm).rotation.x = Math.PI / 2; // turned-back sleeve hem
     const fore = new THREE.Group(); fore.position.y = -0.3; arm.add(fore);
-    add(new THREE.CylinderGeometry(F ? 0.046 : 0.052, F ? 0.04 : 0.045, 0.28, 7), skin, 0, -0.14, 0, fore);
-    if (sleeveLen > 0.31) { const fl = Math.min(0.28, sleeveLen - 0.3); add(new THREE.CylinderGeometry(F ? 0.058 : 0.06, 0.056, fl, 7), topMat, 0, -fl / 2, 0, fore); }
-    add(new THREE.SphereGeometry(F ? 0.044 : 0.05, 7, 6), skin, 0, -0.31, 0.01, fore);
-    if (sx < 0 && L.watch) add(new THREE.BoxGeometry(0.1, 0.035, 0.11), mat('#222', {}), 0, -0.24, 0, fore);
-    if (F && L.gold) add(new THREE.TorusGeometry(0.05, 0.009, 5, 12), new THREE.MeshPhongMaterial({ color: '#ffcc33', emissive: '#4a2c00', shininess: 120 }), 0, -0.25, 0, fore).rotation.x = Math.PI / 2; // bangle
+    add(new THREE.SphereGeometry(ua * 0.88, 8, 6), skin, 0, 0, 0, fore); // elbow
+    add(new THREE.CylinderGeometry(fa0, fa0 * 0.78, 0.26, 10), skin, 0, -0.13, 0, fore);
+    if (sleeveLen > 0.3) { const fl = Math.min(0.27, sleeveLen - 0.3); add(new THREE.CylinderGeometry(fa0 + 0.014, fa0 + 0.012, fl, 10, 1, true), dbl(topMat.clone()), 0, -fl / 2, 0, fore); }
+    // hand: palm and fingers in one rounded piece, and a thumb
+    const hand = new THREE.Group(); hand.position.set(0, -0.28, 0.005); fore.add(hand);
+    add(new THREE.CapsuleGeometry(F ? 0.026 : 0.03, F ? 0.05 : 0.058, 4, 8), skin, 0, -0.035, 0, hand).scale.set(1.25, 1, 0.62);
+    const th = add(new THREE.CapsuleGeometry(0.011, 0.03, 3, 6), skin, -sx * 0.024 * 0 + (sx < 0 ? 0.03 : -0.03), -0.02, 0.016, hand); th.rotation.set(0.3, 0, sx < 0 ? -0.5 : 0.5);
+    if (sx < 0 && L.watch) { add(new THREE.CylinderGeometry(fa0 * 0.8 + 0.008, fa0 * 0.8 + 0.008, 0.025, 12), mat('#2a2a2a'), 0, -0.235, 0, fore); add(new THREE.CylinderGeometry(0.019, 0.019, 0.01, 12), new THREE.MeshPhongMaterial({ color: '#c9ced6', shininess: 120 }), 0, -0.235, fa0 * 0.8 + 0.012, fore).rotation.x = Math.PI / 2; }
+    if (F && L.gold) add(new THREE.TorusGeometry(fa0 * 0.82 + 0.008, 0.007, 5, 14), new THREE.MeshPhongMaterial({ color: '#ffcc33', emissive: '#4a2c00', shininess: 120 }), 0, -0.24, 0, fore).rotation.x = Math.PI / 2; // bangle
     u.arms.push(arm); u.fore.push(fore);
   }
   // ----- head and face -----
-  add(new THREE.CylinderGeometry(F ? 0.06 : 0.07, F ? 0.07 : 0.08, 0.1, 8), skin, 0, 1.62, 0);
+  add(new THREE.CylinderGeometry(F ? 0.05 : 0.058, F ? 0.058 : 0.068, 0.14, 12), skin, 0, 1.585, -0.005); // neck
+  const headFrom = g.children.length;
   const head = add(new THREE.SphereGeometry(0.19, 16, 14), skin, 0, 1.79, 0); head.scale.set(F ? 0.9 : 0.95, 1.08, 1);
   const faceParts = [];
   const fa = (o) => { faceParts.push(o); return o; };
@@ -313,7 +383,7 @@ export function makeCharacter(look0, opts = {}) {
     add(new THREE.SphereGeometry(0.2, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.4), sm, 0, 1.82, -0.005).scale.set(0.97, 1.08, 1.03);
     add(new THREE.ConeGeometry(0.33, 0.3, 14, 1, true), sm, 0, 1.52, 0).scale.set(1, 1, 0.8);
   } else if (F) {
-    add(new THREE.SphereGeometry(0.198, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.52), hairM, 0, 1.815, -0.012).scale.set(0.93, 1.08, 1.02);
+    const fc = add(new THREE.SphereGeometry(0.198, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.56), hairM, 0, 1.815, -0.02); fc.scale.set(0.95, 1.08, 1.03); fc.rotation.x = -0.32; // hairline tilted up at the forehead, so the eyes and brows show
     add(new THREE.BoxGeometry(0.008, 0.004, 0.13), skin, 0, 2.0, 0.07); // the parting
     add(new THREE.SphereGeometry(0.2, 12, 10), hairM, 0, 1.75, -0.05).scale.set(0.95, 1.08, 0.82);
     if (L.hair === 0) { // a long plait down the back, with jasmine
@@ -323,7 +393,7 @@ export function makeCharacter(look0, opts = {}) {
     else add(new THREE.BoxGeometry(0.34, 0.46, 0.06), hairM, 0, 1.5, -0.14);
   } else {
     const thin = age === 3; // older men: hair thins at the top
-    const cap = add(new THREE.SphereGeometry(0.198, 14, 8, 0, Math.PI * 2, thin ? 0.35 : 0, Math.PI * (L.hair === 1 || thin ? 0.42 : 0.5) - (thin ? 0.35 : 0)), hairM, 0, L.hair === 1 ? 1.82 : 1.815, -0.012); cap.scale.set(0.96, 1.08, 1.02);
+    const cap = add(new THREE.SphereGeometry(0.198, 14, 8, 0, Math.PI * 2, thin ? 0.35 : 0, Math.PI * (L.hair === 1 || thin ? 0.42 : 0.5) - (thin ? 0.35 : 0)), hairM, 0, L.hair === 1 ? 1.82 : 1.815, -0.02); cap.scale.set(0.97, 1.08, 1.03); cap.rotation.x = thin ? -0.1 : -0.3; // the hairline sits above the brows
     if (L.hair === 0 && !thin) { add(new THREE.SphereGeometry(0.09, 8, 6), hairM, 0.07, 1.95, 0.08).scale.set(1.4, 0.55, 1); }
     if (L.hair === 2 && !thin) for (let i = 0; i < 7; i++) { const s = add(new THREE.ConeGeometry(0.04, 0.09, 4), hairM, (i % 3 - 1) * 0.07, 1.98, 0.08 - Math.floor(i / 3) * 0.08); s.rotation.x = -0.3; }
     if (L.beard) { const b = add(new THREE.SphereGeometry(0.17, 12, 8, 0, Math.PI * 2, Math.PI * 0.55, Math.PI * 0.45), hairM, 0, 1.79, 0.02); b.scale.set(0.98, 1.12, 1.05); }
@@ -332,9 +402,16 @@ export function makeCharacter(look0, opts = {}) {
   // accessories
   if (L.gl) { for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.075, 0.045, 0.01), mat('#0b0b0b', { transparent: true, opacity: 0.92 }), sx * 0.066, 1.812, 0.19); add(new THREE.BoxGeometry(0.2, 0.012, 0.01), mat('#111'), 0, 1.83, 0.192); }
   else if (age >= 2 && !opts.face) { for (const sx of [-1, 1]) add(new THREE.TorusGeometry(0.03, 0.004, 4, 12), mat('#5a4632'), sx * 0.064, 1.81, 0.19); add(new THREE.BoxGeometry(0.04, 0.006, 0.006), mat('#5a4632'), 0, 1.815, 0.192); } // reading spectacles
-  if (L.gold) { const t = add(new THREE.TorusGeometry(F ? 0.1 : 0.12, 0.016, 6, 18), new THREE.MeshPhongMaterial({ color: '#ffcc33', emissive: '#4a2c00', shininess: 120 }), 0, 1.55, 0.05); t.rotation.x = Math.PI / 2 - 0.35; }
-  if (L.silver && !F) { const t = add(new THREE.TorusGeometry(0.115, 0.01, 6, 18), new THREE.MeshPhongMaterial({ color: '#dfe3e8', shininess: 120 }), 0, 1.56, 0.04); t.rotation.x = Math.PI / 2 - 0.35; }
+  if (L.gold) { const t = add(new THREE.TorusGeometry(F ? 0.1 : 0.12, 0.016, 6, 18), new THREE.MeshPhongMaterial({ color: '#ffcc33', emissive: '#4a2c00', shininess: 120 }), 0, 1.55, 0.05); t.rotation.x = Math.PI / 2 - 0.35; t.name = 'chain'; }
+  if (L.silver && !F) { const t = add(new THREE.TorusGeometry(0.115, 0.01, 6, 18), new THREE.MeshPhongMaterial({ color: '#dfe3e8', shininess: 120 }), 0, 1.56, 0.04); t.rotation.x = Math.PI / 2 - 0.35; t.name = 'chain'; }
   if (L.hel) { const h = add(new THREE.SphereGeometry(0.24, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.62), mat('#c62828'), 0, 1.8, -0.01); h.visible = false; const v = add(new THREE.BoxGeometry(0.3, 0.1, 0.03), mat('#101820', { transparent: true, opacity: .7 }), 0, 1.8, 0.21); v.visible = false; u.extra.helmet = [h, v]; }
+  // the head is a real size for the body (about an eighth of the height): everything above the neck
+  // is built at a comfortable working size, then scaled down around the top of the neck
+  const HS = 0.8, HP = 1.62; const headG = new THREE.Group(); headG.position.y = HP; headG.scale.setScalar(HS); g.add(headG);
+  const headMeshes = g.children.slice(headFrom).filter(o => o.isMesh && o.name !== 'chain' && o !== headG);
+  for (const o of headMeshes) { o.position.y -= HP; headG.add(o); }
+  if (L.gold) for (const o of g.children) if (o.name === 'chain') { o.scale.setScalar(F ? 0.85 : 0.78); o.position.set(0, 1.555, 0.035); }
+  if (L.silver && !F) for (const o of g.children) if (o.name === 'chain') { o.position.set(0, 1.56, 0.03); }
   if (L.um) {
     const um = new THREE.Group(); um.position.set(0.3, 1.2, 0.2); g.add(um);
     add(new THREE.CylinderGeometry(0.012, 0.012, 1.0, 5), mat('#2b2b2b'), 0, 0.5, 0, um);
@@ -346,7 +423,7 @@ export function makeCharacter(look0, opts = {}) {
   const sc = age === 0 ? 0.64 : age === 3 ? 0.97 : 1; g.scale.setScalar(sc); u.scale = sc;
   u.walk = age === 3 ? 0.75 : age === 0 ? 1.1 : 1;
   u.torso = torso; u.head = head; u.look = L;
-  u.headParts = g.children.filter(o => o.isMesh && o.position.y >= 1.6);
+  u.headParts = headMeshes; u.headG = headG;
   g.userData = u;
   return g;
 }
@@ -421,7 +498,7 @@ export function makeFood(model = 'plate') {
 export function holdFood(ch, model) {
   const u = ch.userData; if (u.held) { u.held.parent?.remove(u.held); u.held = null; }
   if (!model) return null;
-  const f = makeFood(model); f.position.set(0, -0.34, 0.06); u.fore[0].add(f); u.held = f; u.eat = 0; return f;
+  const f = makeFood(model); f.position.set(0, -0.31, 0.06); u.fore[0].add(f); u.held = f; u.eat = 0; return f;
 }
 
 // hide the head when the camera sits inside it (driver's view)

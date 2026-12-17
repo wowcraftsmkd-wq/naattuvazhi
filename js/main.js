@@ -168,7 +168,7 @@ function waLink() {
 
 
 // ================= GAME =================
-let renderer, scene, camera, W, town, sun, hemi, clock;
+let renderer, scene, camera, W, town, sun, hemi, fill, clock;
 const me = { pos: new THREE.Vector3(), yaw: 0, char: null, veh: null, bus: null, room: null, sit: null, energy: 100, phase: 0, anim: 0, talking: false, horn: 0, parked: null, race: null, bites: 0, biteVal: 0, eatT: 0, wp: null, job: null };
 const remotes = new Map();
 const vehicles = [];
@@ -241,6 +241,7 @@ async function startGame(townId) {
   scene = new THREE.Scene(); scene.fog = new THREE.Fog('#cfe8f5', 120, 620);
   camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.3, 2200);
   hemi = new THREE.HemisphereLight('#dff1ff', '#5f7a3a', 1.1); scene.add(hemi);
+  fill = new THREE.DirectionalLight('#fff6ea', 0.4); scene.add(fill); scene.add(fill.target); // a soft light from where you look, so faces and clothes facing the camera are never in shadow
   sun = new THREE.DirectionalLight('#fff2d6', 2.2); sun.castShadow = QUALITY === 'high';
   sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 400 }); sun.shadow.bias = -0.0006;
   scene.add(sun); scene.add(sun.target);
@@ -1825,6 +1826,9 @@ function updateEnvironment(dt) {
   sun.position.set(p.x + Math.cos(ang) * 120, Math.max(8, sunUp * 160), p.z + 60); sun.target.position.copy(p);
   sun.intensity = (1 - night) * 2.4 * (1 - raining * 0.5) + 0.05; sun.color.setHSL(0.1, 0.6, 0.5 + 0.35 * clamp(sunUp * 2, 0, 1));
   hemi.intensity = 0.75 + (1 - night) * 0.5 * (1 - raining * 0.3); hemi.color.set(night > 0.5 ? '#9fb4e8' : '#dff1ff');
+  // inside a shop the tube lights are on, day or night: bright, neutral light so faces and clothes show their real colours
+  if (me.room) { hemi.intensity = 1.55; hemi.color.set('#fffaf0'); sun.intensity = Math.max(sun.intensity, 0.9); }
+  fill.position.copy(camera.position); fill.target.position.set(me.pos.x, 1.2, me.pos.z); fill.intensity = me.room ? 1.0 : 0.3;
   const dayTop = new THREE.Color('#3d8fdc'), dayBot = new THREE.Color('#d4ecf7'), duskTop = new THREE.Color('#33407a'), duskBot = new THREE.Color('#ff9e6b'), nightTop = new THREE.Color('#050a1c'), nightBot = new THREE.Color('#152447'), rainC = new THREE.Color('#7d8a96');
   const dusk = clamp(1 - Math.abs(sunUp) / 0.25, 0, 1) * (1 - night * 0.6);
   const top = dayTop.clone().lerp(duskTop, dusk).lerp(nightTop, night).lerp(rainC.clone().multiplyScalar(1 - night * 0.8), raining * 0.7);
@@ -1835,7 +1839,7 @@ function updateEnvironment(dt) {
   for (const [m, a, b, basic] of W.nightMats) { if (basic) continue; m.emissive.set(a).lerp(new THREE.Color(b), night); }
   W.roadMats.forEach(m => m.roughness = 0.9 - raining * 0.55);
   W.waterMat.color.set(night > 0.5 ? '#123a4c' : town.palette.water);
-  renderer.toneMappingExposure = 1.05 + night * 0.45; W.hillMat && W.hillMat.color.set(night > 0.5 ? '#2c4660' : '#557d58');
+  renderer.toneMappingExposure = me.room ? 1.1 : 1.05 + night * 0.45; W.hillMat && W.hillMat.color.set(night > 0.5 ? '#2c4660' : '#557d58');
   // rain drops near the camera
   if (!rainLines) { const n = isTouch ? 700 : 1600; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(n * 6), 3)); rainLines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: '#cfe3ff', transparent: true, opacity: 0.45 })); rainLines.frustumCulled = false; scene.add(rainLines); rainLines.userData.seed = Array.from({ length: n }, () => [Math.random() * 60 - 30, Math.random() * 30, Math.random() * 60 - 30]); }
   rainLines.visible = raining > 0.05; if (AC && rainGain) rainGain.gain.setTargetAtTime(raining * 0.12, AC.currentTime, 0.5);
