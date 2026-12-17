@@ -5,7 +5,7 @@ import { SKIN, TOPS, BOTTOMS, FEET, HAIR, HAIR_W, AGES, AGES_W, topsFor, botsFor
 import { buildRoom } from './interior.js';
 import * as Net from './net.js';
 import { CATS, catOf, Wallet, QUIZ, todaysMissions } from './shops.js';
-import { PINS, LISTINGS, ADDED, OFFERS, TOWN_EVENTS, ALIGN_PUB, REMOVED } from './listings.js';
+import { PINS, LISTINGS, ADDED, OFFERS, TOWN_EVENTS, ADMIN_PK, REMOVED } from './listings.js';
 
 const $ = id => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches;
@@ -19,7 +19,6 @@ const GAME_URL = PREVIEW ? LIVE_URL : location.origin + location.pathname.replac
 
 function toast(msg) { const d = document.createElement('div'); d.textContent = msg; $('toast').appendChild(d); setTimeout(() => d.remove(), 2700); }
 
-const ALIGN_WA = '919562827463'; // Align Media's WhatsApp: shop owners send their details here
 const ORIGIN = { lat: 10.9925, lon: 76.4590 };
 const toLatLon = (x, z) => { const lat = ORIGIN.lat - z / 110574; return [lat, ORIGIN.lon + x / (111320 * Math.cos(lat * Math.PI / 180))]; };
 const toXZ = (lat, lon) => [(lon - ORIGIN.lon) * 111320 * Math.cos(lat * Math.PI / 180), (ORIGIN.lat - lat) * 110574];
@@ -177,14 +176,43 @@ const cam = { yaw: 0, pitch: 0.42, dist: 9, lastDrag: 0, first: false };
 let net = null, ratings = { shops: {}, mine: {} };
 let started = false;
 
-// Shops whose spot the Align Media team pinned by GPS, owner names they verified, and owner-added shops
+// Shops whose spot the Creator Kerala team pinned by GPS, owner names they verified, owner-added shops,
+// and shops that owners sent from inside the game and Creator Kerala approved on the dashboard
 function applyLocalData(t) {
-  if (t.id !== 'mannarkkad') return;
-  for (const p of t.places) {
-    const pin = PINS[p.id]; if (pin) p.at = toXZ(pin[0], pin[1]);
-    const l = LISTINGS[p.id]; if (l) { if (l.ml) p.ml = l.ml; if (l.en) p.en = l.en; }
+  if (t.id === 'mannarkkad') {
+    for (const p of t.places) {
+      const pin = PINS[p.id]; if (pin) p.at = toXZ(pin[0], pin[1]);
+      const l = LISTINGS[p.id]; if (l) { if (l.ml) p.ml = l.ml; if (l.en) p.en = l.en; }
+    }
+    for (const a of ADDED) if (!t.places.some(p => p.id === a.id)) t.places.push({ kind: 'shop', size: [12, 10], h: 7, bg: '#1d3557', fg: '#ffffff', ...a, at: a.lat ? toXZ(a.lat, a.lon) : a.at });
   }
-  for (const a of ADDED) if (!t.places.some(p => p.id === a.id)) t.places.push({ kind: 'shop', size: [12, 10], h: 7, bg: '#1d3557', fg: '#ffffff', ...a, at: a.lat ? toXZ(a.lat, a.lon) : a.at });
+  for (const d of approvedShops(t.id)) {
+    const sh = d.shop; if (!sh) continue;
+    if (sh.id) { const p = t.places.find(q => q.id === sh.id); if (p && sh.name) { p.ml = sh.name; p.en = sh.name; } continue; }
+    const id = ownShopId(d); if (t.places.some(p => p.id === id) || !(sh.lat && sh.lon)) continue;
+    t.places.push({ kind: 'shop', id, size: [11, 9], h: 6.5, bg: '#14213d', fg: '#ffffff', ml: sh.name, en: sh.name, cat: sh.type, at: toXZ(+sh.lat, +sh.lon), owned: true });
+  }
+}
+// ---- decisions from the Creator Kerala dashboard (signed by its key; read at start, kept for slow networks) ----
+let DECS = (() => { try { return JSON.parse(localStorage.getItem('nv_decs') || '[]'); } catch { return []; } })();
+const ownShopId = d => 'own-' + d.owner.slice(0, 6) + '-' + d.req;
+const approvedShops = townId => DECS.filter(d => d.ok && d.shop && (!d.town || d.town === townId));
+async function loadDecisions(ms = 3500) {
+  if (!ADMIN_PK) return;
+  const got = await Promise.race([Net.fetchDecisions(ADMIN_PK, ms), new Promise(r => setTimeout(() => r(null), ms + 800))]);
+  if (!got || !got.length) return; DECS = got; try { localStorage.setItem('nv_decs', JSON.stringify(got)); } catch { }
+  // my own request: approved, rejected or removed
+  const m = myShopSaved(); if (!m?.req) return;
+  const d = got.find(x => x.owner === ACC.pk && x.req === m.req); if (!d) return;
+  const st = d.ok ? 'ok' : 'no'; if (m.status === st) return;
+  m.status = st; localStorage.setItem('nv_myshop', JSON.stringify(m));
+  setTimeout(() => toast(d.ok ? `✔️ ${m.name}: ക്രിയേറ്റർ കേരള നിങ്ങളുടെ കട ഉറപ്പാക്കി. ഇനി ഓഫറുകൾ ഇടാം 🏷️` : `${m.name}: ഇപ്പോൾ കട ചേർക്കാൻ പറ്റിയില്ല.${d.note ? ' ' + d.note : ''}`), 2500);
+}
+// the shop this player owns (approved), or null
+function myOwned() {
+  const d = DECS.filter(x => x.ok && x.owner === ACC.pk && x.shop && (!x.town || x.town === town.id)).sort((a, b) => (b.at || 0) - (a.at || 0))[0]; if (!d) return null;
+  const id = d.shop.id || ownShopId(d); const s = W?.shops.find(q => q.id === id);
+  return { id, n: s ? shopNm(s) : d.shop.name, x: s ? (s.door ? s.door[0] : s.x) : 0, z: s ? (s.door ? s.door[1] : s.z) : 0 };
 }
 
 function hasWebGL() { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } }
@@ -195,12 +223,13 @@ function safeStart(townId) {
 async function startGame(townId) {
   if (started) return; started = true;
   lookView?.dispose();
-  town = townById(townId); applyLocalData(town);
+  town = townById(townId); const decsP = loadDecisions();
   $('home').classList.add('hidden'); $('loading').classList.remove('hidden'); $('loadMsg').textContent = town.ml + ' ഒരുക്കുന്നു…';
   const setBar = p => $('loadBar').style.width = p + '%';
   initAudio();
   try { await Promise.race([Promise.all([document.fonts.load('700 40px "Anek Malayalam"'), document.fonts.load('600 40px "Anek Malayalam"'), document.fonts.load('800 40px "Anek Malayalam"')]), new Promise(r => setTimeout(r, 4000))]); } catch { }
   if (profile.photo && profile.look.face) await new Promise(r => { withFace(profile.photo, r); setTimeout(r, 1500); });
+  await decsP; applyLocalData(town);
   setBar(20); await new Promise(r => setTimeout(r, 30));
 
   renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: !isTouch, powerPreference: 'high-performance' });
@@ -218,6 +247,10 @@ async function startGame(townId) {
   for (const s of W.shops) {
     const a = ADDED.find(x => x.id === s.id); if (a?.cat) s.cat = a.cat;
     const l = LISTINGS[s.id]; if (l) { if (l.ml) s.ml = l.ml; if (l.en) s.en = l.en; if (l.photo) s.photo = l.photo; }
+  }
+  for (const d of approvedShops(town.id)) {
+    const s = W.shops.find(q => q.id === (d.shop.id || ownShopId(d))); if (!s) continue;
+    if (!d.shop.id && d.shop.type) s.cat = d.shop.type; if (d.shop.photo) s.photo = d.shop.photo; s.verified = true;
   }
   W.shops.forEach((s, i) => s.idx = i);
   setBar(80);
@@ -250,7 +283,7 @@ async function startGame(townId) {
   connectNet();
   Net.fetchRatings(town.id).then(r => ratings = r);
   addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
-  window.__nv = { me, W, vehicles, npcs, remotes, cam, sky, enterShop, leaveShop, buy, openSky: () => enterSky(), skyGo, setWaypoint, startJob, joinEvent, eatBite, drive, lp: (x, y) => longPressAt(x, y), offers: () => liveOffers, input };
+  window.__nv = { me, W, vehicles, npcs, remotes, cam, sky, enterShop, leaveShop, buy, openSky: () => enterSky(), skyGo, setWaypoint, startJob, joinEvent, eatBite, drive, lp: (x, y) => longPressAt(x, y), offers: () => liveOffers, shopPanel, myShopHere, ownerPanel, input, decs: () => DECS, owned: () => myOwned(), netOffers: () => loadNetOffers() };
   renderer.setAnimationLoop(frame);
   setInterval(tickSlow, 1000);
   handleEventLink();
@@ -628,12 +661,6 @@ function bindStars(shop, again) {
     Net.saveRating(ACC, town.id, shop.id, pick); addPoints(2); mission('star'); toast(`${shop.ml}: ${pick} ★ കൊടുത്തു. നന്ദി!`); again();
   };
 }
-// the owner's part: name change and real photos go through Align Media on WhatsApp, and show only after they check
-function ownerWa(shop) {
-  const [lat, lon] = toLatLon(shop.door ? shop.door[0] : shop.x, shop.door ? shop.door[1] : shop.z);
-  const txt = `നാട്ടുവഴി ഗെയിം: എന്റെ കട\nകട: ${shop.ml} (${shop.en || ''})\nഐഡി: ${shop.id}\nസ്ഥലം: ${lat.toFixed(6)}, ${lon.toFixed(6)}\nശരിയായ പേര്: \nബോർഡിന്റെയും കടയുടെയും ഫോട്ടോകൾ ഇതോടൊപ്പം അയക്കുന്നു.`;
-  return `https://wa.me/${ALIGN_WA}?text=${encodeURIComponent(txt)}`;
-}
 // the card you see at the door (or by the counter inside)
 function shopPanel(shop) {
   const cat = shopCat(shop); const inside = me.room?.shop === shop;
@@ -643,8 +670,11 @@ function shopPanel(shop) {
     ${shopOffersHtml(shop)}
     ${starsHtml(shop)}
     ${items ? `<h3>${esc(cat.ml)} • നിങ്ങളുടെ കയ്യിൽ <span style="color:var(--acc)" id="pCoins">${Wallet.get()}</span> കോയിൻ</h3><div class="items">${items}</div>` : ''}
-    <h3>ഇത് നിങ്ങളുടെ കടയാണോ?</h3><div class="muted small">കടയുടെ ശരിയായ പേരും ബോർഡിന്റെ ഫോട്ടോയും അലൈൻ മീഡിയക്ക് വാട്‌സ്ആപ്പിൽ അയക്കൂ. അവർ ഉറപ്പ് വരുത്തിയ ശേഷം ഗെയിമിൽ മാറും.</div>
-    <div class="list"><a class="lrow" target="_blank" rel="noopener" href="${ownerWa(shop)}"><span>എന്റെ കടയുടെ വിവരം അയക്കാം</span><b>💬</b></a><a class="lrow" target="_blank" rel="noopener" href="${offerWa(shop)}"><span>എന്റെ കടയിലെ ഓഫർ ഇടാം</span><b>🏷️</b></a></div>`);
+    ${myOwned()?.id === shop.id ? `<h3>നിങ്ങളുടെ കട ✔️</h3><div class="list"><button class="lrow" id="spOffers"><span>എന്റെ കടയിലെ ഓഫർ ഇടാം</span><b>🏷️</b></button></div>`
+      : `<h3>ഇത് നിങ്ങളുടെ കടയാണോ?</h3><div class="muted small">ശരിയായ പേരും ബോർഡിന്റെ ഫോട്ടോയും ഇവിടെ നിന്ന് തന്നെ അയക്കാം. ക്രിയേറ്റർ കേരള ഉറപ്പാക്കിയാൽ ഗെയിമിൽ മാറും, പിന്നെ നിങ്ങൾക്ക് തന്നെ ഓഫറുകൾ ഇടാം.</div>
+    <div class="list"><button class="lrow" id="spClaim"><span>ഇത് എന്റെ കടയാണ്</span><b>🏪</b></button></div>`}`);
+  const spc = $('spClaim'); if (spc) spc.onclick = () => myShopHere(shop.door ? shop.door[0] : shop.x, shop.door ? shop.door[1] : shop.z, 'claim', shop);
+  const spo = $('spOffers'); if (spo) spo.onclick = () => ownerPanel();
   bindOfferBtns();
   bindStars(shop, () => shopPanel(shop));
   const list = shopItems(shop);
@@ -842,12 +872,13 @@ function updateSkyTags() {
   const me3 = myXZ(); v3.set(me3.x, 0, me3.z).project(camera); const mk = $('skyMeDot'); mk.style.transform = `translate(${(v3.x * 0.5 + 0.5) * w}px,${(-v3.y * 0.5 + 0.5) * h}px) translate(-50%,-50%)`;
 }
 // a shop owner can add their shop: from the ➕ button (where they stand), the menu, the sky map,
-// or by long-pressing an empty spot. Details go to Align Media on WhatsApp; Align Media verifies first.
+// or by long-pressing an empty spot, or claim a shop that is already in the game ("ഇത് എന്റെ കടയാണ്").
+// The details go, sealed, to the Creator Kerala dashboard; only after approval does the shop change for everyone.
 const MS_TYPES = [['hotel', 'ഹോട്ടൽ'], ['thattukada', 'തട്ടുകട'], ['tea', 'ചായക്കട'], ['bakery', 'ബേക്കറി'], ['restaurant', 'റെസ്റ്റോറന്റ്'], ['juice', 'ജ്യൂസ് / കൂൾബാർ'], ['textile', 'തുണിക്കട'], ['mobile', 'മൊബൈൽ ഷോപ്പ്'], ['medical', 'മെഡിക്കൽ സ്റ്റോർ'], ['super', 'സൂപ്പർ മാർക്കറ്റ്'], ['jewellery', 'ജ്വല്ലറി'], ['hardware', 'ഹാർഡ്‌വെയർ'], ['electrical', 'ഇലക്ട്രിക്കൽസ്'], ['footwear', 'ഫൂട്ട്‌വെയർ'], ['fancy', 'ഫാൻസി സ്റ്റോർ'], ['barber', 'ബാർബർ / ബ്യൂട്ടി പാർലർ'], ['studio', 'സ്റ്റുഡിയോ'], ['media', 'ഓഫീസ് / സർവീസ്'], ['other', 'മറ്റുള്ളവ']];
 let myShopPin = null, myShopGhost = null;
 function myShopSaved() { try { return JSON.parse(localStorage.getItem('nv_myshop') || 'null'); } catch { return null; } }
 function showMyShopGhost() {
-  const m = myShopSaved(); if (myShopGhost) { scene.remove(myShopGhost); myShopGhost = null; } if (!m) return;
+  const m = myShopSaved(); if (myShopGhost) { scene.remove(myShopGhost); myShopGhost = null; } if (!m || m.status !== 'pending' || m.shop) return;
   myShopGhost = labelSprite('🏪 ' + m.name + ' • പരിശോധനയിൽ', 'rgba(255,255,255,.92)', '#3a3a3a');
   myShopGhost.scale.set(9, 2.25, 1); myShopGhost.position.set(m.x, 5.2, m.z); scene.add(myShopGhost);
 }
@@ -865,33 +896,58 @@ function longPressAt(cx, cy) {
   if (W.inRiver(x, z)) { toast('ഇത് പുഴയാണ് 🙂'); return; }
   myShopHere(x, z, 'press');
 }
-function myShopHere(x, z, how) {
+function photoData(file, maxChars = 30000) {
+  return new Promise(res => {
+    const im = new Image(); im.onload = () => {
+      let side = 520, q = 0.7, out = '';
+      for (let k = 0; k < 8; k++) {
+        const c = document.createElement('canvas'), f = Math.min(1, side / Math.max(im.width, im.height)); c.width = Math.round(im.width * f); c.height = Math.round(im.height * f);
+        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); out = c.toDataURL('image/jpeg', q); if (out.length <= maxChars) break; side *= 0.82; q = Math.max(0.45, q - 0.06);
+      }
+      res(out.length <= maxChars ? out : '');
+    };
+    im.onerror = () => res(''); im.src = URL.createObjectURL(file);
+  });
+}
+function myShopHere(x, z, how, claim) {
   const p = x === undefined ? myXZ() : { x, z }; const [lat, lon] = toLatLon(p.x, p.z);
   placePin(p.x, p.z);
-  const near = W.shops.filter(s => !s.mine && Math.hypot(s.x - p.x, s.z - p.z) < 10).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
   const prev = myShopSaved();
-  const where = how === 'press' ? 'നിങ്ങൾ അമർത്തിയ സ്ഥലം' : x === undefined ? 'നിങ്ങൾ ഇപ്പോൾ നിൽക്കുന്ന സ്ഥലം' : 'മാപ്പിൽ തൊട്ട സ്ഥലം';
-  openPanel(`<h2>➕ എന്റെ കട ചേർക്കാം</h2>
-  <div class="msStep"><b>1</b><div><div>സ്ഥലം: ${where} <span class="muted small">(നീല തൂൺ)</span></div><div class="muted small">വേറെ സ്ഥലമാണെങ്കിൽ: ഇത് അടച്ച്, നിലത്ത് ആ സ്ഥലത്ത് വിരൽ അമർത്തിപ്പിടിക്കൂ. അല്ലെങ്കിൽ 🗺️ മാപ്പിൽ തൊടൂ.</div>${near ? `<div class="muted small">അടുത്തുള്ള കട: ${esc(shopNm(near))}. അത് നിങ്ങളുടേതാണെങ്കിൽ പേര് താഴെ എഴുതൂ, ഞങ്ങൾ ശരിയാക്കാം.</div>` : ''}</div></div>
-  <div class="msStep"><b>2</b><div class="grow"><input id="msName" class="msIn" maxlength="40" placeholder="കടയുടെ പേര്" value="${esc(prev?.name || '')}"><select id="msType" class="msIn">${MS_TYPES.map(([k, ml]) => `<option value="${k}"${prev?.type === k ? ' selected' : ''}>${ml}</option>`).join('')}</select></div></div>
-  <div class="msStep"><b>3</b><div class="grow"><label class="msPhoto"><input id="msPhoto" type="file" accept="image/*" hidden><span id="msPhotoTxt">📷 ബോർഡിന്റെ ഫോട്ടോ എടുക്കാം</span></label><img id="msPrev" class="hidden"></div></div>
-  <div class="msStep"><b>4</b><div class="grow"><a id="msSend" class="msSend" target="_blank" rel="noopener" href="#">💬 അലൈൻ മീഡിയക്ക് വാട്‌സ്ആപ്പിൽ അയക്കാം</a><button id="msShare" class="msShare hidden">📷 ഫോട്ടോയും അയക്കാം</button><div class="muted small">അലൈൻ മീഡിയ കട ഉറപ്പ് വരുത്തിയാൽ കട എല്ലാവർക്കും ഗെയിമിൽ കാണാം, നിങ്ങൾക്ക് ഒരു ഷോപ്പ് കോഡും കിട്ടും. അതുവരെ നിങ്ങൾക്ക് മാത്രം "പരിശോധനയിൽ" എന്ന് കാണും.</div></div></div>`);
-  let photo = null;
-  const typeMl = () => (MS_TYPES.find(t => t[0] === $('msType').value) || MS_TYPES[0])[1];
-  const text = () => `നാട്ടുവഴി ഗെയിം: എന്റെ കട ചേർക്കണം\nകടയുടെ പേര്: ${$('msName').value.trim()}\nഎന്ത് കടയാണ്: ${typeMl()}\nസ്ഥലം: ${lat.toFixed(6)}, ${lon.toFixed(6)}\nhttps://maps.google.com/?q=${lat.toFixed(6)},${lon.toFixed(6)}\nഗെയിമിലെ പേര്: ${profile.n || ''}\nബോർഡിന്റെ ഫോട്ടോ ഇതോടൊപ്പം അയക്കുന്നു.`;
-  const sync = () => { $('msSend').href = `https://wa.me/${ALIGN_WA}?text=${encodeURIComponent(text())}`; };
-  $('msName').oninput = sync; $('msType').onchange = sync; sync();
-  $('msPhoto').onchange = e => {
-    photo = e.target.files?.[0] || null; if (!photo) return;
-    const im = $('msPrev'); im.src = URL.createObjectURL(photo); im.classList.remove('hidden'); $('msPhotoTxt').textContent = '📷 ഫോട്ടോ മാറ്റാം';
-    if (navigator.canShare?.({ files: [photo] })) $('msShare').classList.remove('hidden');
+  if (prev?.req && prev.status === 'pending' && !claim) { ownerPanel(); return; }
+  const near = claim || W.shops.filter(s => !s.mine && Math.hypot(s.x - p.x, s.z - p.z) < 10).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
+  const where = claim ? 'ഗെയിമിലുള്ള ഈ കട' : how === 'press' ? 'നിങ്ങൾ അമർത്തിയ സ്ഥലം' : x === undefined ? 'നിങ്ങൾ ഇപ്പോൾ നിൽക്കുന്ന സ്ഥലം' : 'മാപ്പിൽ തൊട്ട സ്ഥലം';
+  const ready = !!ADMIN_PK;
+  openPanel(`<h2>${claim ? '🏪 ഇത് എന്റെ കടയാണ്' : '➕ എന്റെ കട ചേർക്കാം'}</h2>
+  <div class="msStep"><b>1</b><div><div>സ്ഥലം: ${where} <span class="muted small">(നീല തൂൺ)</span></div>${claim ? `<div class="muted small">ഇപ്പോഴത്തെ പേര്: ${esc(shopNm(claim))}</div>` : `<div class="muted small">വേറെ സ്ഥലമാണെങ്കിൽ: ഇത് അടച്ച്, നിലത്ത് ആ സ്ഥലത്ത് വിരൽ അമർത്തിപ്പിടിക്കൂ. അല്ലെങ്കിൽ 🗺️ മാപ്പിൽ തൊടൂ.</div>${near ? `<div class="muted small">അടുത്തുള്ള കട: ${esc(shopNm(near))}. അത് നിങ്ങളുടേതാണെങ്കിൽ ആ കടയിൽ തൊട്ട് "ഇത് എന്റെ കടയാണ്" അമർത്തൂ.</div>` : ''}`}</div></div>
+  <div class="msStep"><b>2</b><div class="grow"><input id="msName" class="msIn" maxlength="40" placeholder="കടയുടെ ശരിയായ പേര്" value="${esc(claim ? shopNm(claim) : prev?.name || '')}">${claim ? '' : `<select id="msType" class="msIn">${MS_TYPES.map(([k, ml]) => `<option value="${k}"${prev?.type === k ? ' selected' : ''}>${ml}</option>`).join('')}</select>`}</div></div>
+  <div class="msStep"><b>3</b><div class="grow"><input id="msOwner" class="msIn" maxlength="40" placeholder="ഉടമയുടെ പേര്" value="${esc(prev?.ownerName || profile.n || '')}"><input id="msPhone" class="msIn" type="tel" inputmode="tel" maxlength="16" placeholder="ഫോൺ നമ്പർ (ഉറപ്പാക്കാൻ മാത്രം)" value="${esc(prev?.phone || '')}"><div class="muted small">ഫോൺ നമ്പർ ക്രിയേറ്റർ കേരളക്ക് മാത്രമേ കാണൂ. ഗെയിമിൽ ആർക്കും കാണില്ല.</div></div></div>
+  <div class="msStep"><b>4</b><div class="grow"><label class="msPhoto"><input id="msPhoto" type="file" accept="image/*" hidden><span id="msPhotoTxt">📷 ബോർഡിന്റെ ഫോട്ടോ എടുക്കാം</span></label><img id="msPrev" class="hidden"></div></div>
+  <label class="msChk"><input id="msOk" type="checkbox"> ഞാനാണ് ഈ കടയുടെ ഉടമ (അല്ലെങ്കിൽ ഉടമ പറഞ്ഞിട്ടാണ് അയക്കുന്നത്)</label>
+  <button id="msSend" class="msSend">ക്രിയേറ്റർ കേരളക്ക് അയക്കാം ✔️</button>
+  <div class="muted small">ക്രിയേറ്റർ കേരള നോക്കി ഉറപ്പാക്കിയാൽ കട എല്ലാവർക്കും ഗെയിമിൽ കാണാം, നിങ്ങൾക്ക് തന്നെ ഓഫറുകൾ ഇടാം. അതുവരെ നിങ്ങൾക്ക് മാത്രം "പരിശോധനയിൽ" എന്ന് കാണും.</div>
+  ${ready ? '' : '<div class="muted small">കട ചേർക്കൽ ഉടൻ തുടങ്ങും. ഇപ്പോൾ അയക്കാൻ പറ്റില്ല.</div>'}`);
+  let photo = '';
+  $('msPhoto').onchange = async e => {
+    const f = e.target.files?.[0]; if (!f) return; $('msPhotoTxt').textContent = 'ഫോട്ടോ ഒരുക്കുന്നു…';
+    photo = await photoData(f); if (!photo) { $('msPhotoTxt').textContent = '📷 ഈ ഫോട്ടോ പറ്റിയില്ല, വേറെ എടുക്കൂ'; return; }
+    const im = $('msPrev'); im.src = photo; im.classList.remove('hidden'); $('msPhotoTxt').textContent = '📷 ഫോട്ടോ മാറ്റാം';
   };
-  $('msSend').onclick = e => {
-    const name = $('msName').value.trim(); if (!name) { e.preventDefault(); $('msName').focus(); toast('കടയുടെ പേര് എഴുതൂ'); return; }
-    localStorage.setItem('nv_myshop', JSON.stringify({ name, type: $('msType').value, x: p.x, z: p.z, at: Date.now() })); showMyShopGhost();
-    toast(photo ? 'വാട്‌സ്ആപ്പിൽ അയച്ച ശേഷം ഫോട്ടോയും അയക്കൂ' : 'വാട്‌സ്ആപ്പിൽ ബോർഡിന്റെ ഫോട്ടോയും ചേർക്കൂ');
+  $('msSend').onclick = async () => {
+    const name = $('msName').value.trim(), ownerName = $('msOwner').value.trim(), phone = $('msPhone').value.replace(/[^\d+]/g, '');
+    const type = claim ? (claim.cat || '') : $('msType').value;
+    if (!name) { $('msName').focus(); toast('കടയുടെ പേര് എഴുതൂ'); return; }
+    if (!ownerName) { $('msOwner').focus(); toast('ഉടമയുടെ പേര് എഴുതൂ'); return; }
+    if (phone.replace(/\D/g, '').length < 10) { $('msPhone').focus(); toast('ശരിയായ ഫോൺ നമ്പർ എഴുതൂ'); return; }
+    if (!photo) { toast('ബോർഡിന്റെ ഫോട്ടോ ചേർക്കൂ 📷'); return; }
+    if (!$('msOk').checked) { toast('നിങ്ങളുടെ കടയാണെന്ന് ടിക്ക് ചെയ്യൂ'); return; }
+    if (!ready) { toast('കട ചേർക്കൽ ഉടൻ തുടങ്ങും 🙂'); return; }
+    const btn = $('msSend'); btn.disabled = true; btn.textContent = 'അയക്കുന്നു…';
+    const req = { town: town.id, name, type, shop: claim ? claim.id : '', was: claim ? shopNm(claim) : '', lat: +lat.toFixed(6), lon: +lon.toFixed(6), ownerName, phone, photo, game: profile.n || '' };
+    const id = await Net.submitRequest(ACC, ADMIN_PK, req);
+    if (!id) { btn.disabled = false; btn.textContent = 'ക്രിയേറ്റർ കേരളക്ക് അയക്കാം ✔️'; toast('നെറ്റ് കിട്ടിയില്ല. ഒന്നുകൂടി നോക്കൂ'); return; }
+    localStorage.setItem('nv_myshop', JSON.stringify({ req: id, status: 'pending', name, type, shop: req.shop, x: p.x, z: p.z, ownerName, phone, at: Date.now() }));
+    showMyShopGhost(); sfx.win?.(); closePanel(); toast('✔️ അയച്ചു. ക്രിയേറ്റർ കേരള ഉറപ്പാക്കിയാൽ ഗെയിമിൽ കാണിക്കും');
   };
-  $('msShare').onclick = () => { if (photo) navigator.share({ files: [photo], text: $('msName').value.trim() + ' • ' + typeMl() }).catch(() => {}); };
 }
 
 // ================= WAYPOINT =================
@@ -967,11 +1023,11 @@ function joinEvent(slot) {
 function handleEventLink() { const ev = params.get('ev'); if (ev && +ev === Math.floor(Date.now() / EV_MS)) setTimeout(() => joinEvent(+ev), 1200); else if (ev) setTimeout(() => toast('ആ ഇവന്റ് കഴിഞ്ഞു. 📅 നോക്കൂ'), 1200); }
 
 // ================= REAL SHOP OFFERS & MANNARKKAD PROGRAMMES =================
-// Offers are real deals at real shops, added only by Align Media for owners it has verified (listings.js).
+// Offers are real deals at real shops: added by Creator Kerala (listings.js), or posted by owners it has approved.
 // They are not coin items: the player saves one and shows it at the shop. Each one ends by itself.
 const ymd = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const dateMl = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('ml-IN', { day: 'numeric', month: 'short' }); };
-let liveOffers = [];
+let liveOffers = [], netOffers = [], hiddenOffers = [];
 const shopNm = s => (s.ml.includes('•') && s.en) ? s.en : s.ml; // a board that shows a tagline: use the shop's own name
 const offerSeen = new Set(); let offerToastT = 0;
 const savedOffers = () => { try { return JSON.parse(localStorage.getItem('nv_offers') || '[]'); } catch { return []; } };
@@ -983,9 +1039,10 @@ function placeAt(ref) {
 const offerBoards = [];
 function buildOffers() {
   const today = ymd();
-  const all = [...OFFERS, ...ownOffers()].filter(o => !REMOVED.includes(o.id) && !(o.code && REMOVED.includes(o.code)));
+  const mineIds = new Set(ownOffers().map(o => o.id));
+  const all = [...OFFERS, ...ownOffers(), ...netOffers.filter(o => !mineIds.has(o.id))].filter(o => !REMOVED.includes(o.id) && !hiddenOffers.includes(o.id));
   liveOffers = all.filter(o => o.from <= today && today <= o.to).map(o => {
-    const shopObj = (o.shop && W.shops.find(s => s.id === o.shop)) || (o.own ? { id: 'own:' + o.code, ml: o.shopName, en: o.shopName, x: o.x, z: o.z, door: [o.x, o.z], h: 6 } : null); if (!shopObj) return null;
+    const shopObj = o.shop && W.shops.find(s => s.id === o.shop); if (!shopObj) return null;
     const at = shopObj.door ? { x: shopObj.door[0], z: shopObj.door[1] } : { x: shopObj.x, z: shopObj.z };
     return { ...o, shop: shopObj.id, shopObj, at };
   }).filter(Boolean).sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0) || (b.own ? 1 : 0) - (a.own ? 1 : 0));
@@ -999,7 +1056,7 @@ function buildOffers() {
   }
 }
 function setupOffers() {
-  buildOffers(); showMyShopGhost(); checkOwner();
+  buildOffers(); showMyShopGhost(); loadNetOffers(); setInterval(loadNetOffers, 5 * 60000);
   // today's programmes: a sign, a light beam and a small crowd at the place
   todaysEvents().forEach((e, k) => {
     if (!e.at) return; const spr = labelSprite(`${e.icon || '🎉'} ${e.title} • ${e.time || ''}`, '#ff4fa3', '#fff'); spr.scale.set(12, 1.8, 1); spr.position.set(e.at.x, 10, e.at.z); scene.add(spr); offerSprites.push(spr);
@@ -1026,45 +1083,36 @@ function checkOffers() {
   if (best) { offerSeen.add(best.id); showOfferToast(best); }
 }
 function offerLine(o) { return `${esc(o.title)}${o.price ? ` <b class="price">${esc(o.price)}</b>` : ''}`; }
-// ---- verified shop owners post their own offers ----
-// A shop code is made by Align Media on admin.html and signed with Align Media's key; the game checks the signature.
-const b64u = t => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((t.length + 3) % 4)), c => c.charCodeAt(0));
-const fromLatLon = (lat, lon) => ({ x: (lon - ORIGIN.lon) * 111320 * Math.cos(lat * Math.PI / 180), z: (ORIGIN.lat - lat) * 110574 });
-const owner = () => { try { return JSON.parse(localStorage.getItem('nv_owner') || 'null'); } catch { return null; } };
-function ownOffers() { const o = owner(); if (!o) return []; try { return JSON.parse(localStorage.getItem('nv_myoffers') || '[]').filter(x => x.code === o.c); } catch { return []; } }
-async function checkShopCode(raw) {
-  const code = (raw || '').trim().replace(/\s+/g, '');
-  if (/^DEMO$/i.test(code)) { const s = W.shops.find(s => s.id === 'align'); if (!s) return null; return { c: 'DEMO', id: 'align', n: shopNm(s), demo: true, x: s.door[0], z: s.door[1] }; }
-  if (!ALIGN_PUB || !crypto.subtle) return null;
-  try {
-    const [tag, body, sig] = code.split('.'); if (tag !== 'NV1' || !body || !sig) return null;
-    const key = await crypto.subtle.importKey('jwk', ALIGN_PUB, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
-    if (!await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, b64u(sig), new TextEncoder().encode(body))) return null;
-    const d = JSON.parse(new TextDecoder().decode(b64u(body))); if (REMOVED.includes(d.c)) return null;
-    const s = d.id && W.shops.find(s => s.id === d.id); const p = s ? { x: s.door ? s.door[0] : s.x, z: s.door ? s.door[1] : s.z } : fromLatLon(+d.la, +d.lo);
-    return { ...d, ...p, id: s ? s.id : '' };
-  } catch { return null; }
+// ---- approved shop owners post their own offers ----
+// Approval comes from the Creator Kerala dashboard (a signed decision). An owner's offer is signed by the owner's
+// own account; players show it only if that account is the approved owner of that very shop.
+function ownOffers() { const o = myOwned(); if (!o) return []; try { return JSON.parse(localStorage.getItem('nv_myoffers') || '[]').filter(x => x.shop === o.id && !x.del); } catch { return []; } }
+async function loadNetOffers() {
+  if (!ADMIN_PK || !town) return;
+  const owners = new Map(approvedShops(town.id).map(d => [d.shop.id || ownShopId(d), d.owner]));
+  const [list, hid] = await Promise.all([Net.fetchOffers(town.id), Net.fetchHidden(ADMIN_PK)]);
+  netOffers = list.filter(o => o.shop && owners.get(o.shop) === o.by && typeof o.title === 'string' && /^\d{4}-\d\d-\d\d$/.test(o.from) && /^\d{4}-\d\d-\d\d$/.test(o.to))
+    .map(o => ({ id: String(o.id).slice(0, 40), shop: o.shop, title: o.title.slice(0, 60), price: String(o.price || '').slice(0, 20), photo: /^data:image\/jpeg;base64,/.test(o.photo || '') ? o.photo : '', from: o.from, to: o.to, own: true }));
+  hiddenOffers = hid; buildOffers();
 }
-async function checkOwner() { const o = owner(); if (o && !(await checkShopCode(o.code))) { localStorage.removeItem('nv_owner'); buildOffers(); } }
 function ownerPanel() {
-  const o = owner();
+  const o = myOwned(), m = myShopSaved();
   if (!o) {
-    openPanel(`<h2>🔑 ഷോപ്പ് കോഡ്</h2><p class="muted">അലൈൻ മീഡിയ നിങ്ങളുടെ കട ഉറപ്പ് വരുത്തിയാൽ വാട്‌സ്ആപ്പിൽ ഒരു ഷോപ്പ് കോഡ് തരും. അത് ഇവിടെ ഇട്ടാൽ നിങ്ങളുടെ കടയിലെ ഓഫറുകൾ നിങ്ങൾക്ക് തന്നെ ഇടാം.</p>
-      <textarea id="ocIn" class="msIn" rows="3" placeholder="ഷോപ്പ് കോഡ് ഇവിടെ പേസ്റ്റ് ചെയ്യൂ"></textarea><button id="ocGo" class="msSend">ഉറപ്പിക്കാം</button>
-      <p class="muted small">ഷോപ്പ് കോഡ് ഇല്ലേ? ആദ്യം കട ചേർക്കൂ.</p><div class="list"><button id="ocAdd" class="lrow"><span>➕ എന്റെ കട ചേർക്കാം</span><b>🏪</b></button></div>
-      ${ALIGN_PUB ? '' : '<p class="muted small">ടെസ്റ്റിന്: DEMO എന്ന് ടൈപ്പ് ചെയ്താൽ അലൈൻ മീഡിയയുടെ കടയിൽ ഡെമോ ഓഫർ ഇട്ട് നോക്കാം.</p>'}`);
-    $('ocAdd').onclick = () => myShopHere();
-    $('ocGo').onclick = async () => {
-      const v = $('ocIn').value; $('ocGo').textContent = 'നോക്കുന്നു…'; const d = await checkShopCode(v);
-      if (!d) { $('ocGo').textContent = 'ഉറപ്പിക്കാം'; toast('ഈ കോഡ് ശരിയല്ല. അലൈൻ മീഡിയയോട് ചോദിക്കൂ'); return; }
-      localStorage.setItem('nv_owner', JSON.stringify({ code: v.trim().replace(/\s+/g, ''), c: d.c, id: d.id, n: d.n, x: d.x, z: d.z, demo: !!d.demo })); sfx.win?.(); toast('✔️ ' + d.n + ': നിങ്ങളുടെ കട ഉറപ്പായി'); ownerPanel();
-    };
+    const pending = m?.req && m.status === 'pending', no = m?.req && m.status === 'no';
+    openPanel(`<h2>🏪 എന്റെ കട</h2>
+      ${pending ? `<div class="offer"><div class="grow"><div class="ot">${esc(m.name)} • പരിശോധനയിൽ ⏳</div><div class="muted small">${new Date(m.at).toLocaleDateString('ml-IN', { day: 'numeric', month: 'short' })}ന് അയച്ചു. ക്രിയേറ്റർ കേരള ഉറപ്പാക്കിയാൽ ഇവിടെ ഓഫറുകൾ ഇടാം.</div></div></div>
+        <div class="list"><button id="ocChk" class="lrow"><span>ഇപ്പോൾ നോക്കാം</span><b>🔄</b></button><button id="ocAdd" class="lrow"><span>വിവരം മാറ്റി വീണ്ടും അയക്കാം</span><b>✏️</b></button></div>`
+      : `<p class="muted">${no ? 'കഴിഞ്ഞ തവണ അയച്ചത് ഉറപ്പാക്കാൻ പറ്റിയില്ല. ശരിയായ വിവരവും ഫോട്ടോയും വെച്ച് വീണ്ടും അയക്കാം.' : 'നിങ്ങളുടെ കട ഗെയിമിൽ ചേർക്കൂ. ക്രിയേറ്റർ കേരള ഉറപ്പാക്കിയാൽ കട എല്ലാവർക്കും കാണാം, ഓഫറുകൾ നിങ്ങൾക്ക് തന്നെ ഇടാം.'}</p>
+        <div class="list"><button id="ocAdd" class="lrow"><span>➕ എന്റെ കട ചേർക്കാം</span><b>🏪</b></button></div>
+        <p class="muted small">കട ഗെയിമിൽ ഇപ്പോൾ തന്നെ ഉണ്ടെങ്കിൽ: ആ കടയുടെ അടുത്ത് പോയി "ഇത് എന്റെ കടയാണ്" അമർത്തൂ.</p>`}`);
+    $('ocAdd').onclick = () => { if (pending) { localStorage.setItem('nv_myshop', JSON.stringify({ ...m, status: 'redo' })); } myShopHere(); };
+    const ck = $('ocChk'); if (ck) ck.onclick = async () => { ck.querySelector('span').textContent = 'നോക്കുന്നു…'; await loadDecisions(5000); const n = myShopSaved(); if (n?.status === 'pending') toast('ഇതുവരെ ഉറപ്പാക്കിയിട്ടില്ല. കുറച്ച് കഴിഞ്ഞ് നോക്കൂ'); else if (n?.status === 'ok') toast('✔️ ഉറപ്പായി! ഗെയിം ഒന്ന് റീലോഡ് ചെയ്താൽ കട എല്ലാവർക്കും കാണുന്ന പോലെ വരും'); ownerPanel(); };
     return;
   }
   const today = ymd(), wk = new Date(Date.now() + 7 * 864e5); const to7 = `${wk.getFullYear()}-${String(wk.getMonth() + 1).padStart(2, '0')}-${String(wk.getDate()).padStart(2, '0')}`;
   const mine = ownOffers();
-  openPanel(`<h2>🏷️ ${esc(o.n)}: എന്റെ ഓഫറുകൾ</h2>${o.demo ? '<p class="muted small">ഡെമോ കോഡ്: ഈ ഓഫറുകൾ ഡെമോ ആയി കാണിക്കും.</p>' : ''}
-    <div class="list">${mine.map(x => `<div class="offer"><div class="grow"><div class="ot">${esc(x.title)}${x.price ? ' • ' + esc(x.price) : ''}</div><div class="muted small">${dateMl(x.from)} മുതൽ ${dateMl(x.to)} വരെ${x.to < today ? ' • കഴിഞ്ഞു' : ''}</div></div><div class="obtn"><button data-del="${x.id}">🗑️ മാറ്റാം</button></div></div>`).join('') || '<p class="muted small">ഇതുവരെ ഓഫറുകൾ ഇട്ടിട്ടില്ല.</p>'}</div>
+  openPanel(`<h2>🏷️ ${esc(o.n)}: എന്റെ ഓഫറുകൾ</h2><p class="muted small">✔️ ക്രിയേറ്റർ കേരള ഉറപ്പാക്കിയ കട</p>
+    <div class="list">${mine.map(x => `<div class="offer"><div class="grow"><div class="ot">${esc(x.title)}${x.price ? ' • ' + esc(x.price) : ''}</div><div class="muted small">${dateMl(x.from)} മുതൽ ${dateMl(x.to)} വരെ${x.to < today ? ' • കഴിഞ്ഞു' : ''}${hiddenOffers.includes(x.id) ? ' • ക്രിയേറ്റർ കേരള എടുത്ത് മാറ്റി' : ''}</div></div><div class="obtn"><button data-del="${x.id}">🗑️ മാറ്റാം</button></div></div>`).join('') || '<p class="muted small">ഇതുവരെ ഓഫറുകൾ ഇട്ടിട്ടില്ല.</p>'}</div>
     <h3>പുതിയ ഓഫർ ഇടാം</h3>
     <input id="ofT" class="msIn" maxlength="60" placeholder="ഓഫർ (ഉദാ: മൊബൈൽ കേസ് എല്ലാം)">
     <input id="ofP" class="msIn" maxlength="20" placeholder="വില (ഉദാ: ₹50) അല്ലെങ്കിൽ 20% കുറവ്">
@@ -1072,21 +1120,26 @@ function ownerPanel() {
     <label class="msPhoto"><input id="ofPh" type="file" accept="image/*" hidden><span id="ofPhT">📷 ഓഫറിന്റെ ഫോട്ടോ (വേണമെങ്കിൽ)</span></label><img id="ofPrev" class="hidden">
     <label class="msChk"><input id="ofOk" type="checkbox"> ഇത് എന്റെ കടയിലെ യഥാർത്ഥ ഓഫറാണ്</label>
     <button id="ofGo" class="msSend">ഓഫർ ഇടാം 🏷️</button>
-    <p class="muted small">ഇട്ട ഉടൻ കടയുടെ മുകളിൽ "സ്പെഷ്യൽ ഓഫർ" ബോർഡ് വരും, അടുത്ത് വരുന്നവർക്ക് ഓഫർ കാർഡും. തെറ്റായ ഓഫറുകൾ അലൈൻ മീഡിയ എടുത്ത് മാറ്റും.</p>
-    <div class="list"><button id="ofOut" class="lrow"><span>ഷോപ്പ് കോഡ് മാറ്റാം</span><b>🔑</b></button></div>`);
+    <p class="muted small">ഇട്ട ഉടൻ കടയുടെ മുകളിൽ "സ്പെഷ്യൽ ഓഫർ" ബോർഡ് വരും, അടുത്ത് വരുന്ന എല്ലാവർക്കും ഓഫർ കാർഡും. തെറ്റായ ഓഫറുകൾ ക്രിയേറ്റർ കേരള എടുത്ത് മാറ്റും.</p>`);
   let photo = '';
-  $('ofPh').onchange = e => { const f = e.target.files?.[0]; if (!f) return; const im = new Image(); im.onload = () => { const c = document.createElement('canvas'), k = Math.min(1, 480 / Math.max(im.width, im.height)); c.width = im.width * k; c.height = im.height * k; c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); photo = c.toDataURL('image/jpeg', 0.7); $('ofPrev').src = photo; $('ofPrev').classList.remove('hidden'); $('ofPhT').textContent = '📷 ഫോട്ടോ മാറ്റാം'; }; im.src = URL.createObjectURL(f); };
-  $('ofGo').onclick = () => {
+  $('ofPh').onchange = async e => { const f = e.target.files?.[0]; if (!f) return; photo = await photoData(f, 26000); if (!photo) { toast('ഈ ഫോട്ടോ പറ്റിയില്ല'); return; } $('ofPrev').src = photo; $('ofPrev').classList.remove('hidden'); $('ofPhT').textContent = '📷 ഫോട്ടോ മാറ്റാം'; };
+  $('ofGo').onclick = async () => {
     const title = $('ofT').value.trim(), price = $('ofP').value.trim(), from = $('ofF').value || today, to = $('ofTo').value || to7;
     if (!title) { toast('ഓഫർ എന്താണെന്ന് എഴുതൂ'); $('ofT').focus(); return; }
     if (to < from) { toast('തീയതി ശരിയാക്കൂ'); return; }
     if (!$('ofOk').checked) { toast('ഇത് യഥാർത്ഥ ഓഫറാണെന്ന് ടിക്ക് ചെയ്യൂ'); return; }
-    const list = JSON.parse(localStorage.getItem('nv_myoffers') || '[]');
-    list.unshift({ id: 'own-' + Date.now().toString(36), own: true, code: o.c, shop: o.id || '', shopName: o.n, x: o.x, z: o.z, title, price, photo, from, to, demo: !!o.demo, by: ACC.pid });
-    localStorage.setItem('nv_myoffers', JSON.stringify(list.slice(0, 30))); buildOffers(); sfx.coin(); toast('✔️ ഓഫർ ഇട്ടു'); ownerPanel();
+    const of = { id: 'o-' + ACC.pk.slice(0, 6) + '-' + Date.now().toString(36), shop: o.id, title, price, photo, from, to };
+    $('ofGo').disabled = true; $('ofGo').textContent = 'ഇടുന്നു…';
+    const ok = await Net.publishOffer(ACC, town.id, of);
+    if (!ok) { $('ofGo').disabled = false; $('ofGo').textContent = 'ഓഫർ ഇടാം 🏷️'; toast('നെറ്റ് കിട്ടിയില്ല. ഒന്നുകൂടി നോക്കൂ'); return; }
+    const list = JSON.parse(localStorage.getItem('nv_myoffers') || '[]'); list.unshift({ ...of, own: true });
+    localStorage.setItem('nv_myoffers', JSON.stringify(list.slice(0, 30))); buildOffers(); sfx.coin(); toast('✔️ ഓഫർ ഇട്ടു. എല്ലാവർക്കും കാണാം'); ownerPanel();
   };
-  $('panelBody').querySelectorAll('[data-del]').forEach(b => b.onclick = () => { const list = JSON.parse(localStorage.getItem('nv_myoffers') || '[]').filter(x => x.id !== b.dataset.del); localStorage.setItem('nv_myoffers', JSON.stringify(list)); buildOffers(); ownerPanel(); });
-  $('ofOut').onclick = () => { localStorage.removeItem('nv_owner'); buildOffers(); ownerPanel(); };
+  $('panelBody').querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+    const all = JSON.parse(localStorage.getItem('nv_myoffers') || '[]'); const x = all.find(q => q.id === b.dataset.del); if (!x) return;
+    b.disabled = true; const ok = await Net.publishOffer(ACC, town.id, { id: x.id, del: true }); if (!ok) { b.disabled = false; toast('നെറ്റ് കിട്ടിയില്ല'); return; }
+    localStorage.setItem('nv_myoffers', JSON.stringify(all.filter(q => q.id !== x.id))); netOffers = netOffers.filter(q => q.id !== x.id); buildOffers(); ownerPanel();
+  });
 }
 function showOfferToast(o) {
   const el = $('offerToast'); sfx.bell?.();
@@ -1109,11 +1162,12 @@ function offerPanel(tab) {
   const rows = liveOffers.map(o => `<div class="offer ${o.featured ? 'feat' : ''}"><div class="grow"><div class="os">${o.featured ? '⭐ ' : ''}${esc(shopNm(o.shopObj))}${o.demo ? ' <span class="real">ഡെമോ</span>' : ''}</div><div class="ot">${offerLine(o)}</div><div class="muted small">${dateMl(o.to)} വരെ</div></div>
     <div class="obtn"><button data-save="${o.id}">${isSaved(o.id) ? '✔️' : 'സേവ്'}</button><button data-go="${o.id}">🧭 വഴി</button></div></div>`).join('') || '<p class="muted">ഇപ്പോൾ ഓഫറുകൾ ഒന്നുമില്ല.</p>';
   const saved = mine.map(o => `<button class="lrow" data-show="${o.id}"><span>${esc(o.shopMl)}: ${esc(o.title)}${o.price ? ' • ' + esc(o.price) : ''}</span><small class="muted">${o.to < today ? 'കാലാവധി കഴിഞ്ഞു' : dateMl(o.to) + ' വരെ'}</small></button>`).join('');
-  openPanel(`<h2>🏷️ മണ്ണാർക്കാട്ടിലെ ഓഫറുകൾ</h2><p class="muted small">ഇത് കടകളിലെ യഥാർത്ഥ ഓഫറുകളാണ്, ഗെയിം കോയിൻ അല്ല. അലൈൻ മീഡിയ ഉറപ്പാക്കിയ കടകൾ മാത്രം. സേവ് ചെയ്ത് കടയിൽ കാണിക്കാം.</p>
+  openPanel(`<h2>🏷️ മണ്ണാർക്കാട്ടിലെ ഓഫറുകൾ</h2><p class="muted small">ഇത് കടകളിലെ യഥാർത്ഥ ഓഫറുകളാണ്, ഗെയിം കോയിൻ അല്ല. ക്രിയേറ്റർ കേരള ഉറപ്പാക്കിയ കടകൾ മാത്രം. സേവ് ചെയ്ത് കടയിൽ കാണിക്കാം.</p>
     ${rows}
     <h3>എന്റെ സേവ് ചെയ്ത ഓഫറുകൾ</h3>${saved ? `<div class="list">${saved}</div>` : '<p class="muted small">ഒന്നുമില്ല. കടയുടെ അടുത്ത് പോകുമ്പോൾ ഓഫർ കാണിക്കും.</p>'}
-    <h3>നിങ്ങളുടെ കടയിൽ ഓഫർ ഉണ്ടോ?</h3><p class="muted small">ഓഫറിന്റെ വിവരം അലൈൻ മീഡിയക്ക് വാട്സ്ആപ്പ് ചെയ്യൂ. കട ഉറപ്പാക്കിയ ശേഷം ഗെയിമിൽ വരും. "ഫീച്ചേഡ് ഓഫർ" ആയാൽ ലിസ്റ്റിൽ ഏറ്റവും മുകളിലും വലിയ ബോർഡിലും.</p>
-    <div class="list"><a class="lrow" target="_blank" rel="noopener" href="${offerWa(null)}"><span>ഓഫർ അയക്കാം</span><b>💬</b></a></div>`);
+    <h3>നിങ്ങളുടെ കടയിൽ ഓഫർ ഉണ്ടോ?</h3><p class="muted small">കട ഗെയിമിൽ ചേർത്ത് ക്രിയേറ്റർ കേരള ഉറപ്പാക്കിയാൽ ഓഫറുകൾ നിങ്ങൾക്ക് തന്നെ ഇടാം.</p>
+    <div class="list"><button class="lrow" id="opMine"><span>${myOwned() ? 'എന്റെ കടയിലെ ഓഫർ ഇടാം' : 'എന്റെ കട ചേർക്കാം'}</span><b>🏪</b></button></div>`);
+  $('opMine').onclick = () => ownerPanel();
   bindOfferBtns();
   $('panelBody').querySelectorAll('[data-show]').forEach(b => b.onclick = () => offerCard(mine.find(o => o.id === b.dataset.show)));
   if (tab) offerCard(mine.find(o => o.id === tab));
@@ -1134,10 +1188,6 @@ function shopOffersHtml(shop) {
   const list = liveOffers.filter(o => o.shop === shop.id); if (!list.length) return '';
   return `<h3>🏷️ സ്പെഷ്യൽ ഓഫർ</h3>` + list.map(o => `<div class="offer ${o.featured ? 'feat' : ''}"><div class="grow"><div class="ot">${offerLine(o)}${o.demo ? ' <span class="real">ഡെമോ</span>' : ''}</div><div class="muted small">കടയിലെ യഥാർത്ഥ ഓഫർ • ${dateMl(o.to)} വരെ</div></div><div class="obtn"><button data-save="${o.id}">${isSaved(o.id) ? '✔️' : 'സേവ്'}</button></div></div>`).join('');
 }
-function offerWa(shop) {
-  const txt = `നാട്ടുവഴി ഗെയിം: എന്റെ കടയിലെ ഓഫർ\n${shop ? `കട: ${shop.ml} (${shop.en || ''})\nഐഡി: ${shop.id}\n` : 'കട: \n'}ഓഫർ: \nവില: ₹\nതുടങ്ങുന്ന തീയതി: \nഅവസാന തീയതി: \nഫോട്ടോ ഉണ്ടെങ്കിൽ കൂടെ അയക്കാം`;
-  return `https://wa.me/${ALIGN_WA}?text=${encodeURIComponent(txt)}`;
-}
 // ---- Mannarkkad programmes: festivals, sales, sevens matches, meetings ----
 function evList() {
   const today = ymd();
@@ -1152,8 +1202,7 @@ function townEventsHtml() {
   const rows = upcomingEvents().map(e => `<div class="offer ev"><div class="grow"><div class="ot">${e.icon || '🎉'} ${esc(e.title)}${e.demo ? ' <span class="real">ഡെമോ</span>' : ''}</div><div class="muted small">${evDateMl(e)} • ${esc(e.placeMl || e.at?.ml || '')}</div></div>
     <div class="obtn"><button data-rem="${e.id}">${rem.includes(e.id) ? '🔔 ✔️' : '🔔 ഓർമ്മിപ്പിക്കൂ'}</button>${e.at ? `<button data-evgo="${e.id}">🧭 പോകാം</button>` : ''}</div></div>`).join('');
   return `<h2>🎉 മണ്ണാർക്കാട് പരിപാടികൾ</h2>${rows || '<p class="muted small">വരുന്ന പരിപാടികൾ ഇല്ല.</p>'}
-    <p class="muted small">ഉത്സവം, സെയിൽ, സെവൻസ് മത്സരം, പരിപാടി എന്തുമാകട്ടെ: വിവരം അലൈൻ മീഡിയക്ക് അയച്ചാൽ ഇവിടെയും മാപ്പിലും വരും.</p>
-    <div class="list"><a class="lrow" target="_blank" rel="noopener" href="https://wa.me/${ALIGN_WA}?text=${encodeURIComponent('നാട്ടുവഴി ഗെയിം: മണ്ണാർക്കാട് പരിപാടി\nപരിപാടി: \nതീയതി: \nസമയം: \nസ്ഥലം: ')}"><span>പരിപാടി ചേർക്കാം</span><b>💬</b></a></div>`;
+    <p class="muted small">ഉത്സവം, സെയിൽ, സെവൻസ് മത്സരം, പരിപാടി എന്തുമാകട്ടെ: ക്രിയേറ്റർ കേരള ചേർക്കുന്ന പരിപാടികൾ ഇവിടെയും മാപ്പിലും വരും.</p>`;
 }
 function bindTownEvents() {
   const list = evList();
@@ -1526,7 +1575,7 @@ function updateFx(dt) {
 function menuPanel() {
   const bag = Object.entries(Wallet.bag());
   openPanel(`<div class="meRow"><img class="avatar" src="${avatarOf(profile)}"><div class="grow"><div class="meName">${esc(profile.n)}</div><div class="muted">നാട്: ${esc(homeName(profile.home))} • ${Wallet.get()} കോയിൻ • ${+localStorage.getItem('nv_pts') || 0} പോയിന്റ്</div></div></div>
-  <div class="list"><button id="mLook"><span>എന്റെ രൂപം മാറ്റാം</span><b>🧍</b></button><button id="mSky"><span>മാപ്പ് (ആകാശത്ത് നിന്ന്)</span><b>🗺️</b></button><button id="mMine" class="hi"><span>➕ എന്റെ കട ചേർക്കാം</span><b>🏪</b></button><button id="mOwner"><span>🔑 ഷോപ്പ് കോഡ് ഉണ്ട്: എന്റെ ഓഫർ ഇടാം</span><b>🏷️</b></button><button id="mDrive"><span>ഡ്രൈവിംഗ്: ${MODE_ML[driveMode]}</span><b>🚗</b></button></div>
+  <div class="list"><button id="mLook"><span>എന്റെ രൂപം മാറ്റാം</span><b>🧍</b></button><button id="mSky"><span>മാപ്പ് (ആകാശത്ത് നിന്ന്)</span><b>🗺️</b></button><button id="mMine" class="hi"><span>➕ എന്റെ കട ചേർക്കാം</span><b>🏪</b></button><button id="mOwner"><span>🏪 എന്റെ കട • ഓഫർ ഇടാം</span><b>🏷️</b></button><button id="mDrive"><span>ഡ്രൈവിംഗ്: ${MODE_ML[driveMode]}</span><b>🚗</b></button></div>
   <h3>ബാഗ്</h3><div class="muted">${bag.length ? bag.map(([k, n]) => esc(k) + ' ×' + n).join(' • ') : 'ഒന്നുമില്ല. കടകളിൽ കയറി വാങ്ങൂ.'}</div>
   <h3>അക്കൗണ്ട് കോഡ്</h3><div class="muted small">പുതിയ ഫോണിലേക്ക് മാറുമ്പോൾ ഈ കോഡ് വേണം. ആർക്കും കൊടുക്കരുത്.</div><div class="list"><button id="mCode"><span>കോഡ് കോപ്പി ചെയ്യാം</span><b>🔑</b></button></div>
   <h3>സഹായം</h3><div class="muted small">നടക്കാൻ: ഇടത് വട്ടം / WASD • ക്യാമറ: സ്ക്രീൻ വലിക്കൂ • പിഞ്ച് ചെയ്ത് സൂം ഔട്ട് ചെയ്താൽ മാപ്പ് • 🚗 വണ്ടി (E) • വണ്ടിയിൽ: സ്റ്റിയറിംഗ് വിരൽ കൊണ്ട് തിരിക്കൂ, വലത് പെഡൽ ഓടാൻ • 👁 ഡ്രൈവർ കാഴ്ച (C) • 📯 ഹോൺ (H) • 🎤 സംസാരിക്കാൻ അമർത്തിപ്പിടിക്കൂ (V) • 💬 ചാറ്റ് (T) • 🏁 റേസ് (R) • 🗺️ മാപ്പ് (M)</div>

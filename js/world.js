@@ -485,11 +485,11 @@ export async function buildWorld(scene, town, quality) {
     // board frames
   }
 
-  // Align Media hoarding at the bus stand junction
+  // Creator Kerala hoarding at the bus stand junction: tells shop owners they can add their shop
   if (W.alignAt) {
     const [ax, az, arot] = W.alignAt; const q = W.roadDist(ax, az);
     const hx = ax + Math.cos(arot) * 14, hz = az - Math.sin(arot) * 14;
-    const tex = boardTexture('Alignmedia', 'നിങ്ങളുടെ ബ്രാൻഡ്, ഞങ്ങളുടെ ക്രിയേറ്റിവിറ്റി', '#0b1530', '#ffffff', { wordmark: true });
+    const tex = boardTexture('ക്രിയേറ്റർ കേരള', 'നിങ്ങളുടെ കട നാട്ടുവഴിയിൽ ചേർക്കൂ • ☰ ➕', '#0b1530', '#ffffff');
     const hb = twoSidedBoard(12, 3.4, tex, W.nightMats); hb.position.set(hx, 7.5, hz); hb.rotation.y = arot; scene.add(hb);
     for (const k of [-4, 4]) { const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 6), new THREE.MeshLambertMaterial({ color: '#555' })); pole.position.set(hx + Math.cos(arot) * k, 3, hz - Math.sin(arot) * k); scene.add(pole); }
     addCollider(hx, hz, 4.5, 0.4, -arot, 2);

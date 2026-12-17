@@ -3,7 +3,7 @@
 // 2) Nostr relay fallback for moves + chat when a direct link can't be made (some mobile networks).
 // 3) Nostr replaceable events for things that last: profiles, star ratings, town leaderboard.
 // No accounts, servers or keys from any company: each phone makes its own private key = its account.
-import { joinRoom, SimplePool, generateSecretKey, getPublicKey, finalizeEvent, verifyEvent } from '../vendor/netlibs.js';
+import { joinRoom, SimplePool, generateSecretKey, getPublicKey, finalizeEvent, verifyEvent, nip44 } from '../vendor/netlibs.js';
 
 const APP = 'naattuvazhi-v1';
 export const RELAYS = ['wss://relay.damus.io', 'wss://nos.lol', 'wss://relay.primal.net', 'wss://relay.nostr.net', 'wss://offchain.pub'];
@@ -70,6 +70,49 @@ export async function fetchRatings(town) {
     mine[e.pubkey + ':' + shop] = s;
   }
   return { shops, mine };
+}
+
+// ---------- shop owners and the Creator Kerala dashboard ----------
+// An owner's request (shop details, phone, board photo) is sealed so only the dashboard key can open it.
+// The dashboard's decision (approve / reject / remove) is signed by that key; every player checks the signature.
+// Approved owners post their own offers, signed by their own account; players show only offers from approved owners.
+const newest = evs => { const m = new Map(); for (const e of evs) { const d = (e.tags.find(t => t[0] === 'd') || [])[1] || e.id; const k = e.pubkey + '|' + d; const o = m.get(k); if (!o || o.created_at < e.created_at) m.set(k, e); } return [...m.values()]; };
+export async function submitRequest(acc, adminPk, req) {
+  const ck = nip44.getConversationKey(acc.sk, adminPk); const id = Date.now().toString(36);
+  const ok = await publish(acc, K_DATA, [['d', 'nv-req:' + id], ['t', 'nv-req1'], ['p', adminPk]], nip44.encrypt(JSON.stringify({ ...req, id }), ck));
+  return ok ? id : null;
+}
+export async function fetchRequests(adminSk) {
+  const adminPk = getPublicKey(adminSk);
+  const evs = newest((await query({ kinds: [K_DATA], '#t': ['nv-req1'], '#p': [adminPk], limit: 500 }, 5000)).filter(verifyEvent));
+  const out = [];
+  for (const e of evs) { try { const r = JSON.parse(nip44.decrypt(e.content, nip44.getConversationKey(adminSk, e.pubkey))); out.push({ ...r, owner: e.pubkey, ev: e.id, at: e.created_at }); } catch { } }
+  return out.sort((a, b) => b.at - a.at);
+}
+export function adminAccount(skh) { const sk = unhex(skh); return { sk, pk: getPublicKey(sk) }; }
+export const newAdminKey = () => hex(generateSecretKey());
+export const keyToPk = skh => getPublicKey(unhex(skh));
+// decision: { ok, owner, req, shop: { id?, name, type, x, z, photo? } } — d is per owner request, so a later decision replaces it
+export const publishDecision = (adminAcc, dec) => publish(adminAcc, K_DATA, [['d', `nv-dec:${dec.owner}:${dec.req}`], ['t', 'nv-dec1'], ['p', dec.owner]], JSON.stringify(dec));
+export async function fetchDecisions(adminPk, ms = 3500) {
+  if (!adminPk) return [];
+  const evs = newest((await query({ kinds: [K_DATA], authors: [adminPk], '#t': ['nv-dec1'], limit: 1000 }, ms)).filter(verifyEvent));
+  const out = []; for (const e of evs) { try { const d = JSON.parse(e.content); if (d && d.owner && d.req) out.push({ ...d, at: e.created_at }); } catch { } }
+  return out;
+}
+// offers that approved owners post themselves; deleting = the same offer again with del: true
+export const publishOffer = (acc, town, o) => publish(acc, K_DATA, [['d', 'nv-offer:' + o.id], ['t', 'nv-offer1-' + town]], JSON.stringify(o));
+export async function fetchOffers(town) {
+  const evs = newest((await query({ kinds: [K_DATA], '#t': ['nv-offer1-' + town], limit: 500 }, 4000)).filter(verifyEvent));
+  const out = []; for (const e of evs) { try { const o = JSON.parse(e.content); if (o && o.id && !o.del) out.push({ ...o, by: e.pubkey }); } catch { } }
+  return out;
+}
+// offers the dashboard took down
+export const publishHide = (adminAcc, offerId) => publish(adminAcc, K_DATA, [['d', 'nv-hide:' + offerId], ['t', 'nv-hide1']], JSON.stringify({ offer: offerId }));
+export async function fetchHidden(adminPk) {
+  if (!adminPk) return [];
+  const evs = (await query({ kinds: [K_DATA], authors: [adminPk], '#t': ['nv-hide1'], limit: 500 })).filter(verifyEvent);
+  return evs.map(e => { try { return JSON.parse(e.content).offer; } catch { return null; } }).filter(Boolean);
 }
 
 // ---------- live town room ----------
