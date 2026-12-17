@@ -17,6 +17,9 @@ export function boardTexture(en, ml, bg, fg, opts = {}) {
   const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, 'rgba(255,255,255,.10)'); gr.addColorStop(1, 'rgba(0,0,0,.14)');
   g.fillStyle = gr; g.fillRect(0, 0, W, H);
   g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = H * 0.03; g.strokeRect(0, 0, W, H);
+  if (opts.style === 'band') { g.fillStyle = opts.band || fg; g.fillRect(0, H * 0.9, W, H * 0.1); g.fillRect(0, 0, W, H * 0.05); }
+  if (opts.style === 'frame') { g.strokeStyle = opts.band || fg; g.lineWidth = H * 0.045; g.strokeRect(H * 0.07, H * 0.07, W - H * 0.14, H - H * 0.14); }
+  if (opts.style === 'split') { g.fillStyle = opts.band || fg; g.fillRect(0, 0, H * 0.32, H); g.fillRect(W - H * 0.32, 0, H * 0.32, H); }
   g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
   const fit = (text, weight, size, maxW) => { let s = size; do { g.font = `${weight} ${s}px ${FONT}`; s -= 2; } while (g.measureText(text).width > maxW && s > 10); };
   if (opts.wordmark) {
@@ -369,7 +372,19 @@ export async function buildWorld(scene, town, quality) {
   }
 
   // ---- frontage: rows of shops and houses along the roads ----
-  const fillerKeys = town.fillers.map((f, i) => ({ ml: f[0], en: f[1], bg: f[2], fg: f[3], key: 'fill:' + i, tex: () => boardTexture(f[1], f[0], f[2], f[3], { w: 768, h: 192 }) }));
+  // each kind of shop comes in a few board designs, so two neighbouring hotels never look the same
+  const ALT = [['#1d3557', '#f1faee'], ['#264653', '#e9c46a'], ['#7f0000', '#ffe8a3'], ['#ffb703', '#023047'], ['#2b9348', '#ffffff'], ['#6a040f', '#ffffff'], ['#3a0ca3', '#ffd60a'], ['#003049', '#fcbf49'], ['#ffffff', '#c1121f'], ['#fefae0', '#283618']];
+  const fillerKeys = town.fillers.map((f, i) => {
+    const alt = ALT[(i * 3 + 1) % ALT.length], alt2 = ALT[(i * 7 + 4) % ALT.length];
+    const pal = [[f[2], f[3], 'plain', f[3]], ['#fffdf5', f[2], 'band', f[2]], [alt[0], alt[1], 'frame', alt[1]], [alt2[0], alt2[1], 'split', f[2]]];
+    return { ml: f[0], en: f[1], bg: f[2], fg: f[3], vars: pal.map(([bg, fg, style, band], v) => ({ bg, fg, key: `fill:${i}:${v}`, tex: () => boardTexture(f[1], f[0], bg, fg, { w: 768, h: 192, style, band }) })) };
+  });
+  const FOODY = new Set(['HOTEL', 'MEALS READY', 'THATTUKADA', 'FAMILY RESTAURANT', 'COOL BAR', 'VEG HOTEL', 'BIRIYANI HOUSE', 'TEA STALL', 'TEA SHOP', 'BAKERY', 'JUICE CORNER']);
+  const AWN = ['#d62828', '#2a9d8f', '#f77f00', '#3a86ff', '#8338ec', '#2b9348', '#ffbe0b', '#e5383b', '#006d77'];
+  const hsh = (x, z, k) => (Math.floor(Math.abs(x * 73.1 + z * 37.7 + k * 11.3)) * 2654435761 >>> 0);
+  const pickBoard = (f, x, z, w) => { const v = f.vars[hsh(x, z, 1) % f.vars.length]; const h = [1.1, 1.35, 1.6, 1.25][hsh(x, z, 2) % 4]; return { b: { key: v.key, tex: v.tex, h: Math.min(h, w * 0.4) }, v }; };
+  const awnings = [];
+  const addAwning = (f, x, z, w, d, rot) => { if (hsh(x, z, 3) % 10 >= (FOODY.has(f.en) ? 8 : 3)) return; const fw = [Math.sin(rot), Math.cos(rot)]; awnings.push([x + fw[0] * (d / 2 + 0.75), z + fw[1] * (d / 2 + 0.75), w * 0.92, rot, AWN[hsh(x, z, 4) % AWN.length]]); };
   let fillIdx = 0; const laneWalls = [];
   for (const r of W.roads) {
     for (const s of r.segs) {
@@ -399,13 +414,13 @@ export async function buildWorld(scene, town, quality) {
           if (overlaps(x, z, Math.max(w, d) / 2)) continue;
           if (main) {
             const floors = 1 + Math.floor(R() * R() * 4);
-            const hasBoard = R() < 0.8; const f = fillerKeys[(fillIdx++) % fillerKeys.length];
-            building(x, z, w, d, floors, rot, SHOP_COLORS[Math.floor(R() * SHOP_COLORS.length)], 'shop', hasBoard ? { key: f.key, tex: f.tex } : null);
-            if (hasBoard) W.shops.push({ id: 's' + W.shops.length, x: x - nx * (d / 2 + 1.5), z: z - nz * (d / 2 + 1.5), rot, ml: f.ml, en: f.en, bg: f.bg, fg: f.fg, door: [x - nx * d / 2, z - nz * d / 2], w });
+            const hasBoard = R() < 0.8; const f = fillerKeys[(fillIdx++) % fillerKeys.length]; const pb = pickBoard(f, x, z, w);
+            building(x, z, w, d, floors, rot, SHOP_COLORS[Math.floor(R() * SHOP_COLORS.length)], 'shop', hasBoard ? pb.b : null);
+            if (hasBoard) { addAwning(f, x, z, w, d, rot); W.shops.push({ id: 's' + W.shops.length, x: x - nx * (d / 2 + 1.5), z: z - nz * (d / 2 + 1.5), rot, ml: f.ml, en: f.en, bg: pb.v.bg, fg: pb.v.fg, door: [x - nx * d / 2, z - nz * d / 2], w }); }
           } else {
-            const isShop = R() < 0.25; const f = fillerKeys[(fillIdx++) % fillerKeys.length];
-            building(x, z, w, d, isShop ? 1 + Math.floor(R() * 2) : 1 + (R() < 0.3 ? 1 : 0), rot, isShop ? SHOP_COLORS[Math.floor(R() * SHOP_COLORS.length)] : HOUSE_COLORS[Math.floor(R() * HOUSE_COLORS.length)], isShop ? 'shop' : 'house', isShop && R() < 0.7 ? { key: f.key, tex: f.tex } : null);
-            if (isShop) W.shops.push({ id: 's' + W.shops.length, x: x - nx * (d / 2 + 1.5), z: z - nz * (d / 2 + 1.5), rot, ml: f.ml, en: f.en, bg: f.bg, fg: f.fg, door: [x - nx * d / 2, z - nz * d / 2], w });
+            const isShop = R() < 0.25; const f = fillerKeys[(fillIdx++) % fillerKeys.length]; const pb = pickBoard(f, x, z, w);
+            building(x, z, w, d, isShop ? 1 + Math.floor(R() * 2) : 1 + (R() < 0.3 ? 1 : 0), rot, isShop ? SHOP_COLORS[Math.floor(R() * SHOP_COLORS.length)] : HOUSE_COLORS[Math.floor(R() * HOUSE_COLORS.length)], isShop ? 'shop' : 'house', isShop && R() < 0.7 ? pb.b : null);
+            if (isShop) { addAwning(f, x, z, w, d, rot); W.shops.push({ id: 's' + W.shops.length, x: x - nx * (d / 2 + 1.5), z: z - nz * (d / 2 + 1.5), rot, ml: f.ml, en: f.en, bg: pb.v.bg, fg: pb.v.fg, door: [x - nx * d / 2, z - nz * d / 2], w }); }
           }
         }
         t += w + (r.main ? 0.4 + R() * 1.2 : 3 + R() * 6);
@@ -427,6 +442,13 @@ export async function buildWorld(scene, town, quality) {
   const bodyIM = new THREE.InstancedMesh(unit, bodyMat, bodies.length);
   bodies.forEach((b, i) => { const [x, z, w, d, H, rot, c] = b; dummy.position.set(x, 0, z); dummy.rotation.set(0, rot, 0); dummy.scale.set(w, H, d); dummy.updateMatrix(); bodyIM.setMatrixAt(i, dummy.matrix); bodyIM.setColorAt(i, col(c)); });
   bodyIM.castShadow = true; bodyIM.receiveShadow = true; scene.add(bodyIM);
+  // striped cloth awnings in many colours over many shop fronts (more over hotels and tea shops)
+  if (awnings.length) {
+    const at = (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 8; const g = c.getContext('2d'); for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#ffffff' : '#dcdcdc'; g.fillRect(i * 8, 0, 8, 8); } const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.repeat.set(3, 1); return t; })();
+    const ag = new THREE.BoxGeometry(1, 0.06, 1.5); ag.rotateX(0.35); const aIM = new THREE.InstancedMesh(ag, new THREE.MeshLambertMaterial({ map: at }), awnings.length);
+    awnings.forEach((a, i) => { dummy.position.set(a[0], 2.75, a[1]); dummy.rotation.set(0, a[3], 0); dummy.scale.set(a[2], 1, 1); dummy.updateMatrix(); aIM.setMatrixAt(i, dummy.matrix); aIM.setColorAt(i, col(a[4])); });
+    scene.add(aIM);
+  }
   inst(slabs, unit, new THREE.MeshLambertMaterial({ color: '#d8d4cc' }), (s, o) => { o.position.set(s[0], s[6], s[1]); o.rotation.set(0, s[5], 0); o.scale.set(s[2], s[4], s[3]); });
   const shutterTex = (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 64; const g = c.getContext('2d'); g.fillStyle = '#7d8590'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#5f6670'; for (let i = 0; i < 64; i += 4) g.fillRect(0, i, 64, 1.5); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 3); return t; })();
   inst(shutters, new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), new THREE.MeshLambertMaterial({ map: shutterTex }), (s, o) => { o.position.set(s[0], 0.12, s[1]); o.rotation.set(0, s[4], 0); o.scale.set(s[2], s[3], 1); }, false);

@@ -82,6 +82,10 @@ export const CATS = {
     food('പരിപ്പുവട', 10, 30, 'snack'), food('ഉള്ളിവട', 12, 30, 'snack'), food('സമൂസ', 15, 30, 'snack')] },
   hotel: { ml: 'ഹോട്ടൽ', icon: '🍛', room: 'diner', wall: '#eaf4f0', items: [
     food('ഊണ്', 80, 100, 'leaf'), food('പൊറോട്ട ബീഫ്', 110, 100), food('അപ്പം മുട്ടക്കറി', 70, 80), food('ദോശ സാമ്പാർ', 50, 60), food('ചിക്കൻ ഫ്രൈ', 140, 90), food('ചായ', 12, 30, 'cup')] },
+  thattukada: { ml: 'തട്ടുകട', icon: '🍳', room: 'tea', wall: '#2b2b2b', items: [
+    food('ദോശ ഓംലെറ്റ്', 50, 60), food('പൊറോട്ട ബീഫ്', 100, 90), food('കപ്പ ബീഫ്', 90, 90), food('ബുൾസ് ഐ', 20, 25), food('ചായ', 12, 30, 'cup'), food('കട്ടൻ ചായ', 10, 25, 'cup')] },
+  veghotel: { ml: 'വെജ് ഹോട്ടൽ', icon: '🥗', room: 'diner', wall: '#fff8e1', items: [
+    food('വെജ് ഊണ്', 70, 100, 'leaf'), food('മസാല ദോശ', 60, 70), food('ഇഡ്ഡലി വട', 45, 55), food('പൂരി മസാല', 50, 60), food('ഫിൽട്ടർ കാപ്പി', 20, 25, 'cup')] },
   biriyani: { ml: 'ബിരിയാണി ഹൗസ്', icon: '🍗', room: 'diner', wall: '#fbeee0', items: [
     food('ചിക്കൻ ബിരിയാണി', 160, 100), food('ബീഫ് ബിരിയാണി', 170, 100), food('കുഴിമന്തി (ക്വാർട്ടർ)', 220, 100), food('അൽഫാം (ക്വാർട്ടർ)', 200, 90), food('സുലൈമാനി', 15, 20, 'cup')] },
   juice: { ml: 'ജ്യൂസ് കോർണർ', icon: '🥤', room: 'counter', wall: '#eef8e2', items: [
@@ -131,7 +135,7 @@ export const CATS = {
     ['KSRTC ഡിപ്പോയിലേക്ക്', 25, 'ride', 'ksrtc', 'ticket'], ['ബസ് സ്റ്റാൻഡിലേക്ക്', 25, 'ride', 'busstand', 'ticket'], ['നോട്ടമല വ്യൂ പോയിന്റ്', 40, 'ride', 'viewpoint', 'ticket'], ['എം ഇ എസ് കല്ലടി കോളേജ്', 35, 'ride', 'mes', 'ticket']] },
 };
 
-const BY_EN = { 'TEA STALL': 'tea', TEXTILES: 'textile', MOBILES: 'mobile', BAKERY: 'bakery', MEDICALS: 'medical', 'FANCY STORE': 'fancy', HOTEL: 'hotel', 'JUICE CORNER': 'juice', FOOTWEAR: 'footwear', HARDWARES: 'hardware', ELECTRICALS: 'electrical', 'BOOK STALL': 'book', STUDIO: 'studio', 'BARBER SHOP': 'barber', FRUITS: 'fruits', JEWELLERY: 'jewellery', SUPERMARKET: 'super', 'CHICKEN STALL': 'chicken', 'BIRIYANI HOUSE': 'biriyani', TRAVELS: 'travels' };
+const BY_EN = { 'TEA STALL': 'tea', TEXTILES: 'textile', MOBILES: 'mobile', BAKERY: 'bakery', MEDICALS: 'medical', 'FANCY STORE': 'fancy', HOTEL: 'hotel', 'JUICE CORNER': 'juice', FOOTWEAR: 'footwear', HARDWARES: 'hardware', ELECTRICALS: 'electrical', 'BOOK STALL': 'book', STUDIO: 'studio', 'BARBER SHOP': 'barber', FRUITS: 'fruits', JEWELLERY: 'jewellery', SUPERMARKET: 'super', 'CHICKEN STALL': 'chicken', 'BIRIYANI HOUSE': 'biriyani', TRAVELS: 'travels', 'MEALS READY': 'hotel', THATTUKADA: 'thattukada', RESTAURANT: 'restaurant', 'FAMILY RESTAURANT': 'restaurant', 'COOL BAR': 'juice', 'VEG HOTEL': 'veghotel', 'TEA SHOP': 'tea' };
 // Real Mannarkkad places, each with what it really is:
 // G-Mart = home appliances & electronics; myG = mobiles, laptops, appliances; IMAGE = mobiles & computers;
 // Chef Palat = Kerala restaurant (sadya, porotta, mandi, broast in its reviews); Ashirvad Homes = homestay.

@@ -14,13 +14,44 @@ const P = (c, sh = 90) => mats['p' + c + sh] ||= new THREE.MeshPhongMaterial({ c
 function hashStr(s) { let h = 2166136261; for (const ch of String(s)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
 function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
-let tileTex = null;
-function floorTex() {
-  if (tileTex) return tileTex;
+// floors: several kinds, so shops don't all share one tile
+const tileTexs = {};
+const FLOORS = [
+  ['#e7e1d6', '#d8d0c2', '#b9ae9c', 'check'],   // 0 beige tiles
+  ['#cfe3d4', '#b9d4c1', '#94b3a0', 'check'],   // 1 green tiles (meals hotels)
+  ['#a0442c', '#963c26', '#6e2a19', 'plain'],   // 2 red oxide floor, old Kerala style
+  ['#b8b8b4', '#a9a9a4', '#8c8c88', 'speck'],   // 3 grey granite
+  ['#9c6b3f', '#8a5d36', '#6b4626', 'plank'],   // 4 wooden planks
+  ['#f4f4f4', '#1f1f1f', '#888888', 'check'],   // 5 black and white (fast food)
+  ['#f3efe6', '#ebe5d8', '#cfc6b4', 'speck'],   // 6 white vitrified tiles
+];
+function floorTex(v = 0) {
+  if (tileTexs[v]) return tileTexs[v];
+  const [a, b, line, kind] = FLOORS[v] || FLOORS[0];
   const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
-  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { g.fillStyle = (i + j) % 2 ? '#e7e1d6' : '#d8d0c2'; g.fillRect(i * 64, j * 64, 64, 64); }
-  g.strokeStyle = '#b9ae9c'; g.lineWidth = 2; for (let i = 0; i <= 4; i++) { g.beginPath(); g.moveTo(i * 64, 0); g.lineTo(i * 64, 256); g.stroke(); g.beginPath(); g.moveTo(0, i * 64); g.lineTo(256, i * 64); g.stroke(); }
-  tileTex = new THREE.CanvasTexture(c); tileTex.wrapS = tileTex.wrapT = THREE.RepeatWrapping; tileTex.repeat.set(RW / 2, RD / 2); tileTex.colorSpace = THREE.SRGBColorSpace; return tileTex;
+  if (kind === 'plank') { for (let j = 0; j < 8; j++) { g.fillStyle = j % 2 ? a : b; g.fillRect(0, j * 32, 256, 32); g.fillStyle = line; g.fillRect(0, j * 32, 256, 2); g.fillRect(((j * 97) % 200) + 20, j * 32, 2, 32); } }
+  else {
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { g.fillStyle = kind === 'check' && (i + j) % 2 ? b : a; g.fillRect(i * 64, j * 64, 64, 64); }
+    if (kind === 'speck') { for (let k = 0; k < 900; k++) { g.fillStyle = `rgba(${k % 3 ? '60,60,60' : '255,255,255'},.18)`; g.fillRect((k * 37) % 256, (k * 91) % 256, 2, 2); } }
+    g.strokeStyle = line; g.lineWidth = kind === 'plain' ? 1 : 2; for (let i = 0; i <= 4; i++) { g.beginPath(); g.moveTo(i * 64, 0); g.lineTo(i * 64, 256); g.stroke(); g.beginPath(); g.moveTo(0, i * 64); g.lineTo(256, i * 64); g.stroke(); }
+  }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(RW / 2, RD / 2); t.colorSpace = THREE.SRGBColorSpace; return (tileTexs[v] = t);
+}
+// how a shop is dressed inside: floor, wall, lower wall tiles, furniture colours. Same kind of shop, different look per shop.
+const pickOf = (R, arr) => arr[Math.floor(R() * arr.length)];
+function styleFor(catKey, cat, R) {
+  const S = { floor: pickOf(R, [0, 3, 6]), wall: cat.wall || '#f2efe8', dado: null, chair: '#c1121f', table: '#e9ecef', bench: '#6b4423' };
+  const food = { hotel: 1, veghotel: 1, restaurant: 1, ktdc: 1, biriyani: 1, fastfood: 1, finedine: 1, tea: 1, thattukada: 1, bakery: 1, juice: 1, sweets: 1 }[catKey];
+  if (catKey === 'hotel') Object.assign(S, { floor: pickOf(R, [1, 2, 0, 6]), wall: pickOf(R, ['#eaf4f0', '#fff3b0', '#d8f3dc', '#cde7f0', '#f8edeb', '#e0fbfc']), dado: pickOf(R, ['#2d6a4f', '#1d7874', '#3a86ff', '#7f5539', '#457b9d']), chair: pickOf(R, ['#1d7874', '#e63946', '#3a86ff', '#606c38', '#f4a261']), table: pickOf(R, ['#c9ced3', '#e9ecef', '#f1faee', '#ced4da']) });
+  if (catKey === 'veghotel') Object.assign(S, { floor: pickOf(R, [6, 1]), wall: pickOf(R, ['#fff8e1', '#fefae0', '#f1faee']), dado: pickOf(R, ['#2d6a4f', '#bc6c25']), chair: pickOf(R, ['#2d6a4f', '#bc6c25']), table: '#c9ced3' });
+  if (catKey === 'restaurant' || catKey === 'ktdc') Object.assign(S, { floor: pickOf(R, [4, 3, 6]), wall: pickOf(R, ['#f3e9da', '#eef5e6', '#fdf0d5', '#e9edc9']), dado: pickOf(R, [null, '#7f5539', '#606c38']), chair: pickOf(R, ['#6f4518', '#8b5e34', '#3a5a40']), table: pickOf(R, ['#8b5a2b', '#a47148', '#6f4518']) });
+  if (catKey === 'biriyani') Object.assign(S, { floor: pickOf(R, [2, 3, 0]), wall: pickOf(R, ['#fbeee0', '#ffe5b4', '#ffd6a5', '#fff1e6']), dado: pickOf(R, ['#9d0208', '#6a040f', '#bb3e03']), chair: pickOf(R, ['#9d0208', '#e85d04', '#370617']), table: pickOf(R, ['#fefae0', '#e9ecef', '#ffba08']) });
+  if (catKey === 'fastfood') Object.assign(S, { floor: 5, wall: pickOf(R, ['#ffffff', '#fff1f0']), dado: '#d00000', chair: '#d00000', table: '#ffffff' });
+  if (catKey === 'finedine') Object.assign(S, { floor: 4, wall: pickOf(R, ['#4a3526', '#2f3e46', '#3c2a21']), dado: '#1b1b1b', chair: '#7b2d26', table: '#2b2118' });
+  if (catKey === 'tea') Object.assign(S, { floor: pickOf(R, [2, 3, 0]), wall: pickOf(R, ['#f6ead2', '#e9f5db', '#fde2e4', '#dbe7e4', '#fff3b0']), dado: pickOf(R, [null, '#6b705c', '#3d5a80', '#7f5539']), bench: pickOf(R, ['#6b4423', '#3d5a80', '#2d6a4f', '#5c4033']), table: pickOf(R, ['#8d6e4c', '#adb5bd', '#5c4033']) });
+  if (catKey === 'thattukada') Object.assign(S, { floor: 2, wall: pickOf(R, ['#2b2b2b', '#1b263b', '#3a3a3a']), dado: '#ffbe0b', bench: pickOf(R, ['#023e8a', '#d00000']), table: '#adb5bd' });
+  if (!food && R() < 0.5) S.dado = pickOf(R, ['#adb5bd', '#c9ada7', '#a3b18a', '#90a8c3']);
+  return S;
 }
 function textTex(lines, bg, fg, w = 512, h = 128) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
@@ -96,9 +127,13 @@ export function buildRoom(origin, shop, cat, catKey) {
   const box = (w, h, d, c, x, y, z, parent) => add(new THREE.BoxGeometry(w, h, d), typeof c === 'string' ? M(c) : c, x, y + h / 2, z, parent);
   const colliders = []; const solid = (x, z, hw, hd) => colliders.push({ x: ox + x, z: oz + z, hw, hd });
   const spots = []; const seats = []; const npcs = []; const anims = [];
-  const wall = cat.wall || '#f2efe8';
+  const ST = styleFor(catKey, cat, R); const wall = ST.wall;
   // floor, ceiling, walls (front wall has a doorway)
-  add(new THREE.PlaneGeometry(RW, RD).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map: floorTex(), emissive: '#2a2620' }), 0, 0.01, 0);
+  add(new THREE.PlaneGeometry(RW, RD).rotateX(-Math.PI / 2), mats['floor' + ST.floor] ||= new THREE.MeshLambertMaterial({ map: floorTex(ST.floor), emissive: '#2a2620' }), 0, 0.01, 0);
+  // lower wall tiles in their own colour (common in Kerala hotels and shops)
+  if (ST.dado) { const dm = M(ST.dado, { glow: 0.2, ds: true }); const DH = 1.15;
+    add(new THREE.PlaneGeometry(RW, DH), dm, 0, DH / 2, -RD / 2 + 0.01); add(new THREE.PlaneGeometry(RD, DH).rotateY(Math.PI / 2), dm, -RW / 2 + 0.01, DH / 2, 0); add(new THREE.PlaneGeometry(RD, DH).rotateY(-Math.PI / 2), dm, RW / 2 - 0.01, DH / 2, 0);
+    for (const sx of [-1, 1]) add(new THREE.PlaneGeometry(RW / 2 - 1.1, DH).rotateY(Math.PI), dm, sx * (RW / 4 + 0.55), DH / 2, RD / 2 - 0.01); }
   add(new THREE.PlaneGeometry(RW, RD).rotateX(Math.PI / 2), M('#f7f7f2', { glow: 0.35 }), 0, RH, 0);
   const wm = M(wall, { glow: 0.28, ds: true });
   add(new THREE.PlaneGeometry(RW, RH), wm, 0, RH / 2, -RD / 2);
@@ -147,13 +182,13 @@ export function buildRoom(origin, shop, cat, catKey) {
   };
   const shelfUnits = (h = 0.9, color = '#8d6e4c') => { for (const sx of [-1, 1]) { box(0.9, h, 7.6, P(color, 20), sx * (RW / 2 - 0.5), 0, -0.6 + 0.6); solid(sx * (RW / 2 - 0.5), 0, 0.5, 3.9); box(0.25, 2.2, 7.6, P(color, 20), sx * (RW / 2 - 0.12), h, 0); for (const y of [1.6, 2.3]) box(0.45, 0.04, 7.6, P(color, 20), sx * (RW / 2 - 0.3), y, 0); } };
   const decoStock = (colors) => { for (const sx of [-1, 1]) for (const y of [1.64, 2.34]) for (let z = -3.6; z < 3.7; z += 0.32) box(0.22, 0.18 + R() * 0.2, 0.22, colors[Math.floor(R() * colors.length)], sx * (RW / 2 - 0.32), y, z); };
-  const bench = (x, z, len = 2.4, rot = 0) => { const b = new THREE.Group(); b.position.set(x, 0, z); b.rotation.y = rot; g.add(b); box(len, 0.06, 0.38, P('#6b4423', 20), 0, 0.42, 0, b); for (const lx of [-len / 2 + 0.15, len / 2 - 0.15]) box(0.08, 0.42, 0.32, '#4a2f1a', lx, 0, 0, b); solid(x, z, rot ? 0.25 : len / 2, rot ? len / 2 : 0.25); for (let i = 0; i < Math.max(1, Math.floor(len / 0.8)); i++) { const sxl = -len / 2 + 0.45 + i * 0.8; seats.push({ x: ox + x + Math.cos(rot) * sxl, z: oz + z - Math.sin(rot) * sxl, yaw: rot + Math.PI, y: -0.47 }); } };
-  const table = (x, z, w = 1.4, d = 0.8, c = '#f2f2f2') => { box(w, 0.05, d, P(c, 30), x, 0.74, z); for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) box(0.05, 0.74, 0.05, '#555', x + a * (w / 2 - 0.08), 0, z + b * (d / 2 - 0.08)); solid(x, z, w / 2, d / 2); };
-  const chairAt = (x, z, yaw) => { const c = new THREE.Group(); c.position.set(x, 0, z); c.rotation.y = yaw; g.add(c); box(0.44, 0.05, 0.42, P('#c1121f', 30), 0, 0.44, 0, c); box(0.44, 0.45, 0.05, P('#c1121f', 30), 0, 0.46, -0.2, c); for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) box(0.04, 0.44, 0.04, '#333', a * 0.19, 0, b * 0.18, c); seats.push({ x: ox + x, z: oz + z, yaw, y: -0.46 }); };
+  const bench = (x, z, len = 2.4, rot = 0) => { const b = new THREE.Group(); b.position.set(x, 0, z); b.rotation.y = rot; g.add(b); box(len, 0.06, 0.38, P(ST.bench, 20), 0, 0.42, 0, b); for (const lx of [-len / 2 + 0.15, len / 2 - 0.15]) box(0.08, 0.42, 0.32, '#4a2f1a', lx, 0, 0, b); solid(x, z, rot ? 0.25 : len / 2, rot ? len / 2 : 0.25); for (let i = 0; i < Math.max(1, Math.floor(len / 0.8)); i++) { const sxl = -len / 2 + 0.45 + i * 0.8; seats.push({ x: ox + x + Math.cos(rot) * sxl, z: oz + z - Math.sin(rot) * sxl, yaw: rot + Math.PI, y: -0.47 }); } };
+  const table = (x, z, w = 1.4, d = 0.8, c = ST.table) => { box(w, 0.05, d, P(c, 30), x, 0.74, z); for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) box(0.05, 0.74, 0.05, '#555', x + a * (w / 2 - 0.08), 0, z + b * (d / 2 - 0.08)); solid(x, z, w / 2, d / 2); };
+  const chairAt = (x, z, yaw) => { const c = new THREE.Group(); c.position.set(x, 0, z); c.rotation.y = yaw; g.add(c); box(0.44, 0.05, 0.42, P(ST.chair, 30), 0, 0.44, 0, c); box(0.44, 0.45, 0.05, P(ST.chair, 30), 0, 0.46, -0.2, c); for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) box(0.04, 0.44, 0.04, '#333', a * 0.19, 0, b * 0.18, c); seats.push({ x: ox + x, z: oz + z, yaw, y: -0.46 }); };
   const mirror = (x, z, rot, w = 1.2, h = 1.6, y = 0.9) => { const m = add(new THREE.PlaneGeometry(w, h), P('#bcd4e6', 160), x, y + h / 2, z); m.rotation.y = rot; const f = add(new THREE.PlaneGeometry(w + 0.12, h + 0.12), M('#6b4f35'), x - Math.sin(rot) * 0.005, y + h / 2, z - Math.cos(rot) * 0.005); f.rotation.y = rot; };
   const customer = (look, seat, held) => { const ch = makeCharacter(look); ch.position.set(seat.x - ox, seat.y, seat.z - oz); ch.rotation.y = seat.yaw; g.add(ch); animateCharacter(ch, 0, 0, true); ch.userData.seatedNpc = true; if (held) { const f = makeFood(held); f.position.set(0, -0.34, 0.06); ch.userData.fore[0].add(f); ch.userData.held = f; } npcs.push(ch); seat.taken = true; return ch; };
 
-  const room = catKey === 'tea' ? 'tea' : cat.room || 'store';
+  const room = catKey === 'tea' || catKey === 'thattukada' ? 'tea' : cat.room || 'store';
   if (room === 'tea') {
     // ----- chayakkada -----
     // glass snack cupboard on the counter with pazhampori, vada, samosa
@@ -171,13 +206,34 @@ export function buildRoom(origin, shop, cat, catKey) {
     for (let i = 0; i < 8; i++) { add(new THREE.CylinderGeometry(0.11, 0.11, 0.26, 12), M('#e8f4f8', { op: 0.55, glow: 0.4 }), -1.6 + i * 0.45, 1.85, -RD / 2 + 0.22); add(new THREE.CylinderGeometry(0.08, 0.08, 0.16, 10), M(['#d9a441', '#c1121f', '#f4d35e', '#8d5524'][i % 4]), -1.6 + i * 0.45, 1.8, -RD / 2 + 0.22); }
     box(0.4, 0.22, 0.14, '#3d2b1f', 2.1, 1.74, -RD / 2 + 0.2);
     // price board
-    add(new THREE.PlaneGeometry(1.6, 1.0), new THREE.MeshBasicMaterial({ map: textTex(['ചായ 12', 'കട്ടൻ 10', 'പഴംപൊരി 15', 'വട 12'], '#1d3b2a', '#ffffff', 320, 220) }), -3.4, 1.4, -RD / 2 + 0.03);
-    // long benches and narrow tables, the way tea shops have them
-    table(-3.2, 0.6, 2.6, 0.55, '#8d6e4c'); bench(-3.2, 1.25, 2.6); bench(-3.2, -0.05, 2.6, Math.PI);
-    table(3.2, 0.6, 2.6, 0.55, '#8d6e4c'); bench(3.2, 1.25, 2.6); bench(3.2, -0.05, 2.6, Math.PI);
-    bench(-4.6, 3.4, 2.0, -Math.PI / 2); bench(4.6, 3.4, 2.0, Math.PI / 2);
+    const tk = catKey === 'thattukada';
+    const pl = items.slice(0, 4).map(it => it[0] + ' ' + it[1]);
+    add(new THREE.PlaneGeometry(1.6, 1.0), new THREE.MeshBasicMaterial({ map: textTex(pl.length ? pl : ['ചായ 12'], pickOf(R, ['#1d3b2a', '#111111', '#3d1f0f', '#0b3954']), tk ? '#ffd60a' : '#ffffff', 320, 220) }), -3.4, 1.4, -RD / 2 + 0.03);
+    if (tk) {
+      // the thattukada stove: a big black tawa with dosa and egg, gas cylinder below, string lights above
+      box(1.3, 0.9, 0.7, P('#5c5c5c', 60), 2.6, 0, counterZ); solid(2.6, counterZ, 0.65, 0.4);
+      add(new THREE.CylinderGeometry(0.42, 0.42, 0.04, 24), P('#1a1a1a', 60), 2.6, 0.93, counterZ);
+      add(new THREE.CircleGeometry(0.2, 18).rotateX(-Math.PI / 2), M('#e9c46a', { glow: 0.3 }), 2.5, 0.96, counterZ);
+      add(new THREE.CircleGeometry(0.08, 14).rotateX(-Math.PI / 2), M('#ffd60a', { glow: 0.5 }), 2.75, 0.962, counterZ + 0.1);
+      add(new THREE.CylinderGeometry(0.16, 0.16, 0.55, 14), P('#c1121f', 60), 3.4, 0.28, counterZ + 0.1);
+      for (let i = 0; i < 18; i++) add(new THREE.SphereGeometry(0.05, 6, 5), M(['#ffd60a', '#ff006e', '#3a86ff', '#38b000'][i % 4], { glow: 1 }), -RW / 2 + 0.6 + i * 0.63, RH - 0.25 - Math.sin(i / 17 * Math.PI) * 0.3, 0);
+    }
+    // long benches and narrow tables (layout differs from shop to shop)
+    const lay = Math.floor(R() * 3);
+    if (lay === 0) {
+      table(-3.2, 0.6, 2.6, 0.55); bench(-3.2, 1.25, 2.6); bench(-3.2, -0.05, 2.6, Math.PI);
+      table(3.2, 0.6, 2.6, 0.55); bench(3.2, 1.25, 2.6); bench(3.2, -0.05, 2.6, Math.PI);
+      bench(-4.6, 3.4, 2.0, -Math.PI / 2); bench(4.6, 3.4, 2.0, Math.PI / 2);
+    } else if (lay === 1) {
+      // one long table down the middle, benches both sides, a bench along the wall
+      table(0, 1.6, 4.6, 0.6); bench(0, 2.3, 4.6); bench(0, 0.9, 4.6, Math.PI);
+      bench(-4.7, 1.0, 3.0, -Math.PI / 2); bench(4.7, 1.0, 3.0, Math.PI / 2);
+    } else {
+      // small square tables with plastic chairs
+      for (const [x, z] of [[-3.4, 0.4], [3.4, 0.4], [-3.4, 3.0], [0, 3.0], [3.4, 3.0]]) { table(x, z, 0.9, 0.9); chairAt(x, z - 0.7, 0); chairAt(x, z + 0.7, Math.PI); }
+    }
     // newspaper on the table
-    box(0.42, 0.01, 0.3, '#f1ede2', -2.6, 0.79, 0.6);
+    if (lay === 0) box(0.42, 0.01, 0.3, '#f1ede2', -2.6, 0.79, 0.6);
     // the tea maker pulling tea: one jug high, one low, the tea pouring between
     const tm = keeper({ sx: 0, age: 2, sk, top: 6, bot: 2, mu: 1, hair: 1, ft: 1 }, 0.3, counterZ - 0.75);
     tm.rotation.y = 0; const u = tm.userData;
@@ -212,13 +268,26 @@ export function buildRoom(origin, shop, cat, catKey) {
     mirror(RW / 2 - 0.02, -3.9, -Math.PI / 2, 1.0, 1.8, 0.4);
     box(1.2, 2.3, 0.04, '#7b2cbf', -RW / 2 + 1.2, 0, -RD / 2 + 0.05);
   } else if (room === 'diner') {
-    counter(2.6); keeper({ ...ownerLook, top: 0, bot: 0 });
-    // wash basin, tables with steel glasses and a jug
-    box(0.6, 0.85, 0.4, P('#f1f1f1'), RW / 2 - 0.5, 0, -RD / 2 + 1.4); mirror(RW / 2 - 0.02, -RD / 2 + 1.4, -Math.PI / 2, 0.5, 0.6, 1.2);
-    for (const [x, z] of [[-3.5, -0.6], [0, 0.6], [3.5, -0.6], [-3.5, 2.6], [3.5, 2.6]]) {
-      table(x, z, 1.3, 0.8, '#e9ecef'); chairAt(x - 0.4, z - 0.65, 0); chairAt(x + 0.4, z - 0.65, 0); chairAt(x - 0.4, z + 0.65, Math.PI); chairAt(x + 0.4, z + 0.65, Math.PI);
-      add(new THREE.CylinderGeometry(0.07, 0.06, 0.22, 10), P('#c9ced6', 140), x, 0.88, z);
+    counter(2 + R() * 1.4); keeper({ ...ownerLook, top: catKey === 'fastfood' ? 13 : 0, bot: 0 });
+    // wash basin (left or right wall)
+    const bs = R() < 0.5 ? 1 : -1; box(0.6, 0.85, 0.4, P('#f1f1f1'), bs * (RW / 2 - 0.5), 0, -RD / 2 + 1.4); mirror(bs * (RW / 2 - 0.02), -RD / 2 + 1.4, -bs * Math.PI / 2, 0.5, 0.6, 1.2);
+    // tables: the layout changes from shop to shop
+    const LAYS = [[[-3.5, -0.6], [0, 0.6], [3.5, -0.6], [-3.5, 2.6], [3.5, 2.6]], [[-3.2, -0.4], [0, -0.4], [3.2, -0.4], [-3.2, 2.4], [0, 2.4], [3.2, 2.4]], [[-2.4, 0.2], [2.4, 0.2], [-2.4, 2.8], [2.4, 2.8]], [[-3.8, 0], [-1.3, 1.2], [1.3, 0], [3.8, 1.2], [0, 3.2]]];
+    const lay = LAYS[Math.floor(R() * LAYS.length)];
+    const steel = catKey === 'hotel' || catKey === 'veghotel', booth = catKey === 'finedine', stools = catKey === 'fastfood';
+    for (const [x, z] of lay) {
+      if (booth) { table(x, z, 1.3, 0.8); for (const sd of [-1, 1]) { box(1.4, 0.45, 0.5, P(ST.chair, 20), x, 0, z + sd * 0.75); box(1.4, 0.6, 0.14, P(ST.chair, 20), x, 0.45, z + sd * 0.98); seats.push({ x: ox + x - 0.35, z: oz + z + sd * 0.72, yaw: sd < 0 ? 0 : Math.PI, y: -0.46 }, { x: ox + x + 0.35, z: oz + z + sd * 0.72, yaw: sd < 0 ? 0 : Math.PI, y: -0.46 }); }
+        add(new THREE.CylinderGeometry(0.01, 0.01, 1.1, 4), M('#222'), x, RH - 0.55, z); add(new THREE.ConeGeometry(0.22, 0.2, 14, 1, true), M('#d4a373', { glow: 0.6, ds: true }), x, RH - 1.15, z); }
+      else if (steel && R() < 0.6) { table(x, z, 1.6, 0.7); bench(x, z - 0.65, 1.6, 0); bench(x, z + 0.65, 1.6, Math.PI); for (const lx of [-0.4, 0.4]) add(new THREE.CircleGeometry(0.2, 3, 0, Math.PI).rotateX(-Math.PI / 2), M('#2d6a4f', { glow: 0.3, ds: true }), x + lx, 0.775, z); }
+      else if (stools) { add(new THREE.CylinderGeometry(0.45, 0.45, 0.04, 20), P(ST.table, 60), x, 1.02, z); add(new THREE.CylinderGeometry(0.05, 0.05, 1.0, 8), P('#222'), x, 0.5, z); solid(x, z, 0.45, 0.45); for (const a of [0, 2.1, 4.2]) { const sx = x + Math.sin(a) * 0.85, sz = z + Math.cos(a) * 0.85; add(new THREE.CylinderGeometry(0.2, 0.2, 0.06, 14), P(ST.chair, 40), sx, 0.72, sz); add(new THREE.CylinderGeometry(0.03, 0.03, 0.7, 6), P('#333'), sx, 0.35, sz); seats.push({ x: ox + sx, z: oz + sz, yaw: a + Math.PI, y: -0.2 }); } }
+      else { table(x, z, 1.3, 0.8); chairAt(x - 0.4, z - 0.65, 0); chairAt(x + 0.4, z - 0.65, 0); chairAt(x - 0.4, z + 0.65, Math.PI); chairAt(x + 0.4, z + 0.65, Math.PI); }
+      if (!stools) add(new THREE.CylinderGeometry(0.07, 0.06, 0.22, 10), P(steel ? '#c9ced6' : '#e8f4f8', 140), x, 0.88, z);
     }
+    // what each kind of eatery has on show
+    if (catKey === 'biriyani') for (let i = 0; i < 3; i++) { const px = -RW / 2 + 1.2 + i * 1.1; add(new THREE.CylinderGeometry(0.42, 0.34, 0.6, 18), P('#b87333', 120), px, 0.3, -RD / 2 + 0.8); add(new THREE.CylinderGeometry(0.44, 0.44, 0.05, 18), P('#8a5a2b', 80), px, 0.62, -RD / 2 + 0.8); solid(px, -RD / 2 + 0.8, 0.45, 0.45); }
+    if (catKey === 'fastfood' || catKey === 'restaurant') add(new THREE.PlaneGeometry(2.4, 0.9), new THREE.MeshBasicMaterial({ map: textTex(items.slice(0, 3).map(it => it[0] + ' ' + it[1]), catKey === 'fastfood' ? '#d00000' : '#283618', '#ffffff', 480, 180) }), 3.0, 2.3, -RD / 2 + 0.03);
+    if (R() < 0.6) for (const sx of [-1, 1]) { const pz = 3.9; add(new THREE.CylinderGeometry(0.2, 0.16, 0.4, 10), P('#8d5524', 20), sx * (RW / 2 - 0.45), 0.2, pz); add(new THREE.SphereGeometry(0.35, 8, 6), M('#3a7d44'), sx * (RW / 2 - 0.45), 0.7, pz); }
+    if (R() < 0.7) { const fan = new THREE.Group(); fan.position.set(0, RH - 0.25, 1.2); g.add(fan); for (let i = 0; i < 3; i++) { const bl = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.02, 0.12), M('#8d99ae')); bl.position.x = 0.45; const h = new THREE.Group(); h.rotation.y = i * 2.094; h.add(bl); fan.add(h); } anims.push(t => { fan.rotation.y = t * 6; }); }
     const seatsFree = () => seats.filter(s => !s.taken);
     customer({ sx: 0, age: 1, sk: Math.floor(R() * 5), top: 2, bot: 4, mu: 1, ft: 3 }, seatsFree()[2], 'biriyani');
     customer({ sx: 1, age: 1, sk: Math.floor(R() * 5), top: 11, bot: 8, hair: 0, ft: 2 }, seatsFree()[3], 'plate');

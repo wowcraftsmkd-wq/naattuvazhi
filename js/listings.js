@@ -21,3 +21,11 @@ export const OFFERS = [
 export const TOWN_EVENTS = [
   { id: 'demo-ev', title: 'ഡെമോ: മണ്ണാർക്കാട് പരിപാടി ഇങ്ങനെ കാണും', date: 'today', time: '18:00', place: 'busstand', icon: '🎉', demo: true },
 ];
+
+// ---- Shop owners who post their own offers ----
+// Align Media verifies a shop, then makes a signed "shop code" for its owner on admin.html.
+// ALIGN_PUB is the public half of Align Media's key (made once on admin.html at the office).
+// Until it is set, only the code DEMO works, as a demo on Align Media's own shop.
+export const ALIGN_PUB = null;
+// Codes or offers Align Media has taken down (by code id or offer id).
+export const REMOVED = [];

@@ -5,7 +5,7 @@ import { SKIN, TOPS, BOTTOMS, FEET, HAIR, HAIR_W, AGES, AGES_W, topsFor, botsFor
 import { buildRoom } from './interior.js';
 import * as Net from './net.js';
 import { CATS, catOf, Wallet, QUIZ, todaysMissions } from './shops.js';
-import { PINS, LISTINGS, ADDED, OFFERS, TOWN_EVENTS } from './listings.js';
+import { PINS, LISTINGS, ADDED, OFFERS, TOWN_EVENTS, ALIGN_PUB, REMOVED } from './listings.js';
 
 const $ = id => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches;
@@ -245,7 +245,7 @@ async function startGame(townId) {
   connectNet();
   Net.fetchRatings(town.id).then(r => ratings = r);
   addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
-  window.__nv = { me, W, vehicles, npcs, remotes, cam, sky, enterShop, leaveShop, buy, openSky: () => enterSky(), skyGo, setWaypoint, startJob, joinEvent, eatBite, drive };
+  window.__nv = { me, W, vehicles, npcs, remotes, cam, sky, enterShop, leaveShop, buy, openSky: () => enterSky(), skyGo, setWaypoint, startJob, joinEvent, eatBite, drive, lp: (x, y) => longPressAt(x, y), offers: () => liveOffers, input };
   renderer.setAnimationLoop(frame);
   setInterval(tickSlow, 1000);
   handleEventLink();
@@ -426,13 +426,15 @@ function setupInput() {
   // joystick (walking)
   const joy = $('joy'), knob = $('joyKnob'); let jid = null, jc = [0, 0];
   joy.addEventListener('pointerdown', e => { jid = e.pointerId; joy.setPointerCapture(jid); const r = joy.getBoundingClientRect(); jc = [r.left + r.width / 2, r.top + r.height / 2]; move(e); });
-  const move = e => { if (e.pointerId !== jid) return; let dx = e.clientX - jc[0], dy = e.clientY - jc[1]; const L = Math.hypot(dx, dy), m = 60; if (L > m) { dx *= m / L; dy *= m / L; } knob.style.transform = `translate(${dx}px,${dy}px)`; input.x = dx / m; input.y = -dy / m; };
+  const move = e => { if (e.pointerId !== jid) return; let dx = e.clientX - jc[0], dy = e.clientY - jc[1]; const L = Math.hypot(dx, dy), m = 60; input.joyFull = L > m * 1.15; if (L > m) { dx *= m / L; dy *= m / L; } knob.style.transform = `translate(${dx}px,${dy}px)`; knob.classList.toggle('run', input.joyFull); input.x = dx / m; input.y = -dy / m; };
   joy.addEventListener('pointermove', move);
-  const up = e => { if (e.pointerId !== jid) return; jid = null; knob.style.transform = ''; input.x = input.y = 0; };
+  const up = e => { if (e.pointerId !== jid) return; jid = null; knob.style.transform = ''; knob.classList.remove('run'); input.joyFull = false; input.x = input.y = 0; };
   joy.addEventListener('pointerup', up); joy.addEventListener('pointercancel', up);
   // camera drag / pinch / wheel on the canvas; in the sky view the same touches pan and zoom the map
   const cv = $('c'); const pts = new Map(); let downAt = null, moved = 0;
-  cv.addEventListener('pointerdown', e => { pts.set(e.pointerId, [e.clientX, e.clientY]); cv.setPointerCapture(e.pointerId); resumeAudio(); downAt = [e.clientX, e.clientY, performance.now()]; moved = 0; });
+  let lpT = 0; const lpClear = () => { clearTimeout(lpT); lpT = 0; };
+  cv.addEventListener('pointerdown', e => { pts.set(e.pointerId, [e.clientX, e.clientY]); cv.setPointerCapture(e.pointerId); resumeAudio(); downAt = [e.clientX, e.clientY, performance.now()]; moved = 0;
+    lpClear(); if (pts.size === 1 && !sky.on) { const at = [e.clientX, e.clientY]; lpT = setTimeout(() => { lpT = 0; if (moved < 12 && pts.size === 1) longPressAt(at[0], at[1]); }, 650); } });
   cv.addEventListener('pointermove', e => {
     const p = pts.get(e.pointerId); if (!p) return;
     if (pts.size === 2) {
@@ -445,15 +447,20 @@ function setupInput() {
     else { cam.yaw -= dx * 0.006; cam.pitch = clamp(cam.pitch + dy * 0.004, me.room ? 0.05 : 0.08, 1.3); cam.lastDrag = performance.now(); }
     pts.set(e.pointerId, [e.clientX, e.clientY]);
   });
-  const cup = e => { pts.delete(e.pointerId); if (sky.on && downAt && moved < 12 && performance.now() - downAt[2] < 600 && !pts.size) skyTap(e.clientX, e.clientY); downAt = null; };
-  cv.addEventListener('pointerup', cup); cv.addEventListener('pointercancel', e => { pts.delete(e.pointerId); downAt = null; });
+  const cup = e => { lpClear(); pts.delete(e.pointerId); if (sky.on && downAt && moved < 12 && performance.now() - downAt[2] < 600 && !pts.size) skyTap(e.clientX, e.clientY); downAt = null; };
+  cv.addEventListener('pointerup', cup); cv.addEventListener('pointercancel', e => { lpClear(); pts.delete(e.pointerId); downAt = null; });
   cv.addEventListener('wheel', e => { const k = 1 + e.deltaY * 0.001; if (sky.on) skyZoom(k); else zoomCam(k); }, { passive: true });
   $('minimap').addEventListener('click', () => enterSky());
   // buttons
   const hold = (el, down, upf) => { el.addEventListener('pointerdown', e => { e.preventDefault(); el.setPointerCapture(e.pointerId); down(); }); const u = () => upf(); el.addEventListener('pointerup', u); el.addEventListener('pointercancel', u); };
   $('bVeh').onclick = vehButton; $('bHorn').onclick = horn;
   hold($('bMic'), micDown, micUp);
-  hold($('bRun'), () => { input.run = true; $('bRun').classList.add('on'); }, () => { input.run = false; $('bRun').classList.remove('on'); });
+  { // run button: tap = run stays on (tap again to walk), hold = run while held
+    const b = $('bRun'); let t0 = 0, was = false;
+    b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); t0 = performance.now(); was = !!input.runLock; input.run = true; b.classList.add('on'); });
+    const u = () => { if (!input.run) return; input.run = false; if (performance.now() - t0 < 320) { input.runLock = !was; toast(input.runLock ? '🏃 ഓട്ടം ഓൺ' : '🚶 നടത്തം'); } else input.runLock = false; b.classList.toggle('on', !!input.runLock); };
+    b.addEventListener('pointerup', u); b.addEventListener('pointercancel', u);
+  }
   hold($('pGas'), () => { input.gas = 1; $('pGas').classList.add('on'); }, () => { input.gas = 0; $('pGas').classList.remove('on'); });
   hold($('pBrake'), () => { input.brake = 1; $('pBrake').classList.add('on'); }, () => { input.brake = 0; $('pBrake').classList.remove('on'); });
   hold($('sL'), () => { input.sl = 1; $('sL').classList.add('on'); }, () => { input.sl = 0; $('sL').classList.remove('on'); });
@@ -464,7 +471,7 @@ function setupInput() {
   $('bChat').onclick = openChat; $('bRace').onclick = racePanel; $('bBus').onclick = busPanel;
   $('bShare').onclick = sharePanel; $('bMenu').onclick = menuPanel; $('panelX').onclick = closePanel;
   $('bSky').onclick = () => enterSky(); $('bEvent').onclick = eventPanel; $('bOffer').onclick = () => offerPanel(); $('bMission').onclick = missionPanel; $('bJob').onclick = jobPanel;
-  $('bEat').onclick = eatBite;
+  $('bEat').onclick = eatBite; $('bAddShop').onclick = () => myShopHere();
   $('wpX').onclick = () => { if (me.job) { endJob(); toast('ജോലി നിർത്തി'); } else clearWaypoint(); };
   $('panel').addEventListener('pointerdown', e => { if (e.target === $('panel')) closePanel(); });
   $('chatSend').onclick = sendChat;
@@ -480,7 +487,7 @@ function readInput() {
   if (k.has('KeyW') || k.has('ArrowUp')) y = 1; if (k.has('KeyS') || k.has('ArrowDown')) y = -1;
   if (k.has('KeyA') || k.has('ArrowLeft')) x = -1; if (k.has('KeyD') || k.has('ArrowRight')) x = 1;
   if (me.veh) { if (input.gas) y = 1; else if (input.brake) y = -1; }
-  return { x, y, run: input.run || k.has('ShiftLeft') || k.has('ShiftRight'), brake: k.has('Space') };
+  return { x, y, run: input.run || input.runLock || input.joyFull || k.has('ShiftLeft') || k.has('ShiftRight'), brake: k.has('Space') };
 }
 
 // ---------- the steering on screen: each vehicle has its own ----------
@@ -819,11 +826,57 @@ function updateSkyTags() {
   }
   const me3 = myXZ(); v3.set(me3.x, 0, me3.z).project(camera); const mk = $('skyMeDot'); mk.style.transform = `translate(${(v3.x * 0.5 + 0.5) * w}px,${(-v3.y * 0.5 + 0.5) * h}px) translate(-50%,-50%)`;
 }
-// a shop owner standing anywhere can send that exact spot to Align Media
-function myShopHere(x, z) {
+// a shop owner can add their shop: from the ➕ button (where they stand), the menu, the sky map,
+// or by long-pressing an empty spot. Details go to Align Media on WhatsApp; Align Media verifies first.
+const MS_TYPES = [['hotel', 'ഹോട്ടൽ'], ['thattukada', 'തട്ടുകട'], ['tea', 'ചായക്കട'], ['bakery', 'ബേക്കറി'], ['restaurant', 'റെസ്റ്റോറന്റ്'], ['juice', 'ജ്യൂസ് / കൂൾബാർ'], ['textile', 'തുണിക്കട'], ['mobile', 'മൊബൈൽ ഷോപ്പ്'], ['medical', 'മെഡിക്കൽ സ്റ്റോർ'], ['super', 'സൂപ്പർ മാർക്കറ്റ്'], ['jewellery', 'ജ്വല്ലറി'], ['hardware', 'ഹാർഡ്‌വെയർ'], ['electrical', 'ഇലക്ട്രിക്കൽസ്'], ['footwear', 'ഫൂട്ട്‌വെയർ'], ['fancy', 'ഫാൻസി സ്റ്റോർ'], ['barber', 'ബാർബർ / ബ്യൂട്ടി പാർലർ'], ['studio', 'സ്റ്റുഡിയോ'], ['media', 'ഓഫീസ് / സർവീസ്'], ['other', 'മറ്റുള്ളവ']];
+let myShopPin = null, myShopGhost = null;
+function myShopSaved() { try { return JSON.parse(localStorage.getItem('nv_myshop') || 'null'); } catch { return null; } }
+function showMyShopGhost() {
+  const m = myShopSaved(); if (myShopGhost) { scene.remove(myShopGhost); myShopGhost = null; } if (!m) return;
+  myShopGhost = labelSprite('🏪 ' + m.name + ' • പരിശോധനയിൽ', 'rgba(255,255,255,.92)', '#3a3a3a');
+  myShopGhost.scale.set(9, 2.25, 1); myShopGhost.position.set(m.x, 5.2, m.z); scene.add(myShopGhost);
+}
+function placePin(x, z) {
+  if (!myShopPin) { myShopPin = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 30, 12, 1, true), new THREE.MeshBasicMaterial({ color: '#2ec4b6', transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide })); scene.add(myShopPin); }
+  myShopPin.position.set(x, 15, z); myShopPin.visible = true;
+}
+// long-press on the ground while walking: add my shop at that spot
+function longPressAt(cx, cy) {
+  if (sky.on || me.veh || me.room || me.race || !$('panel').classList.contains('hidden')) return;
+  _ndc.set(cx / innerWidth * 2 - 1, -(cy / innerHeight) * 2 + 1); _ray.setFromCamera(_ndc, camera);
+  if (!_ray.ray.intersectPlane(_plane, _hit)) return;
+  const x = _hit.x, z = _hit.z; navigator.vibrate?.(25);
+  const q = W.roadDist(x, z); if (q.road && q.d < 0.5) { toast('ഇത് റോഡാണ്. റോഡിന്റെ സൈഡിലുള്ള സ്ഥലത്ത് അമർത്തിപ്പിടിക്കൂ'); return; }
+  if (W.inRiver(x, z)) { toast('ഇത് പുഴയാണ് 🙂'); return; }
+  myShopHere(x, z, 'press');
+}
+function myShopHere(x, z, how) {
   const p = x === undefined ? myXZ() : { x, z }; const [lat, lon] = toLatLon(p.x, p.z);
-  const txt = `നാട്ടുവഴി ഗെയിം: എന്റെ കട ഇവിടെ ചേർക്കണം\nസ്ഥലം: ${lat.toFixed(6)}, ${lon.toFixed(6)}\nകടയുടെ പേര്: \nഎന്ത് കടയാണ്: \nബോർഡിന്റെയും കടയുടെയും ഫോട്ടോകൾ ഇതോടൊപ്പം അയക്കുന്നു.`;
-  openPanel(`<h2>🏪 ഇവിടെ എന്റെ കട</h2><p class="muted">ഈ സ്ഥലവും കടയുടെ വിവരവും അലൈൻ മീഡിയക്ക് വാട്‌സ്ആപ്പിൽ പോകും. അവർ ഉറപ്പ് വരുത്തിയ ശേഷം കട ഗെയിമിൽ വരും.</p><div class="list"><a class="lrow" target="_blank" rel="noopener" href="https://wa.me/${ALIGN_WA}?text=${encodeURIComponent(txt)}"><span>വാട്‌സ്ആപ്പിൽ അയക്കാം</span><b>💬</b></a></div>`);
+  placePin(p.x, p.z);
+  const near = W.shops.filter(s => !s.mine && Math.hypot(s.x - p.x, s.z - p.z) < 10).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
+  const prev = myShopSaved();
+  const where = how === 'press' ? 'നിങ്ങൾ അമർത്തിയ സ്ഥലം' : x === undefined ? 'നിങ്ങൾ ഇപ്പോൾ നിൽക്കുന്ന സ്ഥലം' : 'മാപ്പിൽ തൊട്ട സ്ഥലം';
+  openPanel(`<h2>➕ എന്റെ കട ചേർക്കാം</h2>
+  <div class="msStep"><b>1</b><div><div>സ്ഥലം: ${where} <span class="muted small">(നീല തൂൺ)</span></div><div class="muted small">വേറെ സ്ഥലമാണെങ്കിൽ: ഇത് അടച്ച്, നിലത്ത് ആ സ്ഥലത്ത് വിരൽ അമർത്തിപ്പിടിക്കൂ. അല്ലെങ്കിൽ 🗺️ മാപ്പിൽ തൊടൂ.</div>${near ? `<div class="muted small">അടുത്തുള്ള കട: ${esc(shopNm(near))}. അത് നിങ്ങളുടേതാണെങ്കിൽ പേര് താഴെ എഴുതൂ, ഞങ്ങൾ ശരിയാക്കാം.</div>` : ''}</div></div>
+  <div class="msStep"><b>2</b><div class="grow"><input id="msName" class="msIn" maxlength="40" placeholder="കടയുടെ പേര്" value="${esc(prev?.name || '')}"><select id="msType" class="msIn">${MS_TYPES.map(([k, ml]) => `<option value="${k}"${prev?.type === k ? ' selected' : ''}>${ml}</option>`).join('')}</select></div></div>
+  <div class="msStep"><b>3</b><div class="grow"><label class="msPhoto"><input id="msPhoto" type="file" accept="image/*" hidden><span id="msPhotoTxt">📷 ബോർഡിന്റെ ഫോട്ടോ എടുക്കാം</span></label><img id="msPrev" class="hidden"></div></div>
+  <div class="msStep"><b>4</b><div class="grow"><a id="msSend" class="msSend" target="_blank" rel="noopener" href="#">💬 അലൈൻ മീഡിയക്ക് വാട്‌സ്ആപ്പിൽ അയക്കാം</a><button id="msShare" class="msShare hidden">📷 ഫോട്ടോയും അയക്കാം</button><div class="muted small">അലൈൻ മീഡിയ കട ഉറപ്പ് വരുത്തിയാൽ കട എല്ലാവർക്കും ഗെയിമിൽ കാണാം, നിങ്ങൾക്ക് ഒരു ഷോപ്പ് കോഡും കിട്ടും. അതുവരെ നിങ്ങൾക്ക് മാത്രം "പരിശോധനയിൽ" എന്ന് കാണും.</div></div></div>`);
+  let photo = null;
+  const typeMl = () => (MS_TYPES.find(t => t[0] === $('msType').value) || MS_TYPES[0])[1];
+  const text = () => `നാട്ടുവഴി ഗെയിം: എന്റെ കട ചേർക്കണം\nകടയുടെ പേര്: ${$('msName').value.trim()}\nഎന്ത് കടയാണ്: ${typeMl()}\nസ്ഥലം: ${lat.toFixed(6)}, ${lon.toFixed(6)}\nhttps://maps.google.com/?q=${lat.toFixed(6)},${lon.toFixed(6)}\nഗെയിമിലെ പേര്: ${profile.n || ''}\nബോർഡിന്റെ ഫോട്ടോ ഇതോടൊപ്പം അയക്കുന്നു.`;
+  const sync = () => { $('msSend').href = `https://wa.me/${ALIGN_WA}?text=${encodeURIComponent(text())}`; };
+  $('msName').oninput = sync; $('msType').onchange = sync; sync();
+  $('msPhoto').onchange = e => {
+    photo = e.target.files?.[0] || null; if (!photo) return;
+    const im = $('msPrev'); im.src = URL.createObjectURL(photo); im.classList.remove('hidden'); $('msPhotoTxt').textContent = '📷 ഫോട്ടോ മാറ്റാം';
+    if (navigator.canShare?.({ files: [photo] })) $('msShare').classList.remove('hidden');
+  };
+  $('msSend').onclick = e => {
+    const name = $('msName').value.trim(); if (!name) { e.preventDefault(); $('msName').focus(); toast('കടയുടെ പേര് എഴുതൂ'); return; }
+    localStorage.setItem('nv_myshop', JSON.stringify({ name, type: $('msType').value, x: p.x, z: p.z, at: Date.now() })); showMyShopGhost();
+    toast(photo ? 'വാട്‌സ്ആപ്പിൽ അയച്ച ശേഷം ഫോട്ടോയും അയക്കൂ' : 'വാട്‌സ്ആപ്പിൽ ബോർഡിന്റെ ഫോട്ടോയും ചേർക്കൂ');
+  };
+  $('msShare').onclick = () => { if (photo) navigator.share({ files: [photo], text: $('msName').value.trim() + ' • ' + typeMl() }).catch(() => {}); };
 }
 
 // ================= WAYPOINT =================
@@ -912,18 +965,26 @@ function placeAt(ref) {
   if (Array.isArray(ref)) { const [x, z] = toXZ(ref[0], ref[1]); return { x, z, ml: '' }; }
   const p = W.places.find(q => q.id === ref) || W.shops.find(q => q.id === ref); return p ? { x: p.x, z: p.z, ml: p.ml } : null;
 }
-function setupOffers() {
+const offerBoards = [];
+function buildOffers() {
   const today = ymd();
-  liveOffers = OFFERS.filter(o => o.from <= today && today <= o.to).map(o => {
-    const shopObj = W.shops.find(s => s.id === o.shop); if (!shopObj) return null;
+  const all = [...OFFERS, ...ownOffers()].filter(o => !REMOVED.includes(o.id) && !(o.code && REMOVED.includes(o.code)));
+  liveOffers = all.filter(o => o.from <= today && today <= o.to).map(o => {
+    const shopObj = (o.shop && W.shops.find(s => s.id === o.shop)) || (o.own ? { id: 'own:' + o.code, ml: o.shopName, en: o.shopName, x: o.x, z: o.z, door: [o.x, o.z], h: 6 } : null); if (!shopObj) return null;
     const at = shopObj.door ? { x: shopObj.door[0], z: shopObj.door[1] } : { x: shopObj.x, z: shopObj.z };
-    return { ...o, shopObj, at };
-  }).filter(Boolean).sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0));
+    return { ...o, shop: shopObj.id, shopObj, at };
+  }).filter(Boolean).sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0) || (b.own ? 1 : 0) - (a.own ? 1 : 0));
   // a "special offer" board above each shop that has one; the featured slot gets a bigger gold board
+  for (const b of offerBoards.splice(0)) { scene.remove(b); const i = offerSprites.indexOf(b); if (i >= 0) offerSprites.splice(i, 1); }
+  const done = new Set();
   for (const o of liveOffers) {
+    if (done.has(o.shop)) continue; done.add(o.shop);
     const spr = labelSprite(o.featured ? '⭐ സ്പെഷ്യൽ ഓഫർ' : '🏷️ സ്പെഷ്യൽ ഓഫർ', o.featured ? '#ffc93c' : '#ff8c42', '#111');
-    const sc = o.featured ? 1.35 : 1; spr.scale.set(7 * sc, 1.75 * sc, 1); spr.position.set(o.at.x, (o.shopObj.h || 6) + 4.5, o.at.z); spr.userData.bob = Math.random() * 6; scene.add(spr); offerSprites.push(spr);
+    const sc = o.featured ? 1.35 : 1; spr.scale.set(7 * sc, 1.75 * sc, 1); spr.position.set(o.at.x, (o.shopObj.h || 6) + 4.5, o.at.z); spr.userData.bob = Math.random() * 6; scene.add(spr); offerSprites.push(spr); offerBoards.push(spr);
   }
+}
+function setupOffers() {
+  buildOffers(); showMyShopGhost(); checkOwner();
   // today's programmes: a sign, a light beam and a small crowd at the place
   todaysEvents().forEach((e, k) => {
     if (!e.at) return; const spr = labelSprite(`${e.icon || '🎉'} ${e.title} • ${e.time || ''}`, '#ff4fa3', '#fff'); spr.scale.set(12, 1.8, 1); spr.position.set(e.at.x, 10, e.at.z); scene.add(spr); offerSprites.push(spr);
@@ -950,11 +1011,73 @@ function checkOffers() {
   if (best) { offerSeen.add(best.id); showOfferToast(best); }
 }
 function offerLine(o) { return `${esc(o.title)}${o.price ? ` <b class="price">${esc(o.price)}</b>` : ''}`; }
+// ---- verified shop owners post their own offers ----
+// A shop code is made by Align Media on admin.html and signed with Align Media's key; the game checks the signature.
+const b64u = t => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((t.length + 3) % 4)), c => c.charCodeAt(0));
+const fromLatLon = (lat, lon) => ({ x: (lon - ORIGIN.lon) * 111320 * Math.cos(lat * Math.PI / 180), z: (ORIGIN.lat - lat) * 110574 });
+const owner = () => { try { return JSON.parse(localStorage.getItem('nv_owner') || 'null'); } catch { return null; } };
+function ownOffers() { const o = owner(); if (!o) return []; try { return JSON.parse(localStorage.getItem('nv_myoffers') || '[]').filter(x => x.code === o.c); } catch { return []; } }
+async function checkShopCode(raw) {
+  const code = (raw || '').trim().replace(/\s+/g, '');
+  if (/^DEMO$/i.test(code)) { const s = W.shops.find(s => s.id === 'align'); if (!s) return null; return { c: 'DEMO', id: 'align', n: shopNm(s), demo: true, x: s.door[0], z: s.door[1] }; }
+  if (!ALIGN_PUB || !crypto.subtle) return null;
+  try {
+    const [tag, body, sig] = code.split('.'); if (tag !== 'NV1' || !body || !sig) return null;
+    const key = await crypto.subtle.importKey('jwk', ALIGN_PUB, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+    if (!await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, b64u(sig), new TextEncoder().encode(body))) return null;
+    const d = JSON.parse(new TextDecoder().decode(b64u(body))); if (REMOVED.includes(d.c)) return null;
+    const s = d.id && W.shops.find(s => s.id === d.id); const p = s ? { x: s.door ? s.door[0] : s.x, z: s.door ? s.door[1] : s.z } : fromLatLon(+d.la, +d.lo);
+    return { ...d, ...p, id: s ? s.id : '' };
+  } catch { return null; }
+}
+async function checkOwner() { const o = owner(); if (o && !(await checkShopCode(o.code))) { localStorage.removeItem('nv_owner'); buildOffers(); } }
+function ownerPanel() {
+  const o = owner();
+  if (!o) {
+    openPanel(`<h2>🔑 ഷോപ്പ് കോഡ്</h2><p class="muted">അലൈൻ മീഡിയ നിങ്ങളുടെ കട ഉറപ്പ് വരുത്തിയാൽ വാട്‌സ്ആപ്പിൽ ഒരു ഷോപ്പ് കോഡ് തരും. അത് ഇവിടെ ഇട്ടാൽ നിങ്ങളുടെ കടയിലെ ഓഫറുകൾ നിങ്ങൾക്ക് തന്നെ ഇടാം.</p>
+      <textarea id="ocIn" class="msIn" rows="3" placeholder="ഷോപ്പ് കോഡ് ഇവിടെ പേസ്റ്റ് ചെയ്യൂ"></textarea><button id="ocGo" class="msSend">ഉറപ്പിക്കാം</button>
+      <p class="muted small">ഷോപ്പ് കോഡ് ഇല്ലേ? ആദ്യം കട ചേർക്കൂ.</p><div class="list"><button id="ocAdd" class="lrow"><span>➕ എന്റെ കട ചേർക്കാം</span><b>🏪</b></button></div>
+      ${ALIGN_PUB ? '' : '<p class="muted small">ടെസ്റ്റിന്: DEMO എന്ന് ടൈപ്പ് ചെയ്താൽ അലൈൻ മീഡിയയുടെ കടയിൽ ഡെമോ ഓഫർ ഇട്ട് നോക്കാം.</p>'}`);
+    $('ocAdd').onclick = () => myShopHere();
+    $('ocGo').onclick = async () => {
+      const v = $('ocIn').value; $('ocGo').textContent = 'നോക്കുന്നു…'; const d = await checkShopCode(v);
+      if (!d) { $('ocGo').textContent = 'ഉറപ്പിക്കാം'; toast('ഈ കോഡ് ശരിയല്ല. അലൈൻ മീഡിയയോട് ചോദിക്കൂ'); return; }
+      localStorage.setItem('nv_owner', JSON.stringify({ code: v.trim().replace(/\s+/g, ''), c: d.c, id: d.id, n: d.n, x: d.x, z: d.z, demo: !!d.demo })); sfx.win?.(); toast('✔️ ' + d.n + ': നിങ്ങളുടെ കട ഉറപ്പായി'); ownerPanel();
+    };
+    return;
+  }
+  const today = ymd(), wk = new Date(Date.now() + 7 * 864e5); const to7 = `${wk.getFullYear()}-${String(wk.getMonth() + 1).padStart(2, '0')}-${String(wk.getDate()).padStart(2, '0')}`;
+  const mine = ownOffers();
+  openPanel(`<h2>🏷️ ${esc(o.n)}: എന്റെ ഓഫറുകൾ</h2>${o.demo ? '<p class="muted small">ഡെമോ കോഡ്: ഈ ഓഫറുകൾ ഡെമോ ആയി കാണിക്കും.</p>' : ''}
+    <div class="list">${mine.map(x => `<div class="offer"><div class="grow"><div class="ot">${esc(x.title)}${x.price ? ' • ' + esc(x.price) : ''}</div><div class="muted small">${dateMl(x.from)} മുതൽ ${dateMl(x.to)} വരെ${x.to < today ? ' • കഴിഞ്ഞു' : ''}</div></div><div class="obtn"><button data-del="${x.id}">🗑️ മാറ്റാം</button></div></div>`).join('') || '<p class="muted small">ഇതുവരെ ഓഫറുകൾ ഇട്ടിട്ടില്ല.</p>'}</div>
+    <h3>പുതിയ ഓഫർ ഇടാം</h3>
+    <input id="ofT" class="msIn" maxlength="60" placeholder="ഓഫർ (ഉദാ: മൊബൈൽ കേസ് എല്ലാം)">
+    <input id="ofP" class="msIn" maxlength="20" placeholder="വില (ഉദാ: ₹50) അല്ലെങ്കിൽ 20% കുറവ്">
+    <div class="msRow"><label>മുതൽ<input id="ofF" type="date" class="msIn" value="${today}" min="${today}"></label><label>വരെ<input id="ofTo" type="date" class="msIn" value="${to7}" min="${today}"></label></div>
+    <label class="msPhoto"><input id="ofPh" type="file" accept="image/*" hidden><span id="ofPhT">📷 ഓഫറിന്റെ ഫോട്ടോ (വേണമെങ്കിൽ)</span></label><img id="ofPrev" class="hidden">
+    <label class="msChk"><input id="ofOk" type="checkbox"> ഇത് എന്റെ കടയിലെ യഥാർത്ഥ ഓഫറാണ്</label>
+    <button id="ofGo" class="msSend">ഓഫർ ഇടാം 🏷️</button>
+    <p class="muted small">ഇട്ട ഉടൻ കടയുടെ മുകളിൽ "സ്പെഷ്യൽ ഓഫർ" ബോർഡ് വരും, അടുത്ത് വരുന്നവർക്ക് ഓഫർ കാർഡും. തെറ്റായ ഓഫറുകൾ അലൈൻ മീഡിയ എടുത്ത് മാറ്റും.</p>
+    <div class="list"><button id="ofOut" class="lrow"><span>ഷോപ്പ് കോഡ് മാറ്റാം</span><b>🔑</b></button></div>`);
+  let photo = '';
+  $('ofPh').onchange = e => { const f = e.target.files?.[0]; if (!f) return; const im = new Image(); im.onload = () => { const c = document.createElement('canvas'), k = Math.min(1, 480 / Math.max(im.width, im.height)); c.width = im.width * k; c.height = im.height * k; c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); photo = c.toDataURL('image/jpeg', 0.7); $('ofPrev').src = photo; $('ofPrev').classList.remove('hidden'); $('ofPhT').textContent = '📷 ഫോട്ടോ മാറ്റാം'; }; im.src = URL.createObjectURL(f); };
+  $('ofGo').onclick = () => {
+    const title = $('ofT').value.trim(), price = $('ofP').value.trim(), from = $('ofF').value || today, to = $('ofTo').value || to7;
+    if (!title) { toast('ഓഫർ എന്താണെന്ന് എഴുതൂ'); $('ofT').focus(); return; }
+    if (to < from) { toast('തീയതി ശരിയാക്കൂ'); return; }
+    if (!$('ofOk').checked) { toast('ഇത് യഥാർത്ഥ ഓഫറാണെന്ന് ടിക്ക് ചെയ്യൂ'); return; }
+    const list = JSON.parse(localStorage.getItem('nv_myoffers') || '[]');
+    list.unshift({ id: 'own-' + Date.now().toString(36), own: true, code: o.c, shop: o.id || '', shopName: o.n, x: o.x, z: o.z, title, price, photo, from, to, demo: !!o.demo, by: ACC.pid });
+    localStorage.setItem('nv_myoffers', JSON.stringify(list.slice(0, 30))); buildOffers(); sfx.coin(); toast('✔️ ഓഫർ ഇട്ടു'); ownerPanel();
+  };
+  $('panelBody').querySelectorAll('[data-del]').forEach(b => b.onclick = () => { const list = JSON.parse(localStorage.getItem('nv_myoffers') || '[]').filter(x => x.id !== b.dataset.del); localStorage.setItem('nv_myoffers', JSON.stringify(list)); buildOffers(); ownerPanel(); });
+  $('ofOut').onclick = () => { localStorage.removeItem('nv_owner'); buildOffers(); ownerPanel(); };
+}
 function showOfferToast(o) {
   const el = $('offerToast'); sfx.bell?.();
   el.className = o.featured ? 'feat' : '';
   el.innerHTML = `<div class="oh"><b>${o.featured ? '⭐' : '🏷️'} സ്പെഷ്യൽ ഓഫർ</b><span class="real">${o.demo ? 'ഡെമോ' : 'കടയിലെ യഥാർത്ഥ ഓഫർ'}</span><button class="ox" id="oX">✕</button></div>
-    <div class="os">${esc(shopNm(o.shopObj))}</div><div class="ot">${offerLine(o)}</div><div class="muted small">${dateMl(o.to)} വരെ</div>
+    <div class="os">${esc(shopNm(o.shopObj))}</div>${o.photo ? `<img class="oph" src="${o.photo}">` : ''}<div class="ot">${offerLine(o)}</div><div class="muted small">${dateMl(o.to)} വരെ</div>
     <div class="ob"><button id="oSave" class="primary">${isSaved(o.id) ? '✔️ സേവ് ചെയ്തു' : 'ഓഫർ സേവ് ചെയ്യാം'}</button><button id="oAll">എല്ലാ ഓഫറുകളും</button></div>`;
   $('oX').onclick = hideOfferToast; $('oSave').onclick = () => { saveOffer(o); $('oSave').textContent = '✔️ സേവ് ചെയ്തു'; offerToastT = performance.now() + 2500; };
   $('oAll').onclick = () => { hideOfferToast(); offerPanel(); };
@@ -1388,13 +1511,13 @@ function updateFx(dt) {
 function menuPanel() {
   const bag = Object.entries(Wallet.bag());
   openPanel(`<div class="meRow"><img class="avatar" src="${avatarOf(profile)}"><div class="grow"><div class="meName">${esc(profile.n)}</div><div class="muted">നാട്: ${esc(homeName(profile.home))} • ${Wallet.get()} കോയിൻ • ${+localStorage.getItem('nv_pts') || 0} പോയിന്റ്</div></div></div>
-  <div class="list"><button id="mLook"><span>എന്റെ രൂപം മാറ്റാം</span><b>🧍</b></button><button id="mSky"><span>മാപ്പ് (ആകാശത്ത് നിന്ന്)</span><b>🗺️</b></button><button id="mMine"><span>ഇവിടെ എന്റെ കട</span><b>🏪</b></button><button id="mDrive"><span>ഡ്രൈവിംഗ്: ${MODE_ML[driveMode]}</span><b>🚗</b></button></div>
+  <div class="list"><button id="mLook"><span>എന്റെ രൂപം മാറ്റാം</span><b>🧍</b></button><button id="mSky"><span>മാപ്പ് (ആകാശത്ത് നിന്ന്)</span><b>🗺️</b></button><button id="mMine" class="hi"><span>➕ എന്റെ കട ചേർക്കാം</span><b>🏪</b></button><button id="mOwner"><span>🔑 ഷോപ്പ് കോഡ് ഉണ്ട്: എന്റെ ഓഫർ ഇടാം</span><b>🏷️</b></button><button id="mDrive"><span>ഡ്രൈവിംഗ്: ${MODE_ML[driveMode]}</span><b>🚗</b></button></div>
   <h3>ബാഗ്</h3><div class="muted">${bag.length ? bag.map(([k, n]) => esc(k) + ' ×' + n).join(' • ') : 'ഒന്നുമില്ല. കടകളിൽ കയറി വാങ്ങൂ.'}</div>
   <h3>അക്കൗണ്ട് കോഡ്</h3><div class="muted small">പുതിയ ഫോണിലേക്ക് മാറുമ്പോൾ ഈ കോഡ് വേണം. ആർക്കും കൊടുക്കരുത്.</div><div class="list"><button id="mCode"><span>കോഡ് കോപ്പി ചെയ്യാം</span><b>🔑</b></button></div>
   <h3>സഹായം</h3><div class="muted small">നടക്കാൻ: ഇടത് വട്ടം / WASD • ക്യാമറ: സ്ക്രീൻ വലിക്കൂ • പിഞ്ച് ചെയ്ത് സൂം ഔട്ട് ചെയ്താൽ മാപ്പ് • 🚗 വണ്ടി (E) • വണ്ടിയിൽ: സ്റ്റിയറിംഗ് വിരൽ കൊണ്ട് തിരിക്കൂ, വലത് പെഡൽ ഓടാൻ • 👁 ഡ്രൈവർ കാഴ്ച (C) • 📯 ഹോൺ (H) • 🎤 സംസാരിക്കാൻ അമർത്തിപ്പിടിക്കൂ (V) • 💬 ചാറ്റ് (T) • 🏁 റേസ് (R) • 🗺️ മാപ്പ് (M)</div>
   <div class="list" style="margin-top:12px"><button id="mHome"><span>ഹോം സ്ക്രീനിലേക്ക്</span><b>🏠</b></button></div>`);
   $('mLook').onclick = () => { location.href = location.pathname; };
-  $('mSky').onclick = () => enterSky(); $('mMine').onclick = () => myShopHere(); $('mDrive').onclick = () => { nextDriveMode(); menuPanel(); };
+  $('mSky').onclick = () => enterSky(); $('mMine').onclick = () => myShopHere(); $('mOwner').onclick = () => ownerPanel(); $('mDrive').onclick = () => { nextDriveMode(); menuPanel(); };
   $('mCode').onclick = () => navigator.clipboard?.writeText(Net.exportAccount()).then(() => toast('കോഡ് കോപ്പി ചെയ്തു. സുരക്ഷിതമായി വെക്കൂ'));
   $('mHome').onclick = () => location.href = location.pathname;
 }
@@ -1608,13 +1731,13 @@ function frame() {
       if (len > 0.05) {
         const camF = new THREE.Vector3(-Math.sin(cam.yaw), 0, -Math.cos(cam.yaw)), camR = new THREE.Vector3(-camF.z, 0, camF.x);
         const dir = camF.multiplyScalar(iy).add(camR.multiplyScalar(ix)).normalize();
-        const run = inp.run && me.energy > 1 && !R; spd = (run ? 8.5 : R ? 2.2 : 4.3) * len; if (run) me.energy = Math.max(0, me.energy - dt * 6);
+        const run = inp.run && !R; spd = (run ? (me.energy > 1 ? 9.5 : 6.8) : R ? 2.2 : 4.6) * len; if (run) me.energy = Math.max(0, me.energy - dt * 3);
         const nx = me.pos.x + dir.x * spd * dt, nz = me.pos.z + dir.z * spd * dt;
         if (R || !blockedByWater(nx, nz)) { me.pos.x = nx; me.pos.z = nz; }
         me.yaw = lerpA(me.yaw, Math.atan2(dir.x, dir.z), Math.min(1, dt * 12));
       } else me.energy = Math.min(100, me.energy + dt * 1.5);
       if (R) R.collide(me.pos, 0.35); else collide(me.pos, 0.4, 1);
-      me.anim = spd / 8.5; me.phase += dt * (3 + spd * 1.6);
+      me.anim = spd / 9.5; me.phase += dt * (3 + spd * 1.6);
       me.char.position.copy(me.pos); me.char.rotation.y = me.yaw; animateCharacter(me.char, me.phase, Math.min(1, spd / 4.3), false, t);
     }
     updateEngine(0);
