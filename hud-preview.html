@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="ml">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0b1530">
+<title>നാട്ടുവഴി — നമ്മുടെ നാട്, നമ്മുടെ ഗെയിം</title>
+<meta name="claude:search" content="A 3D low-poly browser game set in a Kerala town, Mannarkkad. You walk, drive cars, autos and bikes, ride buses, race through town checkpoints, enter local shops to buy with in-game coins and give 1 to 5 stars. Malayalam interface, works on phone and computer. Open-world town driving game.">
+<script type="x-off">try{localStorage.setItem("_t","1");localStorage.removeItem("_t")}catch(e){const m=new Map();Object.defineProperty(window,"localStorage",{value:{getItem:k=>m.has(k)?m.get(k):null,setItem:(k,v)=>m.set(k,String(v)),removeItem:k=>m.delete(k),clear:()=>m.clear(),key:i=>[...m.keys()][i]??null,get length(){return m.size}}})}</script>
+<meta name="description" content="മണ്ണാർക്കാട്ടിൽ കൂട്ടുകാരുമായി ഒരുമിച്ച് കളിക്കാം: വണ്ടി ഓടിക്കാം, റേസ് ചെയ്യാം, സംസാരിക്കാം. ഇൻസ്റ്റാൾ വേണ്ട.">
+<meta property="og:title" content="നാട്ടുവഴി — മണ്ണാർക്കാട്ടിൽ ഒരുമിച്ച് കളിക്കാം">
+<meta property="og:description" content="ലിങ്ക് തുറക്കൂ, പേര് ഇടൂ, കളിക്കൂ. വണ്ടി, റേസ്, വോയിസ് ചാറ്റ്.">
+<meta property="og:image" content="https://wowcraftsmkd-wq.github.io/naattuvazhi/og.jpg">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:type" content="website"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%F0%9F%9B%BA%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anek+Malayalam:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script type="x-off" type="importmap">{ "imports": { "three": "./vendor/three.js" } }</script>
+<style>#home,#loading,#panel,#skyUi,#speed,#drive,#pedals{display:none!important} body{background:url(og.jpg) center/cover} #c{display:none}</style><script>if(location.hash=="#d")document.addEventListener("DOMContentLoaded",()=>document.body.classList.add("drawer"))</script></head>
+<body>
+<canvas id="c"></canvas>
+<div id="tags"></div>
+
+<!-- Loading -->
+<div id="loading" class="screen"><div class="brand"><div class="logo">നാട്ടുവഴി</div><div class="sub" id="loadMsg">നാട് ഒരുക്കുന്നു…</div><div class="bar"><i id="loadBar"></i></div></div></div>
+
+<!-- Home -->
+<div id="home" class="screen hidden">
+  <div class="homeWrap">
+    <header><div class="logo">നാട്ടുവഴി</div><div class="sub">നമ്മുടെ നാട്, നമ്മുടെ ഗെയിം</div></header>
+
+    <section id="create" class="card hidden">
+      <h2>നിങ്ങളുടെ അക്കൗണ്ട്</h2>
+      <p class="muted">ഒരു ഫോണിൽ ഒരു അക്കൗണ്ട്. പേര് ഒരിക്കൽ ഇട്ടാൽ എന്നും അതുതന്നെ.</p>
+      <div class="photoRow">
+        <label class="avatarPick"><img id="cAvatar" alt=""><span id="cAvatarHint">ഫോട്ടോ</span><input id="cPhoto" type="file" accept="image/*" hidden></label>
+        <div class="grow">
+          <input id="cName" maxlength="18" placeholder="നിങ്ങളുടെ പേര്" autocomplete="nickname">
+          <select id="cHome"></select>
+          <div class="muted small">നിങ്ങളുടെ നാട്: നിങ്ങൾ നേടുന്ന പോയിന്റ് ഈ നാടിന്.</div>
+        </div>
+      </div>
+      <div id="cropBox" class="hidden"><canvas id="cropCv" width="240" height="240"></canvas><input id="cropZoom" type="range" min="1" max="3" step="0.01" value="1"><div class="muted small">വലിച്ച് നീക്കി മുഖം വട്ടത്തിനുള്ളിലാക്കൂ</div><button class="ghost" id="cPhotoRemove">ഫോട്ടോ മാറ്റുക</button></div>
+      <h3>നിങ്ങളുടെ രൂപം</h3>
+      <div class="lookBox"><canvas id="lookCv"></canvas><div class="muted small">വിരൽ കൊണ്ട് തിരിച്ച് നോക്കാം</div></div>
+      <div id="lookRows"></div>
+      <button id="cGo" class="primary big">അക്കൗണ്ട് ഉണ്ടാക്കി കയറാം</button>
+      <a class="small link" id="cRestore">പഴയ ഫോണിലെ അക്കൗണ്ട് കോഡ് ഉണ്ടോ?</a>
+    </section>
+
+    <section id="me" class="card hidden">
+      <div class="meRow"><img id="meAvatar" class="avatar" alt=""><div class="grow"><div id="meName" class="meName"></div><div id="meHome" class="muted"></div></div><div class="coins"><b id="meCoins">0</b> <span>കോയിൻ</span></div></div>
+      <h3>ഏത് നാട്ടിലേക്ക്?</h3>
+      <div id="towns" class="towns"></div>
+      <button id="play" class="primary big">മണ്ണാർക്കാട്ടിലേക്ക് കയറാം</button>
+      <div class="two"><a id="invite" class="wa" target="_blank" rel="noopener">വാട്‌സ്ആപ്പിൽ കൂട്ടുകാരെ വിളിക്കാം</a><button id="lookBtn" class="ghost">രൂപം മാറ്റാം</button></div>
+    </section>
+
+    <section class="card">
+      <h3>നാട് vs നാട്</h3>
+      <div id="lb" class="lb"><div class="muted small">പോയിന്റ് നില വരുന്നു…</div></div>
+    </section>
+
+    <section class="card how">
+      <h3>എങ്ങനെ കളിക്കാം</h3>
+      <ul>
+        <li>നടക്കാൻ ഇടതുവശത്തെ വട്ടം. ഫോണിൽ ഇടതുവശം വലിക്കൂ, കമ്പ്യൂട്ടറിൽ W A S D.</li>
+        <li>വണ്ടിയുടെ അടുത്ത് ചെന്ന് 🚗 അമർത്തിയാൽ കയറാം. ഓട്ടോ, കാർ, ബൈക്ക്, ജീപ്പ്.</li>
+        <li>കടയുടെ മുന്നിൽ ചെന്നാൽ "കയറാം" വരും. ചായ കുടിക്കാം, ഡ്രസ്സ് എടുക്കാം, സ്വർണം വാങ്ങാം, സ്റ്റാർ കൊടുക്കാം.</li>
+        <li>🎤 അമർത്തിപ്പിടിച്ചാൽ അടുത്തുള്ളവർ നിങ്ങളെ കേൾക്കും.</li>
+        <li>🏁 റേസ്, 🚌 ബസ് യാത്ര, 💬 ചാറ്റ്.</li>
+      </ul>
+      <div class="muted small credit">യഥാർത്ഥ മണ്ണാർക്കാടിന്റെ റോഡുകളും സ്ഥലങ്ങളും ആധാരമാക്കി. ഗെയിമിലെ കോയിൻ ഗെയിമിനുള്ളിൽ മാത്രം. <span class="am">Alignmedia</span></div>
+    </section>
+  </div>
+</div>
+
+<!-- HUD -->
+<div id="hud">
+  <div id="tl">
+    <div class="pill top"><img id="hAvatar" class="mini" alt=""><b id="hCoins">0</b><span class="muted cn">&nbsp;കോയിൻ</span><span class="energy"><i><b id="hEnergy"></b></i></span><span id="hOnline"><span class="dot"></span><span id="hOnlineN">1</span></span></div>
+    <div id="hPlace" class="place">മണ്ണാർക്കാട്</div>
+    <button id="bMore" title="കൂടുതൽ" aria-label="കൂടുതൽ">☰</button>
+  </div>
+  <div id="tr">
+    <canvas id="minimap" width="300" height="300"></canvas>
+  </div>
+  <div id="drawer">
+    <button id="bAddShop" class="addshop"><i>➕</i><span>എന്റെ കട ചേർക്കാം</span></button>
+    <button id="bSky"><i>🗺️</i><span>മാപ്പ്</span></button>
+    <button id="bOffer"><i>🏷️</i><span>ഓഫറുകൾ</span></button>
+    <button id="bEvent"><i>📅</i><span>പരിപാടികൾ</span></button>
+    <button id="bMission"><i>📋</i><span>ദൗത്യങ്ങൾ</span></button>
+    <button id="bJob"><i>💼</i><span>ജോലി</span></button>
+    <button id="bRace"><i>🏁</i><span>റേസ്</span></button>
+    <button id="bBus"><i>🚌</i><span>ബസ്</span></button>
+    <button id="bView"><i>👁</i><span>കാഴ്ച മാറ്റാം</span></button>
+    <button id="bShare"><i>📤</i><span>കൂട്ടുകാരെ വിളിക്കാം</span></button>
+    <button id="bMenu"><i>⚙️</i><span>എല്ലാം (മെനു)</span></button>
+  </div>
+  <div id="speed" class="hidden"><canvas id="spdDial" width="124" height="124"></canvas><div class="spdIn"><b id="spdN">0</b><span>km/h</span><i id="gear">N</i></div><div class="dmg" title="കേട്"><i id="dmgBar"></i></div></div>
+  <div id="raceHud" class="hidden"><div id="raceName"></div><b id="raceTime">0.0</b><div id="raceCp"></div></div>
+  <div id="prompt" class="hidden"><button id="promptBtn"></button></div>
+  <div id="chatLog"></div>
+  <div id="chatBar" class="hidden"><div id="quick" class="chips"></div><div class="chatIn"><input id="chatInput" maxlength="120" placeholder="എന്തെങ്കിലും പറയൂ…"><button id="chatSend">അയക്കുക</button></div></div>
+  <div id="joy"><div id="joyKnob"></div></div>
+  <div id="drive">
+    <div class="dtop"><button id="bSteer" class="mode">◀▶ ബട്ടൺ</button><button id="bMode" class="mode">🅰️ സഹായം</button></div>
+    <canvas id="driveCv" width="240" height="240"></canvas>
+    <div id="steerArr"><button id="sL" class="sarr">◀</button><button id="sR" class="sarr">▶</button></div>
+  </div>
+  <div id="pedals">
+    <button id="bOut" class="outb out">🚪 ഇറങ്ങാം</button>
+    <button id="bRepair" class="hidden repair">🔧</button>
+    <button id="pBrake" class="pedal brake"><b>ബ്രേക്ക്</b><small>പിടിച്ചാൽ റിവേഴ്സ്</small></button>
+    <button id="pGas" class="pedal gas"><b>ആക്സിലറേറ്റർ</b></button>
+  </div>
+  <button id="bEat" class="hidden eat">😋 കഴിക്കുക</button>
+  <div id="offerToast" class="hidden"></div>
+  <div id="wpHud" class="hidden"><span id="wpTxt"></span><button id="wpX">✕</button></div>
+  <div id="jobHud" class="hidden"></div>
+  <div id="rbtns">
+    <button id="bVeh" class="rb" title="വണ്ടി (E)">🚗</button>
+    <button id="bRun" class="rb" title="ഓടുക: ഒന്ന് തൊട്ടാൽ ഓട്ടം (Shift)">🏃</button>
+    <button id="bChat" class="rb" title="ചാറ്റ് (T)">💬</button>
+    <button id="bMic" class="rb mic" title="അമർത്തിപ്പിടിച്ച് സംസാരിക്കൂ (V)">🎤</button>
+    <button id="bHorn" class="rb" title="ഹോൺ (H)">📯</button>
+  </div>
+</div>
+
+<div id="hitFlash"></div>
+<!-- Sky view -->
+<div id="skyUi"><div id="skyTags"></div><div id="skyMeDot"></div><div id="skyBar"><button id="skyMe">📍 ഞാൻ</button><span>പിഞ്ച് ചെയ്ത് സൂം • വലിച്ച് നീക്കൂ • സ്ഥലത്ത് തൊടൂ</span><button id="skyClose">✕ തിരികെ</button></div><div id="skyPop" class="hidden"></div></div>
+
+<!-- Panels -->
+<div id="panel" class="modal hidden"><div class="sheet"><button class="x" id="panelX">✕</button><div id="panelBody"></div></div></div>
+<div id="toast"></div>
+<div id="count" class="hidden"></div>
+<div id="fade" class="hidden"></div>
+
+<script type="x-off" type="module" src="js/main.js"></script>
+</body>
+</html>

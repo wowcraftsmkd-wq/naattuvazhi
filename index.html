@@ -80,14 +80,25 @@
 <!-- HUD -->
 <div id="hud" class="hidden">
   <div id="tl">
-    <div class="pill"><img id="hAvatar" class="mini" alt=""><b id="hCoins">0</b>&nbsp;<span class="muted">കോയിൻ</span></div>
-    <div class="pill energy"><span>ഊർജ്ജം</span><i><b id="hEnergy"></b></i></div>
-    <div class="pill" id="hPlace">മണ്ണാർക്കാട്</div>
-    <div class="pill" id="hOnline"><span class="dot"></span><span id="hOnlineN">1</span>&nbsp;പേർ</div>
+    <div class="pill top"><img id="hAvatar" class="mini" alt=""><b id="hCoins">0</b><span class="muted cn">&nbsp;കോയിൻ</span><span class="energy"><i><b id="hEnergy"></b></i></span><span id="hOnline"><span class="dot"></span><span id="hOnlineN">1</span></span></div>
+    <div id="hPlace" class="place">മണ്ണാർക്കാട്</div>
+    <button id="bMore" title="കൂടുതൽ" aria-label="കൂടുതൽ">☰</button>
   </div>
   <div id="tr">
     <canvas id="minimap" width="300" height="300"></canvas>
-    <div class="tbtns"><button id="bShare" title="ഷെയർ">📤</button><button id="bMenu" title="മെനു">☰</button></div>
+  </div>
+  <div id="drawer">
+    <button id="bAddShop" class="addshop"><i>➕</i><span>എന്റെ കട ചേർക്കാം</span></button>
+    <button id="bSky"><i>🗺️</i><span>മാപ്പ്</span></button>
+    <button id="bOffer"><i>🏷️</i><span>ഓഫറുകൾ</span></button>
+    <button id="bEvent"><i>📅</i><span>പരിപാടികൾ</span></button>
+    <button id="bMission"><i>📋</i><span>ദൗത്യങ്ങൾ</span></button>
+    <button id="bJob"><i>💼</i><span>ജോലി</span></button>
+    <button id="bRace"><i>🏁</i><span>റേസ്</span></button>
+    <button id="bBus"><i>🚌</i><span>ബസ്</span></button>
+    <button id="bView"><i>👁</i><span>കാഴ്ച മാറ്റാം</span></button>
+    <button id="bShare"><i>📤</i><span>കൂട്ടുകാരെ വിളിക്കാം</span></button>
+    <button id="bMenu"><i>⚙️</i><span>എല്ലാം (മെനു)</span></button>
   </div>
   <div id="speed" class="hidden"><canvas id="spdDial" width="124" height="124"></canvas><div class="spdIn"><b id="spdN">0</b><span>km/h</span><i id="gear">N</i></div><div class="dmg" title="കേട്"><i id="dmgBar"></i></div></div>
   <div id="raceHud" class="hidden"><div id="raceName"></div><b id="raceTime">0.0</b><div id="raceCp"></div></div>
@@ -110,15 +121,12 @@
   <div id="offerToast" class="hidden"></div>
   <div id="wpHud" class="hidden"><span id="wpTxt"></span><button id="wpX">✕</button></div>
   <div id="jobHud" class="hidden"></div>
-  <div id="lbtns"><button id="bAddShop" class="addshop" title="എന്റെ കട ചേർക്കാം">➕ എന്റെ കട ചേർക്കാം</button><button id="bSky" title="മാപ്പ് (M)">🗺️</button><button id="bOffer" title="ഓഫറുകൾ">🏷️</button><button id="bEvent" title="ഇവന്റുകൾ">📅</button><button id="bMission" title="ദൗത്യങ്ങൾ">📋</button><button id="bJob" title="ജോലി">💼</button><button id="bView" title="ഡ്രൈവർ കാഴ്ച (C)">👁</button></div>
   <div id="rbtns">
     <button id="bVeh" class="rb" title="വണ്ടി (E)">🚗</button>
-    <button id="bHorn" class="rb" title="ഹോൺ (H)">📯</button>
-    <button id="bMic" class="rb mic" title="അമർത്തിപ്പിടിച്ച് സംസാരിക്കൂ (V)">🎤</button>
     <button id="bRun" class="rb" title="ഓടുക: ഒന്ന് തൊട്ടാൽ ഓട്ടം (Shift)">🏃</button>
     <button id="bChat" class="rb" title="ചാറ്റ് (T)">💬</button>
-    <button id="bRace" class="rb" title="റേസ് (R)">🏁</button>
-    <button id="bBus" class="rb" title="ബസ്">🚌</button>
+    <button id="bMic" class="rb mic" title="അമർത്തിപ്പിടിച്ച് സംസാരിക്കൂ (V)">🎤</button>
+    <button id="bHorn" class="rb" title="ഹോൺ (H)">📯</button>
   </div>
 </div>
 

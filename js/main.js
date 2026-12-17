@@ -475,6 +475,10 @@ function setupInput() {
   $('bView').onclick = () => setFirst(!cam.first);
   $('bChat').onclick = openChat; $('bRace').onclick = racePanel; $('bBus').onclick = busPanel;
   $('bShare').onclick = sharePanel; $('bMenu').onclick = menuPanel; $('panelX').onclick = closePanel;
+  // Side drawer: ☰ opens it, any item (or a tap on the town) closes it.
+  $('bMore').onclick = (e) => { e.stopPropagation(); document.body.classList.toggle('drawer'); };
+  $('drawer').addEventListener('click', () => document.body.classList.remove('drawer'), true);
+  $('c').addEventListener('pointerdown', () => document.body.classList.remove('drawer'));
   $('bSky').onclick = () => enterSky(); $('bEvent').onclick = eventPanel; $('bOffer').onclick = () => offerPanel(); $('bMission').onclick = missionPanel; $('bJob').onclick = jobPanel;
   $('bEat').onclick = eatBite; $('bAddShop').onclick = () => myShopHere();
   $('wpX').onclick = () => { if (me.job) { endJob(); toast('ജോലി നിർത്തി'); } else clearWaypoint(); };
