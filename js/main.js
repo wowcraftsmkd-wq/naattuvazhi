@@ -172,7 +172,7 @@ const me = { pos: new THREE.Vector3(), yaw: 0, char: null, veh: null, bus: null,
 const remotes = new Map();
 const vehicles = [];
 const npcs = [];
-const input = { x: 0, y: 0, run: false, keys: new Set(), gas: 0, brake: 0 };
+const input = { x: 0, y: 0, run: false, keys: new Set(), gas: 0, brake: 0, sl: 0, sr: 0, tilt: 0 };
 const cam = { yaw: 0, pitch: 0.42, dist: 9, lastDrag: 0, first: false };
 let net = null, ratings = { shops: {}, mine: {} };
 let started = false;
@@ -297,10 +297,15 @@ function pathPoint(path, s, out, dir) {
   for (const g of path.segs) { if (s <= g.L) { out.set(g.ax + g.dx * s, 0, g.az + g.dz * s); dir.set(g.dx, 0, g.dz); return; } s -= g.L; }
   const g = path.segs[path.segs.length - 1]; out.set(g.bx, 0, g.bz); dir.set(g.dx, 0, g.dz);
 }
-function updateTraffic() {
-  const T = Date.now() / 1000;
+function updateTraffic(dt = 0.016) {
+  const T = Date.now() / 1000; const mp = me.veh ? me.veh : me.pos; const mx = mp.x, mz = mp.z;
   for (const n of npcs) {
-    const L = n.path.L; let s = (T * n.speed + n.off * 2 * L) % (2 * L); let back = false;
+    // traffic waits when you're in front of it, and stops for a while after a crash
+    if (n.hold > 0) n.hold -= dt;
+    let wait = n.hold > 0;
+    if (!wait && n.dir.lengthSq() > 0) { const dx = mx - n.pos.x, dz = mz - n.pos.z; const al = dx * n.dir.x + dz * n.dir.z; if (al > 0 && al < (n.kind === 'bus' ? 11 : 6.5) && Math.abs(dx * n.dir.z - dz * n.dir.x) < 2.2) wait = true; }
+    if (wait) n.lag = (n.lag || 0) + dt;
+    const L = n.path.L; let s = ((T - (n.lag || 0)) * n.speed + n.off * 2 * L) % (2 * L); let back = false;
     if (s > L) { s = 2 * L - s; back = true; }
     pathPoint(n.path, s, n.pos, n.dir); if (back) n.dir.negate();
     const lane = n.path.hw * (n.kind === 'bus' ? 0.5 : 0.55);
@@ -449,6 +454,10 @@ function setupInput() {
   hold($('bRun'), () => { input.run = true; $('bRun').classList.add('on'); }, () => { input.run = false; $('bRun').classList.remove('on'); });
   hold($('pGas'), () => { input.gas = 1; $('pGas').classList.add('on'); }, () => { input.gas = 0; $('pGas').classList.remove('on'); });
   hold($('pBrake'), () => { input.brake = 1; $('pBrake').classList.add('on'); }, () => { input.brake = 0; $('pBrake').classList.remove('on'); });
+  hold($('sL'), () => { input.sl = 1; $('sL').classList.add('on'); }, () => { input.sl = 0; $('sL').classList.remove('on'); });
+  hold($('sR'), () => { input.sr = 1; $('sR').classList.add('on'); }, () => { input.sr = 0; $('sR').classList.remove('on'); });
+  $('bSteer').onclick = nextSteerStyle; setSteerStyle(steerStyle === 'tilt' ? 'btn' : steerStyle);
+  $('bRepair').onclick = repairVeh;
   $('bView').onclick = () => setFirst(!cam.first);
   $('bChat').onclick = openChat; $('bRace').onclick = racePanel; $('bBus').onclick = busPanel;
   $('bShare').onclick = sharePanel; $('bMenu').onclick = menuPanel; $('panelX').onclick = closePanel;
@@ -490,10 +499,37 @@ function setupDrive() {
 // returns -1..1 (right is positive) and lets the wheel turn back by itself when let go
 function steerInput(dt, kx) {
   if (!drive.held) {
-    if (Math.abs(kx) > 0.1) { const tgt = kx * drive.max; const step = drive.max * 2.2 * dt; drive.ang += clamp(tgt - drive.ang, -step, step); }
-    else drive.ang *= Math.pow(0.02, dt);
+    let tgt = 0; const bx = (input.sr ? 1 : 0) - (input.sl ? 1 : 0);
+    if (bx) tgt = bx; else if (Math.abs(kx) > 0.1) tgt = kx; else if (steerStyle === 'tilt') tgt = input.tilt;
+    const want = tgt * drive.max; const rate = drive.max * (Math.abs(want) < Math.abs(drive.ang) || Math.sign(want) !== Math.sign(drive.ang) ? 3.8 : 2.4) * dt; // turns in smoothly, comes back faster
+    drive.ang += clamp(want - drive.ang, -rate, rate);
   }
   return drive.ang / drive.max;
+}
+// three ways to steer, as in the big mobile driving games: ◀ ▶ buttons, a steering wheel, or tilting the phone
+let steerStyle = localStorage.getItem('nv_steer') || 'btn';
+const STEER_ML = { btn: '◀▶ ബട്ടൺ', wheel: '☸️ വീൽ', tilt: '📱 ചരിക്കൽ' };
+function setSteerStyle(st) {
+  steerStyle = st; localStorage.setItem('nv_steer', st); document.body.dataset.steer = st; $('bSteer').textContent = STEER_ML[st];
+  if (st === 'tilt') startTilt();
+}
+function nextSteerStyle() { const o = ['btn', 'wheel', 'tilt']; setSteerStyle(o[(o.indexOf(steerStyle) + 1) % 3]); toast('സ്റ്റിയറിംഗ്: ' + STEER_ML[steerStyle]); }
+let tiltOn = false;
+function startTilt() {
+  if (tiltOn) return;
+  const go = () => {
+    tiltOn = true; let got = false;
+    addEventListener('deviceorientation', e => {
+      if (e.gamma == null) return; got = true;
+      const ang = (screen.orientation?.angle ?? window.orientation ?? 0) | 0; // landscape: the phone is tilted like a wheel
+      const v = ang === 90 ? e.beta : ang === -90 || ang === 270 ? -e.beta : e.gamma;
+      input.tilt = clamp((v || 0) / 28, -1, 1); if (Math.abs(input.tilt) < 0.06) input.tilt = 0;
+    });
+    setTimeout(() => { if (!got && steerStyle === 'tilt') { toast('ഈ ഫോണിൽ ചരിക്കൽ കിട്ടുന്നില്ല, ബട്ടൺ ഉപയോഗിക്കൂ'); setSteerStyle('btn'); tiltOn = false; } }, 1500);
+  };
+  const DOE = window.DeviceOrientationEvent;
+  if (DOE && typeof DOE.requestPermission === 'function') DOE.requestPermission().then(r => { if (r === 'granted') go(); else setSteerStyle('btn'); }).catch(() => setSteerStyle('btn'));
+  else go();
 }
 function drawDrive() {
   const cv = $('driveCv'), g = cv.getContext('2d'), S = cv.width; g.clearRect(0, 0, S, S); g.save(); g.translate(S / 2, S / 2); g.lineCap = 'round';
@@ -986,13 +1022,22 @@ function assistSteer(v, dt) {
   let err = Math.atan2(tx - v.x, tz - v.z) - v.yaw; err = Math.atan2(Math.sin(err), Math.cos(err));
   return { s: clamp(-err * 2.4, -1, 1), err };
 }
-// keep every vehicle on the road: past the edge it is gently put back
+// keep every vehicle on the road: its front and back corners can't pass the road edge (no kerbs, no footpaths)
+const HALFW = { car: 0.95, jeep: 1.0, bus: 1.3, auto: 0.75, bike: 0.45 };
 function keepOnRoad(v, dt) {
-  const q = W.roadDist(v.x, v.z); if (!q.road) return;
-  const edge = v.type === 'bike' ? 1.6 : 1.2; if (q.d <= edge) return;
-  const dx = v.x - q.cx, dz = v.z - q.cz, L = Math.hypot(dx, dz) || 1;
-  if (q.d < 10) { v.x = q.cx + dx / L * (q.road.hw + edge); v.z = q.cz + dz / L * (q.road.hw + edge); v.speed *= Math.pow(0.4, dt); }
-  else { const k = Math.min(q.d - edge, 5 * dt); v.x -= dx / L * k; v.z -= dz / L * k; }
+  const spec = VEHICLES[v.type], half = HALFW[v.type] || 0.9, L = spec.len || 3;
+  const hx = Math.sin(v.yaw), hz = Math.cos(v.yaw); let scraped = false;
+  for (const off of [L * 0.4, 0, -L * 0.4]) {
+    const px = v.x + hx * off, pz = v.z + hz * off; const q = W.roadDist(px, pz); if (!q.road) continue;
+    const allowed = Math.max(0.15, q.road.hw - half) - q.road.hw; const over = q.d - allowed; if (over <= 0) continue;
+    const dx = px - q.cx, dz = pz - q.cz, D = Math.hypot(dx, dz) || 1;
+    if (over < 14) {
+      v.x -= dx / D * over; v.z -= dz / D * over; scraped = true;
+      // turn gently back along the road so you slide along the edge instead of sticking
+      const sg = q.seg; if (sg) { const al = sg.dx * hx + sg.dz * hz; const ty = Math.atan2(sg.dx * Math.sign(al || 1), sg.dz * Math.sign(al || 1)); v.yaw = lerpA(v.yaw, ty, Math.min(1, dt * 3)); }
+    } else { const k = Math.min(over, 6 * dt); v.x -= dx / D * k; v.z -= dz / D * k; }
+  }
+  if (scraped) { v.speed *= Math.pow(0.55, dt); if (Math.abs(v.speed) > 7 && Math.random() < dt * 6) spark(v.x, 0.3, v.z, 0.2); }
 }
 // shops and walls: a bus is checked at several points along its length
 function collideVeh(v, nx, nz, spec) {
@@ -1005,38 +1050,174 @@ function trafficAhead(v, dist) {
   for (const n of npcs) { const dx = n.pos.x - v.x, dz = n.pos.z - v.z; const along = dx * hx + dz * hz; if (along > 0 && along < dist && Math.abs(dx * hz - dz * hx) < 2.4) return true; }
   return false;
 }
+// how each vehicle handles: wheelbase and the most the front wheels turn
+// gears: where each gear tops out (part of top speed), how hard it pulls, how heavy the vehicle feels
+const GEARS = {
+  car: { acc: 7, tops: [0.2, 0.38, 0.58, 0.8, 1], ratio: [1, 0.78, 0.6, 0.47, 0.37], shift: 0.2, weight: 6 },
+  jeep: { acc: 5.6, tops: [0.2, 0.4, 0.62, 0.84, 1], ratio: [1, 0.76, 0.58, 0.45, 0.36], shift: 0.25, weight: 5 },
+  bike: { acc: 7.4, tops: [0.18, 0.36, 0.56, 0.78, 1], ratio: [1, 0.8, 0.63, 0.5, 0.4], shift: 0.12, weight: 7.5 },
+  auto: { acc: 4.2, tops: [0.25, 0.5, 0.76, 1], ratio: [1, 0.74, 0.55, 0.42], shift: 0.25, weight: 6 },
+  bus: { acc: 2.6, tops: [0.16, 0.33, 0.54, 0.77, 1], ratio: [1, 0.76, 0.58, 0.45, 0.35], shift: 0.4, weight: 3 },
+};
+// round speedometer: needle, km/h and the gear you're in
+function drawDial(v, spec, rev) {
+  const cv = $('spdDial'); if (!cv) return; const g = cv.getContext('2d'), S = cv.width, R = S / 2 - 6; g.clearRect(0, 0, S, S);
+  const top = Math.ceil(spec.maxF * 3.6 / 20) * 20; const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25; const ang = k => a0 + (a1 - a0) * k;
+  g.save(); g.translate(S / 2, S / 2);
+  g.fillStyle = 'rgba(8,14,32,.78)'; g.beginPath(); g.arc(0, 0, R + 4, 0, 7); g.fill();
+  g.lineWidth = 5; g.strokeStyle = 'rgba(255,255,255,.18)'; g.beginPath(); g.arc(0, 0, R - 4, a0, a1); g.stroke();
+  const k = clamp(Math.abs(v.speed) * 3.6 / top, 0, 1); g.strokeStyle = k > 0.85 ? '#ef476f' : '#ffc93c'; g.beginPath(); g.arc(0, 0, R - 4, a0, ang(k)); g.stroke();
+  g.fillStyle = '#cfd6ea'; g.font = '600 9px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (let x = 0; x <= top; x += 20) { const a = ang(x / top); g.fillRect(Math.cos(a) * (R - 12) - 1, Math.sin(a) * (R - 12) - 1, 2, 2); if (x % 40 === 0) g.fillText(x, Math.cos(a) * (R - 22), Math.sin(a) * (R - 22)); }
+  g.rotate(ang(k)); g.strokeStyle = '#ff4d4d'; g.lineWidth = 3; g.beginPath(); g.moveTo(-6, 0); g.lineTo(R - 10, 0); g.stroke(); g.rotate(-ang(k));
+  g.fillStyle = '#fff'; g.beginPath(); g.arc(0, 0, 5, 0, 7); g.fill();
+  // rev counter: a thin bar under the number
+  g.fillStyle = 'rgba(255,255,255,.15)'; g.fillRect(-22, 30, 44, 4); g.fillStyle = (v.rpm || 0) > 0.9 ? '#ef476f' : '#06d6a0'; g.fillRect(-22, 30, 44 * (v.rpm || 0), 4);
+  g.restore();
+}
+const HANDLE = { car: { wb: 2.6, a: 0.62 }, jeep: { wb: 2.5, a: 0.6 }, bus: { wb: 6.2, a: 0.62 }, auto: { wb: 1.9, a: 0.7 }, bike: { wb: 1.35, a: 0.55 } };
 function driveStep(v, inp, dt, ix, iy) {
-  const spec = VEHICLES[v.type]; const frozen = me.race?.frozen;
-  const sUser = steerInput(dt, ix); const userSteering = drive.held || Math.abs(ix) > 0.1;
-  const as = driveMode !== 'manual' && v.speed > 1.2 ? assistSteer(v, dt) : null;
+  const spec = VEHICLES[v.type]; const frozen = me.race?.frozen; const H = HANDLE[v.type] || HANDLE.car;
+  const sUser = steerInput(dt, ix); const userSteering = drive.held || Math.abs(ix) > 0.1 || input.sl || input.sr || (steerStyle === 'tilt' && Math.abs(input.tilt) > 0.08);
+  const as = driveMode !== 'manual' && Math.abs(v.speed) > 1.2 && v.speed > 0 ? assistSteer(v, dt) : null;
   let s = sUser;
-  if (as && !userSteering) { s = as.s; drive.ang += (as.s * drive.max - drive.ang) * Math.min(1, dt * 5); } // the on-screen wheel turns with it, so you see what it does
-  // speed
-  let gas = iy;
-  if (driveMode === 'auto' && !frozen) {
+  // lane help: only when your hands are off and you're roughly along the road, so it never fights you
+  if (as && !userSteering && (driveMode === 'auto' || Math.abs(as.err) < 0.7)) { const k = driveMode === 'auto' ? 1 : 0.7; s = as.s * k; drive.ang += (s * drive.max - drive.ang) * Math.min(1, dt * 5); }
+  // pedals: accelerator goes forward; brake slows you, and once stopped, holding it backs you up (R)
+  let gas = iy > 0.1 ? iy : 0, brk = iy < -0.1 ? -iy : 0; if (inp.brake) brk = 1;
+  if (driveMode === 'auto' && !frozen && !(brk && v.speed <= 0.3)) {
     let tgt = Math.min(spec.maxF * 0.55, v.type === 'bus' ? 11 : 14) * (1 - Math.min(0.6, Math.abs(as?.err || 0) * 1.2));
     if (trafficAhead(v, 10 + Math.abs(v.speed))) tgt = 0;
     if (me.wp && Math.hypot(me.wp.x - v.x, me.wp.z - v.z) < 18 && !me.job) tgt = 0;
-    if (iy < -0.1 || inp.brake) tgt = 0;
-    gas = v.speed < tgt - 0.5 ? 1 : v.speed > tgt + 1 ? -0.6 : 0;
+    if (brk) tgt = 0;
+    gas = v.speed < tgt - 0.5 ? 1 : 0; brk = v.speed > tgt + 1 ? Math.max(brk, 0.5) : brk;
   }
-  const maxF = spec.maxF * (driveMode === 'manual' ? 1 : 0.6);
+  const dead = (v.dmg || 0) >= 100; const maxF = spec.maxF * (dead ? 0.25 : 1); const GB = GEARS[v.type] || GEARS.car;
+  if (Math.abs(v.speed) < 0.3 && brk) v.stopT = (v.stopT || 0) + dt; else if (!brk) v.stopT = 0;
+  const rev = v.speed < -0.2 || (brk && v.stopT > 0.35);
+  // gearbox: 1st pulls hard, each higher gear pulls less, so speed keeps building while you hold the accelerator
+  v.g ||= 1; const tops = GB.tops; const sp = Math.max(0, v.speed);
+  if (v.g < tops.length && sp > tops[v.g - 1] * maxF && !v.shiftT) { v.g++; v.shiftT = GB.shift; }
+  else if (v.g > 1 && sp < tops[v.g - 2] * maxF * 0.82) v.g--;
+  if (v.shiftT) { v.shiftT = Math.max(0, v.shiftT - dt); }
+  const lo = v.g > 1 ? tops[v.g - 2] * maxF : 0, hi = tops[v.g - 1] * maxF; v.rpm = rev ? clamp(-v.speed / spec.maxR, 0.2, 1) : clamp(0.22 + 0.78 * (sp - lo) / Math.max(1, hi - lo), 0.18, 1);
+  const v0 = v.speed;
   if (!frozen) {
-    if (gas > 0.1) v.speed += (v.speed < 0 ? spec.brake : spec.acc) * gas * dt; else if (gas < -0.1) v.speed -= (v.speed > 0 ? spec.brake : spec.acc * 0.6) * -gas * dt; else v.speed *= Math.pow(0.55, dt);
-    if (inp.brake) v.speed *= Math.pow(0.05, dt);
+    const drag = (0.35 + 0.012 * Math.abs(v.speed) + 0.0007 * v.speed * v.speed) * (v.type === 'bus' ? 1.3 : 1); // rolling and air
+    if (gas) {
+      if (v.speed < -0.2) v.speed += spec.brake * 0.45 * gas * dt;
+      else if (!v.shiftT) { const tq = 0.78 + 0.5 * v.rpm * (1.35 - v.rpm); v.speed += GB.acc * GB.ratio[v.g - 1] * tq * gas * (1 - Math.pow(clamp(sp / maxF, 0, 1), 3)) * dt; }
+    }
+    if (brk) { if (v.speed > 0.2) v.speed -= spec.brake * 0.42 * brk * dt; else if (v.stopT > 0.35 || v.speed < -0.2) v.speed -= GB.acc * 0.55 * brk * dt; else v.speed *= Math.pow(0.01, dt); }
+    if (!gas && !brk) { const eb = drag + 0.35; v.speed = v.speed > 0 ? Math.max(0, v.speed - eb * dt) : Math.min(0, v.speed + eb * dt); } // engine braking when you let go
+    else if (gas) v.speed -= Math.sign(v.speed) * drag * 0.35 * dt;
   } else v.speed = 0;
-  v.speed = clamp(v.speed, -spec.maxR, maxF);
-  const turn = spec.turn * (1 - 0.35 * clamp(Math.abs(v.speed) / spec.maxF, 0, 1));
-  v.yaw += -s * turn * clamp(Math.abs(v.speed) / 6, 0, 1) * Math.sign(v.speed || 1) * dt;
+  v.speed = clamp(v.speed, -spec.maxR, maxF); v.accel = (v.speed - v0) / Math.max(dt, 1e-3);
+  // steering like a real vehicle: turns tighter when slow, gentler when fast
+  const ang = s * H.a / (1 + Math.abs(v.speed) / 7.5);
+  const yawRate = -v.speed / H.wb * Math.tan(ang);
+  v.yawV = (v.yawV || 0) + (yawRate - (v.yawV || 0)) * Math.min(1, dt * (GEARS[v.type] || GEARS.car).weight); v.yaw += v.yawV * dt;
   const nx = v.x + Math.sin(v.yaw) * v.speed * dt, nz = v.z + Math.cos(v.yaw) * v.speed * dt;
   if (blockedByWater(nx, nz)) v.speed *= -0.3;
-  else { const c = collideVeh(v, nx, nz, spec); if (c.hit) { if (Math.abs(v.speed) > 8) sfx.door(); v.speed *= 0.6; } v.x = c.x; v.z = c.z; }
+  else { const sp0 = Math.abs(v.speed); const c = collideVeh(v, nx, nz, spec); if (c.hit) { if (sp0 > 6) crash(v, sp0 * 0.5, c.x, c.z); v.speed *= 0.6; } v.x = c.x; v.z = c.z; }
+  vehicleHits(v, spec);
   keepOnRoad(v, dt);
   placeVeh(v); applySteer(v.mesh, v.type, s); if (me.char) me.char.userData.steer = s;
-  v.mesh.userData.wheels?.forEach(w => w.rotation.x += v.speed * dt / 0.33);
-  if (v.type === 'bike') v.mesh.rotation.z = clamp(s * 0.22 * clamp(v.speed / 10, 0, 1), -0.35, 0.35);
-  me.pos.set(v.x, 0, v.z); me.yaw = v.yaw; updateEngine(v.speed);
+  // weight: the body rolls out on bends and dips when you brake; a bike leans into the bend
+  const lat = (v.yawV || 0) * v.speed; const u = v.mesh.userData; v.mesh.rotation.order = 'YXZ';
+  const rollT = v.type === 'bike' ? clamp(-lat * 0.05, -0.5, 0.5) : clamp(lat * (v.type === 'bus' ? 0.006 : v.type === 'auto' ? 0.014 : 0.009), -0.09, 0.09);
+  const pitchT = v.type === 'bike' ? 0 : clamp(-(v.accel || 0) * 0.006, -0.05, 0.05);
+  u.roll = (u.roll || 0) + (rollT - (u.roll || 0)) * Math.min(1, dt * 5); u.pitch = (u.pitch || 0) + (pitchT - (u.pitch || 0)) * Math.min(1, dt * 4);
+  const jo = u.jolt || 0; if (jo > 0) u.jolt = Math.max(0, jo - dt);
+  v.mesh.rotation.z = u.roll; v.mesh.rotation.x = u.pitch + (jo > 0 ? Math.sin(performance.now() / 25) * jo * 0.08 : 0);
+  v.mesh.position.y = jo > 0 ? Math.abs(Math.sin(performance.now() / 40)) * jo * 0.12 : 0;
+  u.wheels?.forEach(w => w.rotation.x += v.speed * dt / 0.33);
+  me.pos.set(v.x, 0, v.z); me.yaw = v.yaw; updateEngine(dead ? v.speed * 0.3 : v.speed, v.rpm, v.shiftT > 0);
   $('spdN').textContent = Math.round(Math.abs(v.speed) * 3.6);
+  $('gear').textContent = rev ? 'R' : Math.abs(v.speed) < 0.3 && !gas ? 'N' : v.g; $('gear').className = rev ? 'r' : ''; drawDial(v, spec, rev);
+  const d = v.dmg || 0; $('dmgBar').style.width = d + '%'; $('dmgBar').style.background = d > 70 ? '#ef476f' : d > 40 ? '#ffb703' : '#06d6a0';
+  $('bRepair').classList.toggle('hidden', d < 40);
+  if (d > 40 && Math.random() < dt * (d / 25)) puff(v.x + Math.sin(v.yaw) * (spec.len || 3) * 0.45, (v.type === 'bus' ? 2.2 : 1.1), v.z + Math.cos(v.yaw) * (spec.len || 3) * 0.45, d >= 100 ? '#333' : '#999');
+}
+
+// ================= CRASHES between vehicles =================
+// every vehicle is a few circles along its length; when two overlap they bounce apart
+const _pa = [], _pb = [];
+function circles(x, z, yaw, long, out) { out.length = 0; const hx = Math.sin(yaw), hz = Math.cos(yaw); for (const o of long) out.push(x + hx * o, z + hz * o); return out; }
+function vehicleHits(v, spec) {
+  const myL = spec.long || (spec.len > 3 ? [-spec.len * 0.25, spec.len * 0.25] : [0]); const myR = spec.long ? spec.r : (spec.len > 3 ? spec.r * 0.85 : spec.r);
+  const hx = Math.sin(v.yaw), hz = Math.cos(v.yaw);
+  const test = (ox, oz, oyaw, olong, orr, ovx, ovz, onHit) => {
+    if (Math.abs(ox - v.x) > 16 || Math.abs(oz - v.z) > 16) return;
+    circles(v.x, v.z, v.yaw, myL, _pa); circles(ox, oz, oyaw, olong, _pb);
+    let best = null;
+    for (let i = 0; i < _pa.length; i += 2) for (let j = 0; j < _pb.length; j += 2) {
+      const dx = _pa[i] - _pb[j], dz = _pa[i + 1] - _pb[j + 1], d = Math.hypot(dx, dz), pen = myR + orr - d;
+      if (pen > 0 && (!best || pen > best.pen)) best = { pen, nx: d > 1e-3 ? dx / d : -hx, nz: d > 1e-3 ? dz / d : -hz, px: (_pa[i] + _pb[j]) / 2, pz: (_pa[i + 1] + _pb[j + 1]) / 2 };
+    }
+    if (!best) return;
+    const share = onHit ? onHit.share : 1;
+    v.x += best.nx * best.pen * share; v.z += best.nz * best.pen * share;
+    const rvx = v.speed * hx - ovx, rvz = v.speed * hz - ovz; const impact = -(rvx * best.nx + rvz * best.nz);
+    if (impact > 0) {
+      v.speed += 1.25 * impact * (best.nx * hx + best.nz * hz);
+      v.yawV = (v.yawV || 0) + (best.nx * hz - best.nz * hx) * impact * 0.08; // a side hit spins you a little
+      if (impact > 2.2) crash(v, impact, best.px, best.pz);
+      onHit?.fn(best, impact);
+    }
+  };
+  for (const n of npcs) {
+    const sp = n.hold > 0 ? 0 : n.speed; const big = n.kind === 'bus';
+    test(n.pos.x, n.pos.z, n.mesh.rotation.y, big ? [-4.2, -1.4, 1.4, 4.2] : n.kind === 'bike' ? [0] : [-0.6, 0.6], big ? 1.5 : n.kind === 'bike' ? 0.9 : 1.1, n.dir.x * sp, n.dir.z * sp,
+      { share: 1, fn: (b, imp) => { if (imp > 1.5) { n.hold = Math.max(n.hold || 0, 2.5); if (!n.honkT || performance.now() - n.honkT > 3000) { n.honkT = performance.now(); setTimeout(() => sfx.horn(n.kind, 0.7), 350); } } } });
+  }
+  for (const o of vehicles) {
+    if (o === v || !o.mesh.visible) continue; const os = VEHICLES[o.type];
+    test(o.x, o.z, o.yaw, os.long || (os.len > 3 ? [-os.len * 0.25, os.len * 0.25] : [0]), os.long ? os.r : os.len > 3 ? os.r * 0.85 : os.r, (o.vx || 0), (o.vz || 0),
+      { share: o.type === 'bus' ? 0.9 : 0.55, fn: (b, imp) => { const m = o.type === 'bus' ? 0.15 : o.type === 'bike' ? 0.9 : 0.5; o.vx = (o.vx || 0) - b.nx * imp * m; o.vz = (o.vz || 0) - b.nz * imp * m; o.spin = (o.spin || 0) + (Math.random() - 0.5) * imp * 0.15; o.dmg = Math.min(100, (o.dmg || 0) + imp * 1.5); } });
+  }
+  for (const r of remotes.values()) {
+    if (!r.veh || !r.group.visible) continue; const os = VEHICLES[r.vehType]; const g = r.group.position;
+    test(g.x, g.z, r.group.rotation.y, os.long || (os.len > 3 ? [-os.len * 0.25, os.len * 0.25] : [0]), os.long ? os.r : os.len > 3 ? os.r * 0.85 : os.r, 0, 0, null);
+  }
+}
+// parked vehicles that got pushed slide and stop
+function updatePushed(dt) {
+  for (const o of vehicles) {
+    if (o === me.veh || (!o.vx && !o.vz && !o.spin)) continue;
+    const k = Math.pow(0.08, dt); o.x += o.vx * dt; o.z += o.vz * dt; o.yaw += (o.spin || 0) * dt; o.vx *= k; o.vz *= k; o.spin = (o.spin || 0) * k;
+    tmpV.set(o.x, 0, o.z); if (collide(tmpV, VEHICLES[o.type].r, 1.5)) { o.vx *= -0.3; o.vz *= -0.3; } o.x = tmpV.x; o.z = tmpV.z;
+    if (Math.abs(o.vx) + Math.abs(o.vz) < 0.05) { o.vx = o.vz = 0; o.spin = 0; }
+    placeVeh(o);
+  }
+}
+let crashT = 0, crashTold = 0;
+function crash(v, impact, x, z) {
+  const now = performance.now(); if (now - crashT < 250) return; crashT = now;
+  const k = Math.min(1, impact / 14);
+  sfx.crash(k); cam.shake = Math.max(cam.shake || 0, 0.12 + k * 0.6);
+  try { navigator.vibrate?.(Math.round(40 + k * 160)); } catch { }
+  v.dmg = Math.min(100, (v.dmg || 0) + impact * 1.4);
+  for (let i = 0; i < 6 + k * 14; i++) spark(x, 0.7 + Math.random() * 0.6, z, k);
+  v.mesh.userData.jolt = 0.25 + k * 0.4;
+  if (impact > 6 && now - crashTold > 4000) { crashTold = now; toast(v.dmg >= 100 ? '💥 വണ്ടി കേടായി! 🔧 അമർത്തി ശരിയാക്കൂ' : '💥 ഇടിച്ചു!'); }
+}
+function repairVeh() {
+  const v = me.veh; if (!v || !(v.dmg > 0)) return; const cost = Math.max(20, Math.round(v.dmg * 1.5));
+  if (!Wallet.spend(cost)) { toast(`റിപ്പയറിന് ${cost} കോയിൻ വേണം`); return; }
+  v.dmg = 0; updateCoins(); sfx.coin(); toast(`🔧 വണ്ടി ശരിയാക്കി (${cost} കോയിൻ)`);
+}
+// sparks and smoke
+const fxs = []; let fxGeo = null;
+function fxMesh(color, size) { fxGeo ||= new THREE.BoxGeometry(1, 1, 1); const m = new THREE.Mesh(fxGeo, new THREE.MeshBasicMaterial({ color, transparent: true })); m.scale.setScalar(size); scene.add(m); return m; }
+function spark(x, y, z, k) { if (fxs.length > 120) return; const m = fxMesh(Math.random() < 0.5 ? '#ffd166' : '#ff8c1a', 0.08 + Math.random() * 0.06); m.position.set(x, y, z); fxs.push({ m, vx: (Math.random() - 0.5) * 9 * (0.5 + k), vy: 2 + Math.random() * 5, vz: (Math.random() - 0.5) * 9 * (0.5 + k), life: 0.35 + Math.random() * 0.3, g: 14 }); }
+function puff(x, y, z, color) { if (fxs.length > 120) return; const m = fxMesh(color, 0.35); m.material.opacity = 0.55; m.position.set(x + (Math.random() - 0.5) * 0.4, y, z + (Math.random() - 0.5) * 0.4); fxs.push({ m, vx: (Math.random() - 0.5) * 0.6, vy: 1.2, vz: (Math.random() - 0.5) * 0.6, life: 1.4, g: -0.3, grow: 1.4 }); }
+function updateFx(dt) {
+  for (let i = fxs.length - 1; i >= 0; i--) {
+    const f = fxs[i]; f.life -= dt; if (f.life <= 0) { scene.remove(f.m); f.m.material.dispose(); fxs.splice(i, 1); continue; }
+    f.vy -= f.g * dt; f.m.position.x += f.vx * dt; f.m.position.y = Math.max(0.05, f.m.position.y + f.vy * dt); f.m.position.z += f.vz * dt;
+    if (f.grow) { f.m.scale.multiplyScalar(1 + f.grow * dt); f.m.material.opacity = Math.min(0.55, f.life * 0.5); } else f.m.rotation.x += dt * 10;
+  }
 }
 
 // ================= MENU & SHARE =================
@@ -1138,7 +1319,7 @@ async function micDown() {
 function micUp() { if (micStream) micStream.getAudioTracks().forEach(t => t.enabled = false); me.talking = false; $('bMic').classList.remove('on'); }
 // ================= AUDIO =================
 let AC = null, eng = null, rainGain = null;
-const sfx = { door() { }, coin() { }, horn() { }, beep() { }, win() { }, bell() { }, pop() { } };
+const sfx = { door() { }, coin() { }, horn() { }, beep() { }, win() { }, bell() { }, pop() { }, crash() { } };
 function initAudio() {
   try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch { return; }
   const master = AC.createGain(); master.gain.value = 0.7; master.connect(AC.destination);
@@ -1150,6 +1331,12 @@ function initAudio() {
   sfx.win = () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.3, 'triangle', 0.2, i * 0.12));
   sfx.bell = () => { tone(1568, 0.5, 'sine', 0.2); tone(2093, 0.5, 'sine', 0.1, 0.02); };
   sfx.pop = () => tone(700, 0.08, 'sine', 0.12, 0, 300);
+  const nbuf = AC.createBuffer(1, AC.sampleRate * 0.6, AC.sampleRate); { const c = nbuf.getChannelData(0); for (let i = 0; i < c.length; i++) c[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / c.length, 2.2); }
+  sfx.crash = (k = 0.5) => { // a thud, crunching metal and glass
+    const n = AC.createBufferSource(); n.buffer = nbuf; const f = AC.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 700 + Math.random() * 900; f.Q.value = 0.7; const g = AC.createGain(); g.gain.value = 0.25 + k * 0.6; n.connect(f); f.connect(g); g.connect(master); n.start();
+    tone(85, 0.28, 'sine', 0.35 + k * 0.4, 0, -45); tone(220 + Math.random() * 140, 0.14, 'square', 0.05 + k * 0.08, 0.02, -80);
+    if (k > 0.5) { tone(2600, 0.09, 'triangle', 0.05, 0.05); tone(3300, 0.08, 'triangle', 0.04, 0.1); }
+  };
   // engine
   const o1 = AC.createOscillator(), o2 = AC.createOscillator(), lp = AC.createBiquadFilter(), g = AC.createGain(), lfo = AC.createOscillator(), lfoG = AC.createGain();
   o1.type = 'sawtooth'; o2.type = 'square'; lp.type = 'lowpass'; lp.frequency.value = 600; g.gain.value = 0; lfo.frequency.value = 18; lfoG.gain.value = 0;
@@ -1162,10 +1349,11 @@ function initAudio() {
 function resumeAudio() { if (AC && AC.state !== 'running') AC.resume().catch(() => { }); voices.forEach(v => v.a.play().catch(() => { })); }
 function engineOn(t) { if (!eng) return; eng.on = true; eng.type = t; eng.lfoG.gain.value = t === 'auto' ? 0.05 : t === 'bike' ? 0.03 : 0.01; }
 function engineOff() { if (!eng) return; eng.on = false; }
-function updateEngine(speed) {
+function updateEngine(speed, rpm, shifting) {
   if (!eng) return; const t = AC.currentTime; const s = Math.abs(speed);
   const base = { auto: 55, car: 38, bike: 60, jeep: 34, bus: 30 }[eng.type] || 40;
-  eng.o1.frequency.setTargetAtTime(base + s * (eng.type === 'bike' ? 7 : 4.5), t, 0.08); eng.o2.frequency.setTargetAtTime((base + s * 4.5) * 0.5, t, 0.08);
+  if (rpm != null) { const span = { auto: 90, car: 130, bike: 190, jeep: 110, bus: 70 }[eng.type] || 120; const f = base + (shifting ? 0.35 : rpm) * span; eng.o1.frequency.setTargetAtTime(f, t, shifting ? 0.03 : 0.07); eng.o2.frequency.setTargetAtTime(f * 0.5, t, 0.07); }
+  else { eng.o1.frequency.setTargetAtTime(base + s * (eng.type === 'bike' ? 7 : 4.5), t, 0.08); eng.o2.frequency.setTargetAtTime((base + s * 4.5) * 0.5, t, 0.08); }
   eng.lp.frequency.setTargetAtTime(400 + s * 40, t, 0.1); eng.lfo.frequency.setTargetAtTime(eng.type === 'auto' ? 14 + s : 30, t, 0.1);
   eng.g.gain.setTargetAtTime(eng.on ? 0.06 + Math.min(0.08, s * 0.004) : 0, t, 0.15);
 }
@@ -1235,7 +1423,7 @@ function drawMinimap() {
 const tmpV = new THREE.Vector3(); let slowT = 0;
 function frame() {
   const dt = Math.min(0.05, clock.getDelta()); const t = performance.now() / 1000;
-  updateTraffic();
+  updateTraffic(dt); updatePushed(dt); updateFx(dt);
   const inp = readInput(); const panelOpen = !$('panel').classList.contains('hidden') || document.activeElement === $('chatInput') || sky.on;
   const ix = panelOpen ? 0 : inp.x, iy = panelOpen ? 0 : inp.y;
   if (me.bus) {
@@ -1290,14 +1478,20 @@ function frame() {
     camera.lookAt(camera.position.x + si * 10, ey - 0.6, camera.position.z + c * 10);
   } else {
     const target = me.veh ? me.veh.mesh.position : me.bus ? me.bus.pos : me.pos;
-    if ((me.veh || me.bus) && now - cam.lastDrag > 1800) { const behind = (me.veh ? me.veh.yaw : me.yaw) + Math.PI; cam.yaw = lerpA(cam.yaw, behind, Math.min(1, dt * 2.2)); }
-    const dist = me.room ? cam.dist : me.bus ? Math.max(cam.dist, 16) : me.veh ? Math.max(cam.dist, me.veh.type === 'bus' ? 17 : 8) : cam.dist;
+    // chase camera: swings round behind you a moment after a bend, pulls back a little as you speed up
+    const vsp = me.veh ? Math.abs(me.veh.speed) : 0;
+    if ((me.veh || me.bus) && now - cam.lastDrag > 1500) { const behind = (me.veh ? me.veh.yaw + (me.veh.speed < -0.5 ? Math.PI : 0) : me.yaw) + Math.PI; cam.yaw = lerpA(cam.yaw, behind, Math.min(1, dt * (me.veh ? 2.6 + vsp * 0.04 : 2.2))); }
+    const dist = me.room ? cam.dist : me.bus ? Math.max(cam.dist, 16) : me.veh ? Math.max(cam.dist, me.veh.type === 'bus' ? 17 : 8) + vsp * 0.1 : cam.dist;
+    const fovT = me.veh ? 60 + Math.min(14, vsp * 0.4) : 60; if (Math.abs(camera.fov - fovT) > 0.2) { camera.fov += (fovT - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix(); }
     const eye = me.room ? 1.45 : 1.6; const pitch = me.room ? Math.min(cam.pitch, 0.6) : cam.pitch;
     const want = new THREE.Vector3(target.x + Math.sin(cam.yaw) * Math.cos(pitch) * dist, eye + Math.sin(pitch) * dist, target.z + Math.cos(cam.yaw) * Math.cos(pitch) * dist);
     if (me.room) { const b = me.room.room.bounds; want.x = clamp(want.x, b.minX + 0.2, b.maxX - 0.2); want.z = clamp(want.z, b.minZ + 0.2, b.maxZ + 0.2); want.y = Math.min(want.y, me.room.room.height - 0.3); }
     else camBlock(target, want);
-    camera.position.lerp(want, Math.min(1, dt * 10)); camera.lookAt(target.x, eye, target.z);
+    camera.position.lerp(want, Math.min(1, dt * (me.veh ? 6 : 10)));
+    if (me.veh) { const la = Math.min(5, vsp * 0.25); cam.look ||= new THREE.Vector3(); cam.look.lerp(tmpV.set(target.x + Math.sin(me.veh.yaw) * la * Math.sign(me.veh.speed || 1), eye, target.z + Math.cos(me.veh.yaw) * la * Math.sign(me.veh.speed || 1)), Math.min(1, dt * 8)); camera.lookAt(cam.look); }
+    else { cam.look = null; camera.lookAt(target.x, eye, target.z); }
   }
+  if (cam.shake > 0.005 && !sky.on) { const k = cam.shake; camera.position.x += (Math.random() - 0.5) * k; camera.position.y += (Math.random() - 0.5) * k * 0.6; camera.position.z += (Math.random() - 0.5) * k; cam.shake *= Math.pow(0.004, dt); }
   updateEnvironment(dt);
   if (sky.on) { scene.fog.near = 2500; scene.fog.far = 6000; }
   if (me.room) { scene.fog.near = 400; scene.fog.far = 800; if (rainLines) rainLines.visible = false; }

@@ -89,14 +89,22 @@
     <canvas id="minimap" width="300" height="300"></canvas>
     <div class="tbtns"><button id="bShare" title="ഷെയർ">📤</button><button id="bMenu" title="മെനു">☰</button></div>
   </div>
-  <div id="speed" class="hidden"><b id="spdN">0</b><span>km/h</span></div>
+  <div id="speed" class="hidden"><canvas id="spdDial" width="124" height="124"></canvas><div class="spdIn"><b id="spdN">0</b><span>km/h</span><i id="gear">N</i></div><div class="dmg" title="കേട്"><i id="dmgBar"></i></div></div>
   <div id="raceHud" class="hidden"><div id="raceName"></div><b id="raceTime">0.0</b><div id="raceCp"></div></div>
   <div id="prompt" class="hidden"><button id="promptBtn"></button></div>
   <div id="chatLog"></div>
   <div id="chatBar" class="hidden"><div id="quick" class="chips"></div><div class="chatIn"><input id="chatInput" maxlength="120" placeholder="എന്തെങ്കിലും പറയൂ…"><button id="chatSend">അയക്കുക</button></div></div>
   <div id="joy"><div id="joyKnob"></div></div>
-  <div id="drive"><canvas id="driveCv" width="240" height="240"></canvas><button id="bMode" class="mode">🅰️ സഹായം</button></div>
-  <div id="pedals"><button id="pBrake" class="pedal brake">ബ്രേക്ക്</button><button id="pGas" class="pedal gas">ഓടിക്കാം</button></div>
+  <div id="drive">
+    <div class="dtop"><button id="bSteer" class="mode">◀▶ ബട്ടൺ</button><button id="bMode" class="mode">🅰️ സഹായം</button></div>
+    <canvas id="driveCv" width="240" height="240"></canvas>
+    <div id="steerArr"><button id="sL" class="sarr">◀</button><button id="sR" class="sarr">▶</button></div>
+  </div>
+  <div id="pedals">
+    <button id="bRepair" class="hidden repair">🔧</button>
+    <button id="pBrake" class="pedal brake"><b>ബ്രേക്ക്</b><small>പിടിച്ചാൽ റിവേഴ്സ്</small></button>
+    <button id="pGas" class="pedal gas"><b>ആക്സിലറേറ്റർ</b></button>
+  </div>
   <button id="bEat" class="hidden eat">😋 കഴിക്കുക</button>
   <div id="wpHud" class="hidden"><span id="wpTxt"></span><button id="wpX">✕</button></div>
   <div id="jobHud" class="hidden"></div>

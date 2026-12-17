@@ -96,14 +96,32 @@ input, select { font-family: var(--f); }
 /* v3: driving, sky, missions, rooms */
 #drive, #pedals { display: none; }
 body.driving #joy { display: none !important; }
-body.driving #drive { display: block; position: absolute; left: calc(8px + env(safe-area-inset-left)); bottom: calc(10px + env(safe-area-inset-bottom)); pointer-events: auto; text-align: center; }
-#driveCv { width: 190px; height: 190px; touch-action: none; display: block; }
-.mode { background: rgba(8,14,32,.8); border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; font-size: 14px; margin-top: 2px; }
-body.driving #pedals { display: flex; position: absolute; right: calc(12px + env(safe-area-inset-right)); bottom: calc(96px + env(safe-area-inset-bottom)); gap: 10px; align-items: flex-end; pointer-events: auto; }
-.pedal { touch-action: none; border-radius: 18px; font-weight: 800; font-size: 16px; color: #111; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
-.pedal.gas { width: 84px; height: 110px; background: linear-gradient(180deg, #49e08f, #18a35c); }
-.pedal.brake { width: 74px; height: 74px; background: linear-gradient(180deg, #ff7a93, #d93355); color: #fff; }
-.pedal.on { transform: scale(.94); filter: brightness(1.15); }
+/* left thumb: steering • right thumb: pedals (the usual mobile driving-game layout) */
+body.driving #drive { display: flex; flex-direction: column; align-items: center; gap: 6px; position: absolute; left: calc(10px + env(safe-area-inset-left)); bottom: calc(12px + env(safe-area-inset-bottom)); pointer-events: auto; }
+.dtop { display: flex; gap: 6px; }
+.mode { background: rgba(8,14,32,.8); border: 1px solid var(--line); border-radius: 999px; padding: 5px 11px; font-size: 13px; white-space: nowrap; }
+#driveCv { width: 200px; height: 200px; touch-action: none; display: block; }
+#steerArr { display: none; gap: 14px; }
+.sarr { width: 96px; height: 96px; border-radius: 22px; font-size: 40px; background: rgba(8,14,32,.7); border: 2px solid rgba(255,255,255,.3); touch-action: none; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+.sarr.on { background: rgba(255,201,60,.92); color: #111; transform: scale(.95); }
+body[data-steer="btn"] #driveCv { width: 96px; height: 96px; pointer-events: none; }
+body[data-steer="btn"] #steerArr { display: flex; }
+body[data-steer="tilt"] #driveCv { width: 130px; height: 130px; pointer-events: none; }
+body.driving #pedals { display: grid; grid-template-columns: auto auto; grid-template-rows: auto auto; gap: 12px; align-items: end; position: absolute; right: calc(12px + env(safe-area-inset-right)); bottom: calc(12px + env(safe-area-inset-bottom)); pointer-events: auto; }
+.repair { grid-column: 1; grid-row: 1; width: 56px; height: 56px; border-radius: 50%; font-size: 26px; background: #ffb703; justify-self: center; animation: pulse 1.2s infinite; }
+.pedal { touch-action: none; border-radius: 18px; font-weight: 800; color: #111; box-shadow: 0 5px 16px rgba(0,0,0,.4); display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding-bottom: 12px; background-image: repeating-linear-gradient(0deg, rgba(0,0,0,.12) 0 4px, transparent 4px 12px); }
+.pedal b { font-size: 14px; } .pedal small { font-size: 10px; font-weight: 600; opacity: .85; }
+.pedal.gas { grid-column: 2; grid-row: 1 / span 2; width: 92px; height: 150px; background-color: #2fcf7c; }
+.pedal.brake { grid-column: 1; grid-row: 2; width: 104px; height: 92px; background-color: #ef476f; color: #fff; }
+.pedal.on { transform: scale(.94) translateY(3px); filter: brightness(1.15); box-shadow: 0 2px 6px rgba(0,0,0,.4); }
+body.driving #rbtns { bottom: calc(190px + env(safe-area-inset-bottom)); grid-template-columns: repeat(2, 52px); }
+body.driving #rbtns .rb { width: 52px; height: 52px; font-size: 21px; }
+body.driving #bRun, body.driving #bBus, body.driving #bRace { display: none; }
+#speed { bottom: calc(14px + env(safe-area-inset-bottom)); }
+#gear { display: inline-block; font-style: normal; font-weight: 800; font-size: 15px; background: rgba(8,14,32,.8); border: 1px solid var(--line); border-radius: 8px; padding: 0 8px; margin-bottom: 2px; }
+#gear.r { background: #ef476f; }
+#speed .dmg { width: 70px; height: 5px; border-radius: 9px; background: rgba(255,255,255,.15); margin: 3px auto 0; overflow: hidden; } #speed .dmg i { display: block; height: 100%; width: 0; background: #06d6a0; }
+@media (hover: hover) and (pointer: fine) { body.driving #driveCv { width: 140px; height: 140px; } body[data-steer="btn"] #driveCv { width: 90px; height: 90px; } .sarr { width: 64px; height: 64px; font-size: 28px; } }
 #lbtns { position: absolute; left: calc(10px + env(safe-area-inset-left)); top: calc(118px + env(safe-area-inset-top)); display: flex; flex-direction: column; gap: 6px; pointer-events: auto; }
 #lbtns button { width: 42px; height: 42px; border-radius: 50%; background: rgba(8,14,32,.72); border: 1px solid var(--line); font-size: 19px; }
 #lbtns button.on { background: rgba(255,201,60,.9); }
@@ -126,4 +144,9 @@ body.sky #hud > *:not(#tr), body.sky #tr > *:not(.tbtns), body.sky #tags, body.s
 .shopPhoto { width: 100%; max-height: 200px; object-fit: cover; border-radius: 14px; margin: 10px 0 4px; display: block; }
 .lookBox { text-align: center; } #lookCv { width: 160px; height: 220px; border-radius: 16px; background: radial-gradient(circle at 50% 40%, #2a4583, #0f1d42); touch-action: none; }
 body.inroom #minimap { opacity: .4; }
-@media (hover: hover) and (pointer: fine) { body.driving #driveCv { width: 150px; height: 150px; } }
+#speed { width: 124px; height: 132px; text-shadow: none; }
+#spdDial { width: 124px; height: 124px; display: block; }
+#speed .spdIn { position: absolute; left: 0; right: 0; top: 50px; text-align: center; }
+#speed .spdIn b { font-size: 26px; } #speed .spdIn span { display: block; font-size: 10px; margin-top: -2px; }
+#speed .spdIn #gear { position: static; transform: none; margin-top: 10px; font-size: 13px; padding: 0 7px; }
+#speed .dmg { position: absolute; left: 27px; bottom: 0; }
