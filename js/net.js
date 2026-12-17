@@ -124,9 +124,28 @@ export async function fetchRainVotes(town, mins = 30) {
   return { yes, no };
 }
 
+// ---------- town sections ----------
+// Every phone links straight to every other phone in its room, so a room stays small and smooth.
+// When a town gets busy it opens more sections (ഭാഗം 2, 3, ...) of the same town; friends who
+// come by an invite link land in the same section as the one who invited them, if it has room.
+export const SECTION_CAP = 20;
+export const hereBeat = (acc, town, sec) => publish(acc, K_DATA, [['d', 'nv-here:' + town], ['t', 'nv-here1-' + town]], JSON.stringify({ s: sec }));
+export async function sectionCounts(town) {
+  const evs = newest(await query({ kinds: [K_DATA], '#t': ['nv-here1-' + town], since: Math.floor(Date.now() / 1000) - 150 }, 2500));
+  const c = {}; for (const e of evs) { try { const s = JSON.parse(e.content).s | 0; if (s >= 1 && s <= 999) c[s] = (c[s] || 0) + 1; } catch { } }
+  return c;
+}
+export async function pickSection(town, want, me) {
+  let c = {}; try { c = await sectionCounts(town); } catch { }
+  if (me && c[me.s]) c[me.s]--; // don't count my own last beat
+  if (want >= 1 && (c[want] || 0) < SECTION_CAP) return want;
+  for (let s = 1; s < 1000; s++) if ((c[s] || 0) < SECTION_CAP) return s;
+  return 1;
+}
+
 // ---------- live town room ----------
-export function joinTown(town, acc, h) {
-  const roomId = 'town-' + town;
+export function joinTown(town, acc, h, sec = 1) {
+  const roomId = 'town-' + town + (sec > 1 ? '-' + sec : '');
   const peers = new Map(); // peerId -> pid
   let room = null, sendState = null, sendChat = null, sendProf = null, myStream = null;
   let lastRelayState = 0, closed = false; const seen = new Set();
@@ -147,7 +166,7 @@ export function joinTown(town, acc, h) {
   } catch (e) { console.warn('p2p unavailable', e); }
 
   // Relay fallback: lower rate, but works where direct links fail.
-  const tag = 'nv1-' + town; let sub = null;
+  const tag = 'nv1-' + town + (sec > 1 ? '-' + sec : ''); let sub = null;
   try {
     sub = getPool().subscribeMany(RELAYS, { kinds: [K_STATE, K_CHAT], '#t': [tag], since: Math.floor(Date.now() / 1000) - 20 }, {
       onevent(e) {
@@ -166,7 +185,8 @@ export function joinTown(town, acc, h) {
     state(s) {
       if (sendState) try { sendState(s); } catch { }
       const now = Date.now();
-      if (now - lastRelayState > 1400) { lastRelayState = now; const ev = sign(acc, K_STATE, [['t', tag]], JSON.stringify(s)); try { getPool().publish(RELAYS, ev).forEach(p => p.catch(() => { })); } catch { } }
+      if (now - lastRelayState > (status.p2p ? 4000 : 1400)) { // relay copy is a backup once phones link directly
+        lastRelayState = now; const ev = sign(acc, K_STATE, [['t', tag]], JSON.stringify(s)); try { getPool().publish(RELAYS, ev).forEach(p => p.catch(() => { })); } catch { } }
     },
     chat(c) {
       seen.add(c.mid);

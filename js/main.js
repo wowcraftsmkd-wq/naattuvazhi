@@ -158,7 +158,7 @@ async function loadLeaderboard() {
   lb.innerHTML = towns.slice(0, 8).map(([t, p], i) => `<div class="t"><b>${i + 1}</b><span>${esc(homeName(t))}</span><i><u style="width:${Math.max(4, p / max * 100)}%"></u></i><small>${p}</small></div>`).join('') + (r.players.length ? `<div class="muted small" style="margin-top:8px">മുന്നിൽ: ${r.players.slice(0, 3).map(p => esc(p.n) + ' (' + esc(homeName(p.home)) + ')').join(', ')}</div>` : '');
 }
 function waLink() {
-  const txt = `ഞാൻ നാട്ടുവഴിയിൽ മണ്ണാർക്കാട്ടിലുണ്ട് 🚗🛺 നീയും വാ, ഒരുമിച്ച് വണ്ടി ഓടിക്കാം, റേസ് ചെയ്യാം, സംസാരിക്കാം! ഇൻസ്റ്റാൾ വേണ്ട, ലിങ്ക് തുറന്നാൽ മതി:\n${GAME_URL}?town=mannarkkad`;
+  const txt = `ഞാൻ നാട്ടുവഴിയിൽ മണ്ണാർക്കാട്ടിലുണ്ട് 🚗🛺 നീയും വാ, ഒരുമിച്ച് വണ്ടി ഓടിക്കാം, റേസ് ചെയ്യാം, സംസാരിക്കാം! ഇൻസ്റ്റാൾ വേണ്ട, ലിങ്ക് തുറന്നാൽ മതി:\n${GAME_URL}${inviteQ()}`;
   return 'https://wa.me/?text=' + encodeURIComponent(txt);
 }
 
@@ -389,7 +389,7 @@ function exitVehicle() {
   me.veh = null; v.mesh.remove(me.char); applySteer(v.mesh, v.type, 0);
   const s = spec.seat; const fx = v.x + Math.sin(v.yaw) * s[2], fz = v.z + Math.cos(v.yaw) * s[2];
   const side = new THREE.Vector3(-Math.cos(v.yaw), 0, Math.sin(v.yaw)).multiplyScalar(spec.r + 0.6 + (v.type === 'bus' ? 0.4 : 0));
-  me.pos.set(fx + side.x, 0, fz + side.z); collide(me.pos, 0.4); me.yaw = v.yaw; v.driver = null; v.speed = 0;
+  me.pos.set(fx + side.x, 0, fz + side.z); collide(me.pos, 0.4); me.yaw = v.yaw; v.driver = null; v.speed = 0; v.dir = 1; $('pGear')?.classList.remove('rev');
   me.parked = { id: v.id, x: +v.x.toFixed(2), z: +v.z.toFixed(2), yaw: +v.yaw.toFixed(3), t: v.type, c: v.color, ts: Date.now() };
   rebuildMyChar(); me.char.position.copy(me.pos);
   document.body.classList.remove('driving'); $('bVeh').classList.remove('on'); $('speed').classList.add('hidden'); sfx.door(); engineOff();
@@ -460,6 +460,7 @@ function setupInput() {
     if (e.code === 'KeyH') horn();
     if (e.code === 'KeyV' && !e.repeat) micDown();
     if (e.code === 'KeyT') { e.preventDefault(); openChat(); }
+    if (e.code === 'KeyG' && me.veh) toggleGear();
     if (e.code === 'KeyR') racePanel();
     if (e.code === 'KeyM') enterSky();
     if (e.code === 'KeyC' && me.veh) setFirst(!cam.first);
@@ -512,6 +513,7 @@ function setupInput() {
     b.addEventListener('pointerup', u); b.addEventListener('pointercancel', u);
   }
   hold($('pGas'), () => { input.gas = 1; $('pGas').classList.add('on'); }, () => { input.gas = 0; $('pGas').classList.remove('on'); });
+  $('pGear').addEventListener('pointerdown', e => { e.preventDefault(); toggleGear(); });
   hold($('pBrake'), () => { input.brake = 1; $('pBrake').classList.add('on'); }, () => { input.brake = 0; $('pBrake').classList.remove('on'); });
   hold($('sL'), () => { input.sl = 1; $('sL').classList.add('on'); }, () => { input.sl = 0; $('sL').classList.remove('on'); });
   hold($('sR'), () => { input.sr = 1; $('sR').classList.add('on'); }, () => { input.sr = 0; $('sR').classList.remove('on'); });
@@ -1027,7 +1029,7 @@ function evPlace(ev) {
 function eventPanel() {
   const now = Math.floor(Date.now() / EV_MS); const rows = [now, now + 1, now + 2].map(s => { const e = evOf(s); return `<button data-ev="${s}"><span>${e.icon} ${esc(e.ml)}</span><small class="muted">${s === now ? 'ഇപ്പോൾ' : evTime(s)}</small></button>`; }).join('');
   openPanel(`${townEventsHtml()}<h2>📅 ടൗൺ ഇവന്റുകൾ</h2><p class="muted">ഓരോ 20 മിനിറ്റിലും ഒന്ന്. ചേർന്നാൽ +50 കോയിൻ. കൂട്ടുകാർക്ക് ലിങ്ക് അയച്ചാൽ അവർ നേരെ ഇവന്റിലെത്തും.</p><div class="list">${rows}</div><div class="list"><a id="evWa" class="lrow" target="_blank" rel="noopener"><span>ഇപ്പോഴത്തെ ഇവന്റിലേക്ക് വിളിക്കാം</span><b>💬</b></a></div>`);
-  const e = evOf(now); $('evWa').href = 'https://wa.me/?text=' + encodeURIComponent(`${e.icon} ${e.ml}: നാട്ടുവഴിയിൽ ഇപ്പോൾ. വാ! ${GAME_URL}?town=${town.id}&ev=${now}&go=1`);
+  const e = evOf(now); $('evWa').href = 'https://wa.me/?text=' + encodeURIComponent(`${e.icon} ${e.ml}: നാട്ടുവഴിയിൽ ഇപ്പോൾ. വാ! ${GAME_URL}${inviteQ()}&ev=${now}&go=1`);
   bindTownEvents();
   $('panelBody').querySelectorAll('[data-ev]').forEach(b => b.onclick = () => { const s = +b.dataset.ev; if (s !== now) { toast(`${evTime(s)}ന് തുടങ്ങും`); return; } closePanel(); joinEvent(s); });
 }
@@ -1307,7 +1309,7 @@ function endRace() { me.race = null; if (ring) ring.visible = arrow.visible = fa
 function sharePanel() {
   openPanel(`<h2>📤 കൂട്ടുകാരെ വിളിക്കാം</h2><p class="muted">ലിങ്ക് തുറന്നാൽ അവർ നേരെ മണ്ണാർക്കാട്ടിൽ നിങ്ങളുടെ അടുത്തെത്തും. ഇൻസ്റ്റാൾ വേണ്ട.</p><div class="list"><a id="sWa" class="lrow" target="_blank" rel="noopener"><span>വാട്‌സ്ആപ്പിൽ അയക്കാം</span><b>💬</b></a><button id="sCard"><span>സ്റ്റാറ്റസ് / ഇൻസ്റ്റ കാർഡ് ഉണ്ടാക്കാം</span><b>🖼️</b></button><button id="sCopy"><span>ലിങ്ക് കോപ്പി ചെയ്യാം</span><b>🔗</b></button></div>`);
   $('sWa').href = waLink(); $('sCard').onclick = () => { closePanel(); shareCard(); };
-  $('sCopy').onclick = () => { navigator.clipboard?.writeText(GAME_URL + '?town=' + town.id).then(() => toast('ലിങ്ക് കോപ്പി ചെയ്തു')); };
+  $('sCopy').onclick = () => { navigator.clipboard?.writeText(GAME_URL + inviteQ()).then(() => toast('ലിങ്ക് കോപ്പി ചെയ്തു')); };
 }
 async function shareCard() {
   renderer.render(scene, camera); const shot = renderer.domElement.toDataURL('image/jpeg', 0.9);
@@ -1325,7 +1327,7 @@ async function shareCard() {
   if (best.length) { g.fillStyle = '#ffc93c'; g.font = '600 36px "Anek Malayalam"'; g.fillText('🏁 ' + best[0][0] + ': ' + best[0][1].toFixed(1) + 's', 270, 1185); }
   g.fillStyle = '#fff'; g.font = '500 32px "Anek Malayalam"'; g.fillText(GAME_URL.replace(/^https?:\/\//, ''), 60, 1290);
   const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9)); const file = new File([blob], 'naattuvazhi.jpg', { type: 'image/jpeg' });
-  if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], text: 'നാട്ടുവഴിയിൽ വാ! ' + GAME_URL + '?town=' + town.id }); return; } catch { } }
+  if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], text: 'നാട്ടുവഴിയിൽ വാ! ' + GAME_URL + inviteQ() }); return; } catch { } }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'naattuvazhi.jpg'; a.click(); toast('കാർഡ് ഡൗൺലോഡ് ചെയ്തു');
 }
 
@@ -1427,6 +1429,13 @@ function drawDial(v, spec, rev) {
 }
 const LATG = { car: 7, jeep: 6, bus: 3.4, auto: 4.2, bike: 7.5 }; // most sideways pull (m/s²) each vehicle takes in a bend
 const HANDLE = { car: { wb: 2.6, a: 0.62 }, jeep: { wb: 2.5, a: 0.6 }, bus: { wb: 6.2, a: 0.62 }, auto: { wb: 1.9, a: 0.7 }, bike: { wb: 1.35, a: 0.55 } };
+// D/R gear: switch only when (nearly) stopped, like a real vehicle. Keyboard: R
+function toggleGear() {
+  const v = me.veh; if (!v) return;
+  if (Math.abs(v.speed) > 1.2) { toast('ആദ്യം ബ്രേക്ക് പിടിച്ച് നിർത്തൂ, എന്നിട്ട് ഗിയർ മാറ്റാം'); return; }
+  v.dir = v.dir === -1 ? 1 : -1; v.speed = 0; v.g = 1; $('pGear').classList.toggle('rev', v.dir === -1); navigator.vibrate?.(15); sfx.door?.();
+  toast(v.dir === -1 ? 'റിവേഴ്സ് ഗിയർ (R): ആക്സിലറേറ്റർ അമർത്തിയാൽ പിന്നോട്ട്' : 'ഡ്രൈവ് (D): മുന്നോട്ട്');
+}
 function driveStep(v, inp, dt, ix, iy) {
   const spec = VEHICLES[v.type]; const frozen = me.race?.frozen; const H = HANDLE[v.type] || HANDLE.car;
   const sUser = steerInput(dt, ix, Math.abs(v.speed)); const userSteering = drive.held || Math.abs(ix) > 0.1 || input.sl || input.sr || (steerStyle === 'tilt' && Math.abs(input.tilt) > 0.08);
@@ -1436,8 +1445,8 @@ function driveStep(v, inp, dt, ix, iy) {
   let s = sUser;
   // lane help: only when your hands are off and you're already going along the road, so it never fights you
   if (as && handsOff > 0 && (driveMode === 'auto' || Math.abs(as.err) < 0.45)) { const k = driveMode === 'auto' ? 1 : 0.55; s = sUser + (as.s * k - sUser) * handsOff; drive.ang += (s * drive.max - drive.ang) * Math.min(1, dt * 4); }
-  // pedals: accelerator goes forward; brake slows you, and once stopped, holding it backs you up (R)
-  let gas = iy > 0.1 ? iy : 0, brk = iy < -0.1 ? -iy : 0; if (inp.brake) brk = 1;
+  // pedals: brake always brings you to a stop and holds you there; the D/R gear decides which way the accelerator drives
+  let gas = iy > 0.1 ? iy : 0, brk = iy < -0.1 ? -iy : 0; if (inp.brake) brk = 1; const R = v.dir === -1;
   // pull over: steer to the left edge, slow down, stop, then get out
   if (v.pull) {
     if (gas || brk && v.speed < 0.3) { v.pull = false; updateOutBtn(v); }
@@ -1450,7 +1459,7 @@ function driveStep(v, inp, dt, ix, iy) {
   // pedals press in smoothly, so speed rises and falls smoothly too
   v.gasL = (v.gasL || 0) + (gas - (v.gasL || 0)) * Math.min(1, dt * (gas > (v.gasL || 0) ? 3.5 : 8)); v.brkL = (v.brkL || 0) + (brk - (v.brkL || 0)) * Math.min(1, dt * (brk > (v.brkL || 0) ? 6 : 10));
   gas = v.gasL < 0.02 ? 0 : v.gasL; const brkRaw = brk; brk = v.brkL < 0.02 ? 0 : v.brkL;
-  if (driveMode === 'auto' && !frozen && !v.pull && !(brk && v.speed <= 0.3)) {
+  if (driveMode === 'auto' && !R && !frozen && !v.pull && !(brk && v.speed <= 0.3)) {
     let tgt = Math.min(spec.maxF * 0.55, v.type === 'bus' ? 11 : 14) * (1 - Math.min(0.6, Math.abs(as?.err || 0) * 1.2));
     if (trafficAhead(v, 10 + Math.abs(v.speed))) tgt = 0;
     if (me.wp && Math.hypot(me.wp.x - v.x, me.wp.z - v.z) < 18 && !me.job) tgt = 0;
@@ -1459,7 +1468,7 @@ function driveStep(v, inp, dt, ix, iy) {
   }
   const dead = (v.dmg || 0) >= 100; const maxF = spec.maxF * (dead ? 0.25 : 1); const GB = GEARS[v.type] || GEARS.car;
   if (Math.abs(v.speed) < 0.3 && brkRaw) v.stopT = (v.stopT || 0) + dt; else if (!brkRaw) v.stopT = 0;
-  const rev = v.speed < -0.2 || (brk && v.stopT > 0.35);
+  const rev = R;
   // gearbox: 1st pulls hard, each higher gear pulls less, so speed keeps building while you hold the accelerator
   v.g ||= 1; const tops = GB.tops; const sp = Math.max(0, v.speed);
   if (v.g < tops.length && sp > tops[v.g - 1] * maxF && !v.shiftT) { v.g++; v.shiftT = GB.shift; }
@@ -1469,13 +1478,17 @@ function driveStep(v, inp, dt, ix, iy) {
   const v0 = v.speed;
   if (!frozen) {
     const drag = (0.35 + 0.012 * Math.abs(v.speed) + 0.0007 * v.speed * v.speed) * (v.type === 'bus' ? 1.3 : 1); // rolling and air
-    if (gas) {
+    if (gas && R) { // reverse gear: backs up slowly, up to the reverse limit
+      if (v.speed > 0.2) v.speed -= spec.brake * 0.45 * gas * dt; else v.speed -= GB.acc * 0.55 * gas * (1 - clamp(-v.speed / spec.maxR, 0, 1)) * dt;
+    } else if (gas) {
       if (v.speed < -0.2) v.speed += spec.brake * 0.45 * gas * dt;
       else if (!v.shiftT) { const tq = 0.78 + 0.5 * v.rpm * (1.35 - v.rpm); v.speed += GB.acc * GB.ratio[v.g - 1] * tq * gas * (1 - Math.pow(clamp(sp / maxF, 0, 1), 3)) * dt; }
     }
-    if (brk) { if (v.speed > 0.2) v.speed -= spec.brake * 0.42 * brk * dt; else if (v.stopT > 0.35 || v.speed < -0.2) v.speed -= GB.acc * 0.55 * brk * dt; else v.speed *= Math.pow(0.01, dt); }
+    if (brk) { const d = spec.brake * 0.42 * Math.max(brk, brkRaw ? 0.6 : 0) * dt; if (Math.abs(v.speed) <= d + 0.05) v.speed = 0; else v.speed -= Math.sign(v.speed) * d; } // firm stop, and it stays stopped
     if (!gas && !brk) { const eb = drag + 0.35; v.speed = v.speed > 0 ? Math.max(0, v.speed - eb * dt) : Math.min(0, v.speed + eb * dt); } // engine braking when you let go
     else if (gas) v.speed -= Math.sign(v.speed) * drag * 0.35 * dt;
+    if (brkRaw && !gas && Math.abs(v.speed) < 0.4) v.speed = 0; // holding the brake: no creeping at all
+    if (R && v.speed < -0.3) { v.beepT = (v.beepT || 0) - dt; if (v.beepT <= 0) { v.beepT = 0.7; sfx.revBeep?.(); } } else v.beepT = 0;
   } else v.speed = 0;
   v.speed = clamp(v.speed, -spec.maxR, maxF); v.accel = (v.speed - v0) / Math.max(dt, 1e-3);
   // steering like a real vehicle: full lock when slow; when fast the wheels turn only as much as the tyres can hold,
@@ -1501,7 +1514,7 @@ function driveStep(v, inp, dt, ix, iy) {
   u.wheels?.forEach(w => w.rotation.x += v.speed * dt / 0.33);
   me.pos.set(v.x, 0, v.z); me.yaw = v.yaw; updateEngine(dead ? v.speed * 0.3 : v.speed, v.rpm, v.shiftT > 0);
   $('spdN').textContent = Math.round(Math.abs(v.speed) * 3.6);
-  $('gear').textContent = rev ? 'R' : Math.abs(v.speed) < 0.3 && !gas ? 'N' : v.g; $('gear').className = rev ? 'r' : ''; drawDial(v, spec, rev);
+  $('gear').textContent = rev ? 'R' : Math.abs(v.speed) < 0.3 && !gas ? 'D' : v.g; $('gear').className = rev ? 'r' : ''; $('pGear').classList.toggle('rev', rev); drawDial(v, spec, rev);
   const d = v.dmg || 0; $('dmgBar').style.width = d + '%'; $('dmgBar').style.background = d > 70 ? '#ef476f' : d > 40 ? '#ffb703' : '#06d6a0';
   $('bRepair').classList.toggle('hidden', d < 40); updateOutBtn(v);
   if (d > 40 && Math.random() < dt * (d / 25)) puff(v.x + Math.sin(v.yaw) * (spec.len || 3) * 0.45, (v.type === 'bus' ? 2.2 : 1.1), v.z + Math.cos(v.yaw) * (spec.len || 3) * 0.45, d >= 100 ? '#333' : '#999');
@@ -1624,8 +1637,18 @@ function myState() {
     x: +p.x.toFixed(2), z: +p.z.toFixed(2), y: +p.y.toFixed(3), a: +me.anim.toFixed(2), v: v ? { t: v.type, id: v.id, c: v.color, s: +v.speed.toFixed(1) } : null, b: me.bus ? 1 : 0, tk: me.talking ? 1 : 0, hn: me.horn, pv: me.parked, ts: Date.now() };
 }
 function myProfileMsg() { return { pid: ACC.pid, pk: ACC.pk, n: profile.n, hm: profile.home, photo: profile.photo || null }; }
-function connectNet() {
+let mySec = 1;
+const secLabel = () => mySec > 1 ? ` · ഭാഗം ${mySec}` : '';
+const inviteQ = () => `?town=${town?.id || 'mannarkkad'}${mySec > 1 ? '&s=' + mySec : ''}`;
+async function connectNet() {
   if (PREVIEW) { $('bMic').classList.add('hidden'); setTimeout(() => toast('ഇത് ടെസ്റ്റ് പേജ്: ഒറ്റയ്ക്ക് കളിക്കാം. ഒരുമിച്ചുള്ള കളിയും വോയിസും ലൈവ് ലിങ്കിൽ.'), 1500); return; }
+  // A busy town is split into sections of up to 20 so every phone stays smooth. Friends invited by link
+  // land in the inviter's section when it has room.
+  const want = parseInt(params.get('s')) || 0;
+  try { mySec = await Promise.race([Net.pickSection(town.id, want), new Promise(r => setTimeout(() => r(want || 1), 3500))]); } catch { mySec = want || 1; }
+  if (want && mySec !== want) toast(`കൂട്ടുകാരുടെ ഭാഗം ഫുള്ളാണ് (20 പേർ). നിങ്ങൾ ഭാഗം ${mySec}-ൽ`);
+  else if (mySec > 1) toast(`${town.ml} തിരക്കിലാണ്. നിങ്ങൾ ഭാഗം ${mySec}-ൽ`);
+  const beat = () => Net.hereBeat(ACC, town.id, mySec).catch(() => { }); beat(); setInterval(beat, 60000);
   net = Net.joinTown(town.id, ACC, {
     onState(d, via) {
       if (!d || d.id === ACC.pid || typeof d.x !== 'number') return;
@@ -1648,7 +1671,7 @@ function connectNet() {
     onProfileRequest(send) { send(myProfileMsg()); },
     onLeave(pid) { const r = remotes.get(pid); if (r && r.via === 'p2p') r.seen = performance.now() - 4000; },
     onStream(stream, getPid) { const a = new Audio(); a.srcObject = stream; a.autoplay = true; a.playsInline = true; a.play().catch(() => { }); voices.push({ a, getPid }); },
-  });
+  }, mySec);
   setInterval(() => net.state(myState()), 100);
   setTimeout(() => net.profile(myProfileMsg()), 3000);
 }
@@ -1706,6 +1729,7 @@ function initAudio() {
   sfx.coin = () => { tone(988, 0.08, 'square', 0.12); tone(1319, 0.25, 'square', 0.12, 0.08); };
   sfx.horn = (t = 'car', vol = 1) => { if (vol <= 0.02) return; if (t === 'auto') { tone(620, 0.18, 'square', 0.18 * vol); tone(620, 0.22, 'square', 0.18 * vol, 0.24); } else if (t === 'bike') tone(760, 0.35, 'square', 0.15 * vol); else { tone(410, 0.5, 'sawtooth', 0.13 * vol); tone(515, 0.5, 'sawtooth', 0.11 * vol); } };
   sfx.beep = (hi) => tone(hi ? 880 : 520, 0.25, 'square', 0.15);
+  sfx.revBeep = () => { tone(1150, 0.32, 'square', 0.05); };
   sfx.win = () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.3, 'triangle', 0.2, i * 0.12));
   sfx.bell = () => { tone(1568, 0.5, 'sine', 0.2); tone(2093, 0.5, 'sine', 0.1, 0.02); };
   sfx.pop = () => tone(700, 0.08, 'sine', 0.12, 0, 300);
@@ -1955,7 +1979,7 @@ function updatePrompt() {
   if (show) { pb.textContent = show[0]; pb.onclick = show[1]; $('prompt').classList.remove('hidden'); } else $('prompt').classList.add('hidden');
   const p = myXZ(); let place = null, pd = 45; for (const pl of W.places) { const d = Math.hypot(pl.x - p.x, pl.z - p.z); if (d < pd) { pd = d; place = pl; } }
   const q = me.room ? null : W.roadDist(p.x, p.z); $('hPlace').textContent = me.room ? me.room.shop.ml : place ? place.ml : (q.d < 8 && q.road ? q.road.ml : town.ml);
-  $('hOnlineN').textContent = remotes.size + 1;
+  $('hOnlineN').textContent = (remotes.size + 1) + secLabel();
   const dot = $('hOnline').querySelector('.dot'); dot.className = 'dot ' + (net?.status.p2p > 0 ? 'ok' : net?.status.relay ? 'mid' : '');
   updateEatBtn();
 }
