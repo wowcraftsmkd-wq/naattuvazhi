@@ -93,3 +93,37 @@ input, select { font-family: var(--f); }
 #fade { position: fixed; inset: 0; background: #000; z-index: 26; display: grid; place-items: center; font-size: 22px; color: #fff; }
 .sheet h3 { margin: 12px 0 6px; }
 .wa{display:flex;align-items:center;justify-content:center;text-decoration:none}
+/* v3: driving, sky, missions, rooms */
+#drive, #pedals { display: none; }
+body.driving #joy { display: none !important; }
+body.driving #drive { display: block; position: absolute; left: calc(8px + env(safe-area-inset-left)); bottom: calc(10px + env(safe-area-inset-bottom)); pointer-events: auto; text-align: center; }
+#driveCv { width: 190px; height: 190px; touch-action: none; display: block; }
+.mode { background: rgba(8,14,32,.8); border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; font-size: 14px; margin-top: 2px; }
+body.driving #pedals { display: flex; position: absolute; right: calc(12px + env(safe-area-inset-right)); bottom: calc(96px + env(safe-area-inset-bottom)); gap: 10px; align-items: flex-end; pointer-events: auto; }
+.pedal { touch-action: none; border-radius: 18px; font-weight: 800; font-size: 16px; color: #111; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+.pedal.gas { width: 84px; height: 110px; background: linear-gradient(180deg, #49e08f, #18a35c); }
+.pedal.brake { width: 74px; height: 74px; background: linear-gradient(180deg, #ff7a93, #d93355); color: #fff; }
+.pedal.on { transform: scale(.94); filter: brightness(1.15); }
+#lbtns { position: absolute; left: calc(10px + env(safe-area-inset-left)); top: calc(118px + env(safe-area-inset-top)); display: flex; flex-direction: column; gap: 6px; pointer-events: auto; }
+#lbtns button { width: 42px; height: 42px; border-radius: 50%; background: rgba(8,14,32,.72); border: 1px solid var(--line); font-size: 19px; }
+#lbtns button.on { background: rgba(255,201,60,.9); }
+#bEat { position: absolute; left: 50%; bottom: 44%; transform: translateX(-50%); pointer-events: auto; background: linear-gradient(180deg, #ffd46b, #f2a51a); color: #1a1a1a; font-weight: 800; font-size: 18px; padding: 10px 22px; border-radius: 999px; box-shadow: 0 6px 18px rgba(0,0,0,.35); }
+#wpHud { position: absolute; left: 50%; top: calc(56px + env(safe-area-inset-top)); transform: translateX(-50%); background: rgba(8,14,32,.85); border: 1px solid var(--acc); border-radius: 999px; padding: 4px 6px 4px 14px; display: flex; gap: 8px; align-items: center; font-size: 15px; pointer-events: auto; }
+#wpHud button { width: 28px; height: 28px; border-radius: 50%; background: rgba(255,255,255,.1); }
+#jobHud { position: absolute; left: 50%; top: calc(96px + env(safe-area-inset-top)); transform: translateX(-50%); background: rgba(31,179,107,.9); border-radius: 12px; padding: 5px 14px; font-size: 15px; font-weight: 600; pointer-events: auto; }
+#skyUi { display: none; }
+body.sky #skyUi { display: block; }
+body.sky #hud > *:not(#tr), body.sky #tr > *:not(.tbtns), body.sky #tags, body.sky #chatBar { display: none !important; }
+#skyTags { position: fixed; inset: 0; pointer-events: none; z-index: 6; overflow: hidden; }
+.stag { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; background: rgba(8,14,32,.72); border-radius: 8px; padding: 1px 8px; font-size: 12px; color: #fff; }
+.stag.big { font-size: 16px; font-weight: 700; background: rgba(255,201,60,.92); color: #111; padding: 2px 10px; }
+.stag.small { font-size: 11px; opacity: .85; }
+#skyMeDot { position: fixed; z-index: 7; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: #2bd4ff; border: 3px solid #fff; box-shadow: 0 0 0 6px rgba(43,212,255,.35); pointer-events: none; }
+#skyBar { position: fixed; z-index: 8; left: 50%; transform: translateX(-50%); bottom: calc(14px + env(safe-area-inset-bottom)); display: flex; gap: 8px; align-items: center; background: rgba(8,14,32,.88); border: 1px solid var(--line); border-radius: 999px; padding: 6px; font-size: 13px; color: var(--mut); width: max-content; max-width: 96vw; }
+#skyBar span { padding: 0 4px; } #skyBar button { background: rgba(255,255,255,.1); border-radius: 999px; padding: 8px 14px; font-size: 15px; white-space: nowrap; }
+#skyPop { position: fixed; z-index: 9; left: 50%; transform: translateX(-50%); bottom: calc(70px + env(safe-area-inset-bottom)); width: min(420px, 94vw); background: #101b3d; border: 1px solid var(--line); border-radius: 18px; padding: 14px; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+#skyPop h3 { margin: 0 0 4px; } #skyPop .two { margin-top: 10px; }
+.shopPhoto { width: 100%; max-height: 200px; object-fit: cover; border-radius: 14px; margin: 10px 0 4px; display: block; }
+.lookBox { text-align: center; } #lookCv { width: 160px; height: 220px; border-radius: 16px; background: radial-gradient(circle at 50% 40%, #2a4583, #0f1d42); touch-action: none; }
+body.inroom #minimap { opacity: .4; }
+@media (hover: hover) and (pointer: fine) { body.driving #driveCv { width: 150px; height: 150px; } }

@@ -1,7 +1,7 @@
 // നാട്ടുവഴി — town data.
 // Every town is plain data. Coordinates are real-world metres from the town's
 // origin (x = east, z = south), traced from the real street layout. The engine
-// multiplies them by `scale` so towns stay compact and fun to drive.
+// uses them 1:1 (scale 1), so distances match the real town.
 // To add a town: copy the Mannarkkad block, trace its roads and places, add it
 // to TOWNS with `ready: true`.
 
@@ -12,7 +12,7 @@ export const TOWNS = [
     name: 'Mannarkkad',
     ml: 'മണ്ണാർക്കാട്',
     region: 'പാലക്കാട്',
-    scale: 0.5,
+    scale: 1,
     // Ground and mood colours
     palette: { grass: '#5f8f3a', grass2: '#4d7a2e', soil: '#a86b3c', road: '#3b3d42', water: '#2f7fa0' },
     spawn: [-470, 175, -0.35], // near the bus stand, facing east along the highway
@@ -41,6 +41,14 @@ export const TOWNS = [
         pts: [[-944,-332],[-686,-402],[-522,-379],[-382,-285]] },
       { id: 'hospital', ml: 'ആശുപത്രി റോഡ്', w: 8,
         pts: [[-200,24],[-150,200],[-48,330]] },
+      // ഇടവഴികൾ: narrow house lanes off the roads (laid out in the usual way of Kerala lanes;
+      // they are not traced one by one from a map)
+      ...[
+        [[-604,243],[-575,330],[-545,420]], [[-335,75],[-305,-25],[-292,-120]], [[204,180],[270,162],[338,133]],
+        [[344,-223],[352,-318],[322,-400]], [[754,-98],[772,18],[820,108]], [[-150,200],[-62,192],[22,232]],
+        [[-1108,441],[-1092,334],[-1052,252]], [[-416,-124],[-516,-118],[-598,-62]], [[-10,-260],[88,-290],[160,-332]],
+        [[683,51],[580,138],[498,182]], [[-968,402],[-950,505],[-905,590]], [[87,-66],[110,-150]],
+      ].map((pts, i) => ({ id: 'lane' + i, ml: 'ഇടവഴി', w: 4.5, lane: true, pts })),
     ],
 
     rivers: [

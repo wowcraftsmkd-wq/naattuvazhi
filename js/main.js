@@ -1,8 +1,11 @@
 import * as THREE from 'three';
 import { TOWNS, townById } from './towns.js';
-import { buildWorld, makeVehicle, makeCharacter, animateCharacter, VEHICLES, makeBus, SKIN, SHIRT, LOWER } from './world.js';
+import { buildWorld, makeVehicle, VEHICLES, STEER, makeBus, boardTexture } from './world.js';
+import { SKIN, TOPS, BOTTOMS, FEET, HAIR, HAIR_W, AGES, AGES_W, topsFor, botsFor, fitsLook, normLook, lookKey, decodeLook, faceTexture, makeCharacter, animateCharacter, setGear, holdFood, showHead } from './character.js';
+import { buildRoom } from './interior.js';
 import * as Net from './net.js';
-import { CATS, catOf, Wallet } from './shops.js';
+import { CATS, catOf, Wallet, QUIZ, todaysMissions } from './shops.js';
+import { PINS, LISTINGS, ADDED } from './listings.js';
 
 const $ = id => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches;
@@ -16,39 +19,99 @@ const GAME_URL = PREVIEW ? LIVE_URL : location.origin + location.pathname.replac
 
 function toast(msg) { const d = document.createElement('div'); d.textContent = msg; $('toast').appendChild(d); setTimeout(() => d.remove(), 2700); }
 
+const ALIGN_WA = '919562827463'; // Align Media's WhatsApp: shop owners send their details here
+const ORIGIN = { lat: 10.9925, lon: 76.4590 };
+const toLatLon = (x, z) => { const lat = ORIGIN.lat - z / 110574; return [lat, ORIGIN.lon + x / (111320 * Math.cos(lat * Math.PI / 180))]; };
+const toXZ = (lat, lon) => [(lon - ORIGIN.lon) * 111320 * Math.cos(lat * Math.PI / 180), (ORIGIN.lat - lat) * 110574];
+const fmtD = m => m >= 1000 ? (m / 1000).toFixed(1) + ' കി.മീ' : Math.round(m) + ' മീ';
+
 // ================= ACCOUNT & PROFILE =================
 const ACC = Net.account();
 let profile = null; try { profile = JSON.parse(localStorage.getItem('nv_profile') || 'null'); } catch { }
+if (profile) profile.look = normLook(profile.look || profile);
 const saveProfileLocal = () => localStorage.setItem('nv_profile', JSON.stringify(profile));
+const saveProfile = () => { saveProfileLocal(); Net.saveProfile(ACC, profile); };
 function defaultAvatar(name, color = '#2a6f97') {
   const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
   const gr = g.createLinearGradient(0, 0, 128, 128); gr.addColorStop(0, color); gr.addColorStop(1, '#0b1530'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
   g.fillStyle = '#fff'; g.font = '700 64px "Anek Malayalam", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText((name || '?').trim().slice(0, 1).toUpperCase(), 64, 70);
   return c.toDataURL('image/png');
 }
-const avatarOf = p => p?.photo || defaultAvatar(p?.n, SHIRT[(p?.sh ?? 2) % SHIRT.length]);
+
+const avatarOf = p => p?.photo || defaultAvatar(p?.n, TOPS[(p?.look?.top ?? p?.top ?? 0) % TOPS.length].c);
 const homeName = id => (townById(id)?.ml) || id || '';
 
+// faces made from a player's own photo
+const faceCache = new Map();
+function withFace(photo, cb) {
+  if (!photo) return; let e = faceCache.get(photo);
+  if (!e) { e = { img: new Image(), ok: false, wait: [], tex: {} }; faceCache.set(photo, e); e.img.onload = () => { e.ok = true; e.wait.splice(0).forEach(f => f()); }; e.img.src = photo; }
+  if (e.ok) cb(); else e.wait.push(cb);
+}
+function faceTex(photo, sk) { const e = photo && faceCache.get(photo); return e?.ok ? (e.tex[sk] ||= faceTexture(e.img, sk)) : null; }
+function charFor(look, photo) { const f = look.face ? faceTex(photo, look.sk) : null; return makeCharacter(look, f ? { face: f } : {}); }
+
 // ================= HOME SCREEN =================
-const draft = { sk: 2, sh: 1, lw: 1, mu: 1, photo: null };
-let editingLook = false;
+const draft = { look: normLook({ sx: 0, age: 1, sk: 2, top: 1, bot: 0, ft: 1, mu: 1 }), photo: null };
+let editingLook = false, lookView = null, prevT = 0;
+function lookPreview() {
+  if (lookView) return lookView;
+  const cv = $('lookCv'); const r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true });
+  r.setPixelRatio(Math.min(devicePixelRatio, 2)); r.outputColorSpace = THREE.SRGBColorSpace;
+  const sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight('#ffffff', '#6a6458', 1.5)); const dl = new THREE.DirectionalLight('#fff4e0', 1.8); dl.position.set(2, 4, 3); sc.add(dl);
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(0.7, 32).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#2a3550' })); sc.add(floor);
+  const cm = new THREE.PerspectiveCamera(28, 0.8, 0.1, 50); cm.position.set(0, 1.25, 4.1); cm.lookAt(0, 0.9, 0);
+  const holder = new THREE.Group(); sc.add(holder); let yaw = 0.5, drag = null, ch = null, alive = true;
+  cv.onpointerdown = e => { drag = e.clientX; cv.setPointerCapture(e.pointerId); };
+  cv.onpointermove = e => { if (drag == null) return; yaw += (e.clientX - drag) * 0.012; drag = e.clientX; };
+  cv.onpointerup = cv.onpointercancel = () => drag = null;
+  const loop = () => {
+    if (!alive) return; const w = cv.clientWidth, h = cv.clientHeight;
+    if (w && h) { if (cv.width !== Math.round(w * r.getPixelRatio())) { r.setSize(w, h, false); cm.aspect = w / h; cm.updateProjectionMatrix(); } holder.rotation.y = yaw; if (drag == null) yaw += 0.005; if (ch) animateCharacter(ch, 0, 0, false); r.render(sc, cm); }
+    requestAnimationFrame(loop);
+  };
+  lookView = { set(look, face) { if (ch) holder.remove(ch); ch = makeCharacter(look, face ? { face } : {}); holder.add(ch); }, dispose() { alive = false; r.dispose(); lookView = null; } };
+  loop(); return lookView;
+}
+function refreshPreview() {
+  clearTimeout(prevT); prevT = setTimeout(() => {
+    const v = lookPreview(), L = draft.look; const f = L.face ? faceTex(draft.photo, L.sk) : null;
+    v.set(L, f); if (L.face && draft.photo && !f) withFace(draft.photo, refreshPreview);
+  }, 60);
+}
+function drawLook() {
+  const L = draft.look; const el = $('lookRows'); el.innerHTML = '';
+  const row = (label, opts, cur, set) => {
+    const d = document.createElement('div'); d.className = 'lrow2'; d.innerHTML = `<span>${label}</span><div class="chips"></div>`; const c = d.querySelector('.chips');
+    opts.forEach(([txt, val, color]) => { const b = document.createElement('button'); if (color) { b.className = 'sw1'; b.style.background = color; b.title = txt; } else b.textContent = txt; if (val === cur) b.classList.add('on'); b.onclick = () => { set(val); draft.look = normLook(draft.look); drawLook(); }; c.appendChild(b); });
+    el.appendChild(d);
+  };
+  row('ആര്', [['പുരുഷൻ', 0], ['സ്ത്രീ', 1]], L.sx, v => { L.sx = v; if (!fitsLook('t', L.top, v)) L.top = v ? 10 : 0; if (!fitsLook('b', L.bot, v)) L.bot = v ? 8 : 0; });
+  row('പ്രായം', (L.sx ? AGES_W : AGES).map((a, i) => [a, i]), L.age, v => L.age = v);
+  row('നിറം', SKIN.map((c, i) => ['', i, c]), L.sk, v => L.sk = v);
+  row('മുകളിൽ', topsFor(L.sx).map(([t, i]) => [t.ml, i]), L.top, v => L.top = v);
+  row('താഴെ', botsFor(L.sx).map(([b, i]) => [b.ml, i]), L.bot, v => L.bot = v);
+  if (TOPS[L.top].kind !== 'purdah') row('മുടി', (L.sx ? HAIR_W : HAIR).map((h, i) => [h, i]), L.hair, v => L.hair = v);
+  if (!L.sx && L.age) { row('മീശ', [['ഇല്ല', 0], ['ഉണ്ട്', 1]], L.mu, v => L.mu = v); row('താടി', [['ഇല്ല', 0], ['ഉണ്ട്', 1]], L.beard, v => L.beard = v); }
+  row('ചെരുപ്പ്', FEET.map((f, i) => [f.ml, i]), L.ft, v => L.ft = v);
+  row('കണ്ണട', [['ഇല്ല', 0], ['ഉണ്ട്', 1]], L.gl, v => L.gl = v);
+  row('മുഖം', [['സാധാരണ മുഖം', 0], ['എന്റെ ഫോട്ടോയിലെ മുഖം', 1]], L.face, v => { L.face = v; if (v && !draft.photo) toast('മുകളിലെ വട്ടത്തിൽ തൊട്ട് ഫോട്ടോ ചേർക്കൂ'); });
+  refreshPreview();
+}
 function setupHome() {
   $('loading').classList.add('hidden'); $('home').classList.remove('hidden');
   const sel = $('cHome'); sel.innerHTML = '';
   const gulf = TOWNS.filter(t => t.region === 'ഗൾഫ്'); const kerala = TOWNS.filter(t => !gulf.includes(t));
   for (const [label, list] of [['കേരളം', kerala], ['ഗൾഫ്', gulf]]) { const og = document.createElement('optgroup'); og.label = label; list.forEach(t => { const o = document.createElement('option'); o.value = t.id; o.textContent = t.ml; og.appendChild(o); }); sel.appendChild(og); }
   sel.value = 'mannarkkad';
-  const sw = (el, arr, key) => { el.innerHTML = ''; arr.forEach((c, i) => { const b = document.createElement('button'); b.style.background = c; if (draft[key] === i) b.classList.add('on'); b.onclick = () => { draft[key] = i; sw(el, arr, key); }; el.appendChild(b); }); };
-  const chips = (el, arr, key) => { el.innerHTML = ''; arr.forEach((t, i) => { const b = document.createElement('button'); b.textContent = t; if (draft[key] === i) b.classList.add('on'); b.onclick = () => { draft[key] = i; chips(el, arr, key); }; el.appendChild(b); }); };
-  const drawLook = () => { sw($('cSkin'), SKIN, 'sk'); sw($('cShirt'), SHIRT, 'sh'); chips($('cLower'), LOWER.map(l => l.ml), 'lw'); chips($('cMu'), ['ഇല്ല', 'ഉണ്ട്'], 'mu'); };
-  drawLook();
   setupCrop();
   $('cGo').onclick = async () => {
     const n = $('cName').value.trim().replace(/\s+/g, ' ');
     if (!editingLook && (n.length < 2)) { toast('പേര് കുറഞ്ഞത് 2 അക്ഷരം വേണം'); return; }
     if (!editingLook) profile = { n, home: $('cHome').value, created: Date.now() };
-    Object.assign(profile, { sk: draft.sk, sh: draft.sh, lw: draft.lw, mu: draft.mu, photo: draft.photo || null });
-    saveProfileLocal(); Net.saveProfile(ACC, profile);
+    for (const k of ['sk', 'sh', 'lw', 'mu', 'g']) delete profile[k];
+    profile.look = normLook(draft.look); if (!draft.photo) profile.look.face = 0; profile.photo = draft.photo || null;
+    saveProfile();
     editingLook = false; showMe();
   };
   $('cRestore').onclick = () => {
@@ -59,12 +122,16 @@ function setupHome() {
     if (!code || !code.trim()) return;
     if (!Net.importAccount(code.trim().toLowerCase())) { toast('കോഡ് ശരിയല്ല'); return; }
     toast('അക്കൗണ്ട് തിരയുന്നു…'); const acc = Net.account(); const p = await Net.fetchProfile(acc.pk);
-    if (p && p.n) { profile = p; saveProfileLocal(); location.reload(); } else toast('ഈ കോഡിന് അക്കൗണ്ട് കിട്ടിയില്ല');
+    if (p && p.n) { profile = p; profile.look = normLook(p.look || p); saveProfileLocal(); location.reload(); } else toast('ഈ കോഡിന് അക്കൗണ്ട് കിട്ടിയില്ല');
   }
-  $('lookBtn').onclick = () => { editingLook = true; Object.assign(draft, { sk: profile.sk, sh: profile.sh, lw: profile.lw, mu: profile.mu, photo: profile.photo }); drawLook(); showPhoto(draft.photo); $('cName').value = profile.n; $('cName').disabled = true; $('cHome').value = profile.home; $('cHome').disabled = true; $('create').classList.remove('hidden'); $('me').classList.add('hidden'); $('cGo').textContent = 'സേവ് ചെയ്യാം'; $('cRestore').classList.add('hidden'); };
+  $('lookBtn').onclick = () => {
+    editingLook = true; draft.look = { ...profile.look }; draft.photo = profile.photo || null; showPhoto(draft.photo); drawLook();
+    $('cName').value = profile.n; $('cName').disabled = true; $('cHome').value = profile.home; $('cHome').disabled = true;
+    $('create').classList.remove('hidden'); $('me').classList.add('hidden'); $('cGo').textContent = 'സേവ് ചെയ്യാം'; $('cRestore').classList.add('hidden');
+  };
   $('invite').href = waLink();
   $('play').onclick = () => startGame('mannarkkad');
-  if (profile) showMe(); else { $('create').classList.remove('hidden'); }
+  if (profile) showMe(); else { $('create').classList.remove('hidden'); drawLook(); }
   loadLeaderboard();
 }
 function showPhoto(src) { if (src) { $('cAvatar').src = src; $('cAvatarHint').style.display = 'none'; } else { $('cAvatar').removeAttribute('src'); $('cAvatarHint').style.display = ''; } }
@@ -76,13 +143,13 @@ function showMe() {
 }
 function setupCrop() {
   const cv = $('cropCv'), g = cv.getContext('2d'); let img = null, zoom = 1, ox = 0, oy = 0, drag = null;
-  const draw = () => { if (!img) return; g.fillStyle = '#000'; g.fillRect(0, 0, 240, 240); const s = Math.max(240 / img.width, 240 / img.height) * zoom; const w = img.width * s, h = img.height * s; ox = clamp(ox, 240 - w, 0); oy = clamp(oy, 240 - h, 0); g.drawImage(img, ox, oy, w, h); const out = document.createElement('canvas'); out.width = out.height = 128; out.getContext('2d').drawImage(cv, 0, 0, 240, 240, 0, 0, 128, 128); draft.photo = out.toDataURL('image/jpeg', 0.78); showPhoto(draft.photo); };
-  $('cPhoto').onchange = e => { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { img = new Image(); img.onload = () => { zoom = 1; const s = Math.max(240 / img.width, 240 / img.height); ox = (240 - img.width * s) / 2; oy = (240 - img.height * s) / 2; $('cropZoom').value = 1; $('cropBox').classList.remove('hidden'); draw(); }; img.src = r.result; }; r.readAsDataURL(f); };
+  const draw = () => { if (!img) return; g.fillStyle = '#000'; g.fillRect(0, 0, 240, 240); const s = Math.max(240 / img.width, 240 / img.height) * zoom; const w = img.width * s, h = img.height * s; ox = clamp(ox, 240 - w, 0); oy = clamp(oy, 240 - h, 0); g.drawImage(img, ox, oy, w, h); const out = document.createElement('canvas'); out.width = out.height = 160; out.getContext('2d').drawImage(cv, 0, 0, 240, 240, 0, 0, 160, 160); draft.photo = out.toDataURL('image/jpeg', 0.8); showPhoto(draft.photo); refreshPreview(); };
+  $('cPhoto').onchange = e => { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { img = new Image(); img.onload = () => { zoom = 1; const s = Math.max(240 / img.width, 240 / img.height); ox = (240 - img.width * s) / 2; oy = (240 - img.height * s) / 2; $('cropZoom').value = 1; $('cropBox').classList.remove('hidden'); if (!draft.photo) { draft.look.face = 1; } draw(); drawLook(); }; img.src = r.result; }; r.readAsDataURL(f); };
   $('cropZoom').oninput = e => { const z = +e.target.value; const cx = 120, cy = 120; ox = cx - (cx - ox) * z / zoom; oy = cy - (cy - oy) * z / zoom; zoom = z; draw(); };
   cv.onpointerdown = e => { drag = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); };
   cv.onpointermove = e => { if (!drag) return; const k = 240 / cv.clientWidth; ox += (e.clientX - drag[0]) * k; oy += (e.clientY - drag[1]) * k; drag = [e.clientX, e.clientY]; draw(); };
   cv.onpointerup = () => drag = null;
-  $('cPhotoRemove').onclick = () => { draft.photo = null; img = null; showPhoto(null); $('cropBox').classList.add('hidden'); $('cPhoto').value = ''; };
+  $('cPhotoRemove').onclick = () => { draft.photo = null; draft.look.face = 0; img = null; showPhoto(null); $('cropBox').classList.add('hidden'); $('cPhoto').value = ''; drawLook(); };
 }
 async function loadLeaderboard() {
   const lb = $('lb'); const r = await Net.fetchLeaderboard();
@@ -96,24 +163,39 @@ function waLink() {
   return 'https://wa.me/?text=' + encodeURIComponent(txt);
 }
 
+
+
+
 // ================= GAME =================
 let renderer, scene, camera, W, town, sun, hemi, clock;
-const me = { pos: new THREE.Vector3(), yaw: 0, vel: new THREE.Vector3(), char: null, veh: null, bus: null, energy: 100, phase: 0, anim: 0, talking: false, horn: 0, parked: null, race: null };
+const me = { pos: new THREE.Vector3(), yaw: 0, char: null, veh: null, bus: null, room: null, sit: null, energy: 100, phase: 0, anim: 0, talking: false, horn: 0, parked: null, race: null, bites: 0, biteVal: 0, eatT: 0, wp: null, job: null };
 const remotes = new Map();
 const vehicles = [];
 const npcs = [];
-const input = { x: 0, y: 0, run: false, keys: new Set() };
-const cam = { yaw: 0, pitch: 0.42, dist: 9, lastDrag: 0 };
+const input = { x: 0, y: 0, run: false, keys: new Set(), gas: 0, brake: 0 };
+const cam = { yaw: 0, pitch: 0.42, dist: 9, lastDrag: 0, first: false };
 let net = null, ratings = { shops: {}, mine: {} };
 let started = false;
 
+// Shops whose spot the Align Media team pinned by GPS, owner names they verified, and owner-added shops
+function applyLocalData(t) {
+  if (t.id !== 'mannarkkad') return;
+  for (const p of t.places) {
+    const pin = PINS[p.id]; if (pin) p.at = toXZ(pin[0], pin[1]);
+    const l = LISTINGS[p.id]; if (l) { if (l.ml) p.ml = l.ml; if (l.en) p.en = l.en; }
+  }
+  for (const a of ADDED) if (!t.places.some(p => p.id === a.id)) t.places.push({ kind: 'shop', size: [12, 10], h: 7, bg: '#1d3557', fg: '#ffffff', ...a, at: a.lat ? toXZ(a.lat, a.lon) : a.at });
+}
+
 async function startGame(townId) {
   if (started) return; started = true;
-  town = townById(townId);
+  lookView?.dispose();
+  town = townById(townId); applyLocalData(town);
   $('home').classList.add('hidden'); $('loading').classList.remove('hidden'); $('loadMsg').textContent = town.ml + ' ഒരുക്കുന്നു…';
   const setBar = p => $('loadBar').style.width = p + '%';
   initAudio();
   try { await Promise.race([Promise.all([document.fonts.load('700 40px "Anek Malayalam"'), document.fonts.load('600 40px "Anek Malayalam"'), document.fonts.load('800 40px "Anek Malayalam"')]), new Promise(r => setTimeout(r, 4000))]); } catch { }
+  if (profile.photo && profile.look.face) await new Promise(r => { withFace(profile.photo, r); setTimeout(r, 1500); });
   setBar(20); await new Promise(r => setTimeout(r, 30));
 
   renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: !isTouch, powerPreference: 'high-performance' });
@@ -128,28 +210,34 @@ async function startGame(townId) {
   scene.add(sun); scene.add(sun.target);
   setBar(35); await new Promise(r => setTimeout(r, 30));
   W = await buildWorld(scene, town, QUALITY);
+  for (const s of W.shops) {
+    const a = ADDED.find(x => x.id === s.id); if (a?.cat) s.cat = a.cat;
+    const l = LISTINGS[s.id]; if (l) { if (l.ml) s.ml = l.ml; if (l.en) s.en = l.en; if (l.photo) s.photo = l.photo; }
+  }
+  W.shops.forEach((s, i) => s.idx = i);
   setBar(80);
 
   // parked vehicles
   const S = town.scale;
   town.vehicles.forEach(([t, x, z, yaw], i) => {
-    const colors = { auto: ['#f6c90e', '#111111', '#2a9d8f'], car: ['#d62828', '#ffffff', '#1d3557', '#6c757d'], bike: ['#1d3557', '#d00000', '#111111'], jeep: ['#386641', '#6b705c'] }[t];
+    const colors = { auto: ['#f6c90e', '#111111', '#2a9d8f'], car: ['#d62828', '#ffffff', '#1d3557', '#6c757d'], bike: ['#1d3557', '#d00000', '#111111'], jeep: ['#386641', '#6b705c'], bus: ['#0077b6'] }[t];
     const c = colors[i % colors.length]; const mesh = makeVehicle(t, c);
     const v = { id: 'v' + i, type: t, color: c, mesh, x: x * S, z: z * S, yaw, home: [x * S, z * S, yaw], speed: 0, driver: null, ts: 0 };
     placeVeh(v); scene.add(mesh); vehicles.push(v);
   });
-  // traffic
+  // a private bus parked by the bus stand that anyone can drive
+  const bsP = W.places.find(p => p.id === 'busstand');
+  if (bsP) { const rp = roadPlace(bsP.x + 30, bsP.z + 20, 0.8); if (rp) { const mesh = makeVehicle('bus', '#0077b6'); const v = { id: 'vbus', type: 'bus', color: '#0077b6', mesh, x: rp.x, z: rp.z, yaw: rp.yaw, speed: 0, driver: null }; placeVeh(v); scene.add(mesh); vehicles.push(v); } }
   makeTraffic();
-  // me
+  loadFlex();
   rebuildMyChar();
   // start on the footpath in front of the bus stand, facing it
   const bs = W.places.find(p => p.kind === 'bus');
   if (bs) { const q = W.roadDist(bs.x, bs.z); const dx = bs.x - q.cx, dz = bs.z - q.cz, L = Math.hypot(dx, dz) || 1; me.pos.set(q.cx + dx / L * (q.road.hw + 2.5), 0, q.cz + dz / L * (q.road.hw + 2.5)); me.yaw = Math.atan2(dx, dz); }
   else { me.pos.set(W.spawn[0], 0, W.spawn[1]); me.yaw = W.spawn[2]; }
   collide(me.pos, 0.4); cam.yaw = me.yaw + Math.PI + 0.5;
-  const q = new URLSearchParams(location.search);
   clock = new THREE.Clock();
-  setupInput(); setupHud();
+  setupInput(); setupHud(); setupDrive(); setupSky();
   setBar(100);
   $('loading').classList.add('hidden'); $('hud').classList.remove('hidden');
   const bonus = Wallet.daily(); if (bonus) toast(`ഇന്നത്തെ സമ്മാനം: +${bonus} കോയിൻ 🎁`);
@@ -157,29 +245,53 @@ async function startGame(townId) {
   connectNet();
   Net.fetchRatings(town.id).then(r => ratings = r);
   addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
-  window.__nv = { me, W, vehicles, npcs, remotes, cam };
+  window.__nv = { me, W, vehicles, npcs, remotes, cam, sky, enterShop, leaveShop, buy, openSky: () => enterSky(), skyGo, setWaypoint, startJob, joinEvent, eatBite, drive };
   renderer.setAnimationLoop(frame);
   setInterval(tickSlow, 1000);
+  handleEventLink();
 }
 
+// ---------- my character ----------
+function effLook() { const L = { ...profile.look }; if (me.veh?.type === 'bike' && BOTTOMS[L.bot].mundu) L.md = 1; return L; }
 function rebuildMyChar() {
-  const wasParent = me.char?.parent;
+  const held = me.char?.userData.held?.userData.model;
   if (me.char) me.char.parent?.remove(me.char);
-  me.char = makeCharacter({ sk: profile.sk, sh: profile.sh, lw: profile.lw, mu: profile.mu });
-  if (profile.gold) addGold(me.char);
+  me.char = charFor(effLook(), profile.photo);
   (me.veh ? me.veh.mesh : scene).add(me.char);
   if (me.veh) seat(me.char, me.veh.type);
+  if (held) holdFood(me.char, held);
+  if (me.veh && cam.first) showHead(me.char, false);
+  applyGear();
 }
-function addGold(ch) { const t = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.025, 6, 16), new THREE.MeshPhongMaterial({ color: '#ffcc33', emissive: '#553300', shininess: 120 })); t.rotation.x = Math.PI / 2 - 0.3; t.position.set(0, 1.55, 0.06); ch.add(t); }
-function seat(ch, type) { const s = VEHICLES[type].seat; ch.position.set(s[0], s[1] - 0.55, s[2]); ch.rotation.set(0, 0, 0); animateCharacter(ch, 0, 0, true); }
+let gearKey = '';
+function applyGear() {
+  if (!me.char) return; const L = profile.look;
+  const g = { helmet: !!(me.veh?.type === 'bike' && L.hel), umbrella: !!(!me.veh && !me.room && !me.bus && L.um && raining > 0.3 && !me.char.userData.held) };
+  const k = +g.helmet + 2 * g.umbrella; if (k === gearKey && me.char.userData.gearSet) return; gearKey = k; me.char.userData.gearSet = 1; setGear(me.char, g);
+}
+const gearBits = () => (me.veh?.type === 'bike' && profile.look.hel ? 1 : 0) | (me.char?.userData.umb ? 2 : 0);
+function seat(ch, type) {
+  const s = VEHICLES[type].seat; ch.position.set(s[0], s[1] - 0.95, s[2]); ch.rotation.set(0, 0, 0);
+  const u = ch.userData; u.grip = STEER[type]?.grip; u.straddle = type === 'bike'; u.steer = 0; animateCharacter(ch, 0, 0, true);
+}
+function npcLook(i) {
+  const w = i % 5 === 4;
+  return normLook(w ? { sx: 1, age: 1 + (i % 2), sk: i % 5, top: [10, 11, 12, 18, 16][i % 5], bot: [8, 9, 10][i % 3], hair: i % 3, ft: 1 }
+    : { sx: 0, age: 1 + (i % 3), sk: (i * 3) % 5, top: [0, 1, 4, 5, 6, 2, 9][i % 7], bot: [0, 2, 4, 5, 3][i % 5], hair: i % 3, mu: i % 3 !== 2 ? 1 : 0, beard: i % 4 === 1 ? 1 : 0, ft: 1 + (i % 2), gl: i % 6 === 0 ? 1 : 0 });
+}
 
 // ---------- traffic: buses and autos that everyone sees in the same place ----------
 function makeTraffic() {
   const nh = W.paths.find(p => p.main); if (!nh) return;
   const liveries = [[['#0077b6', '#ffffff'], 'പാലക്കാട്'], [['#b3001b', '#ffe27a'], 'KSRTC'], [['#f72585', '#ffffff'], 'പെരിന്തൽമണ്ണ'], [['#2a9d8f', '#ffffff'], 'കോഴിക്കോട്'], [['#ff8800', '#ffffff'], 'അട്ടപ്പാടി'], [['#b3001b', '#ffe27a'], 'KSRTC']];
-  liveries.forEach(([l, r], i) => { const m = makeBus(l, r); scene.add(m); npcs.push({ kind: 'bus', mesh: m, path: nh, speed: 9 + (i % 3), off: i / liveries.length, name: r, r: 2.6, pos: new THREE.Vector3(), dir: new THREE.Vector3(), stop: i % 2 }); });
-  const side = W.paths.filter(p => !p.main);
-  for (let i = 0; i < 10; i++) { const p = i < 4 ? nh : side[i % side.length]; const m = makeVehicle(i % 4 === 3 ? 'bike' : 'auto', ['#f6c90e', '#111', '#2a9d8f'][i % 3]); const ch = makeCharacter({ sk: i, sh: i + 3, lw: i % 4, mu: i % 2 }); seat(ch, i % 4 === 3 ? 'bike' : 'auto'); m.add(ch); scene.add(m); npcs.push({ kind: i % 4 === 3 ? 'bike' : 'auto', mesh: m, path: p, speed: 7 + (i % 4) * 1.5, off: (i * 0.137) % 1, r: 1.4, pos: new THREE.Vector3(), dir: new THREE.Vector3() }); }
+  liveries.forEach(([l, r], i) => { const m = makeBus(l, r); const d = makeCharacter(npcLook(i * 7 + 1)); d.position.set(-0.75, 1.25 - 0.95, 4.35); d.userData.grip = 'wheel'; animateCharacter(d, 0, 0, true); m.add(d); scene.add(m); npcs.push({ kind: 'bus', mesh: m, path: nh, speed: 9 + (i % 3), off: i / liveries.length, name: r, r: 2.6, pos: new THREE.Vector3(), dir: new THREE.Vector3(), stop: i % 2 }); });
+  const side = W.paths.filter(p => !p.main && !p.lane);
+  for (let i = 0; i < 12; i++) {
+    const p = i < 4 || !side.length ? nh : side[i % side.length]; const type = i % 4 === 3 ? 'bike' : i % 6 === 5 ? 'car' : 'auto';
+    const m = makeVehicle(type, { auto: ['#f6c90e', '#111111', '#2a9d8f'], bike: ['#1d3557', '#d00000', '#111111'], car: ['#ffffff', '#6c757d', '#d62828'] }[type][i % 3]);
+    const L = npcLook(i); if (type === 'auto') { L.sx = 0; } const ch = makeCharacter(normLook(L)); seat(ch, type); m.add(ch);
+    scene.add(m); npcs.push({ kind: type, mesh: m, path: p, speed: 7 + (i % 4) * 1.5, off: (i * 0.137) % 1, r: 1.4, pos: new THREE.Vector3(), dir: new THREE.Vector3() });
+  }
 }
 function pathPoint(path, s, out, dir) {
   for (const g of path.segs) { if (s <= g.L) { out.set(g.ax + g.dx * s, 0, g.az + g.dz * s); dir.set(g.dx, 0, g.dz); return; } s -= g.L; }
@@ -198,37 +310,52 @@ function updateTraffic() {
   }
 }
 
+
 // ---------- vehicles ----------
 function placeVeh(v) { v.mesh.position.set(v.x, 0, v.z); v.mesh.rotation.y = v.yaw; }
+// distance to the driver's door, so a long bus is entered at the front
+function doorDist(v) { const s = VEHICLES[v.type].seat; const fx = v.x + Math.sin(v.yaw) * s[2], fz = v.z + Math.cos(v.yaw) * s[2]; return Math.hypot(fx - me.pos.x, fz - me.pos.z); }
 function nearestVehicle(r = 3.6) {
   let best = null, bd = r;
-  for (const v of vehicles) { if (v.driver && v.driver !== ACC.pid) continue; const d = Math.hypot(v.x - me.pos.x, v.z - me.pos.z); if (d < bd) { bd = d; best = v; } }
+  for (const v of vehicles) { if (v.driver && v.driver !== ACC.pid) continue; const d = doorDist(v); if (d < bd) { bd = d; best = v; } }
   return best;
 }
+function applySteer(mesh, type, s) {
+  const u = mesh.userData; (u.front || []).forEach(w => { w.rotation.order = 'YXZ'; w.rotation.y = -s * 0.5; });
+  const st = u.steer, S = STEER[type]; if (st && S) { if (u.steerAxis === 'y') st.rotation.y = -s * S.max; else st.rotation.z = s * S.max; }
+}
 function enterVehicle(v) {
-  if (me.bus) return; me.veh = v; v.driver = ACC.pid; v.speed = 0; scene.remove(me.char); v.mesh.add(me.char); seat(me.char, v.type);
-  $('bVeh').classList.add('on'); $('speed').classList.remove('hidden'); sfx.door(); engineOn(v.type);
+  if (me.bus || me.room) return; if (me.char.userData.held) { toast('കയ്യിലുള്ളത് കഴിച്ച് തീർത്തു 😋'); finishFood(); }
+  me.veh = v; v.driver = ACC.pid; v.speed = 0; me.char.parent?.remove(me.char); rebuildMyChar();
+  drive.type = v.type; drive.grip = STEER[v.type].grip; drive.max = STEER[v.type].max; drive.ang = 0;
+  document.body.classList.add('driving'); $('bVeh').classList.add('on'); $('speed').classList.remove('hidden'); sfx.door(); engineOn(v.type);
+  if (cam.first) setFirst(true);
+  if (v.type === 'bus') toast('ബസ് ഓടിക്കുന്നു 🚌 വലിയ വണ്ടിയാണ്, പതുക്കെ തിരിക്കൂ');
 }
 function exitVehicle() {
-  const v = me.veh; if (!v) return; v.mesh.remove(me.char); scene.add(me.char); me.char.position.set(0, 0, 0);
-  const side = new THREE.Vector3(Math.cos(v.yaw), 0, -Math.sin(v.yaw)).multiplyScalar(-1.9);
-  me.pos.set(v.x + side.x, 0, v.z + side.z); me.yaw = v.yaw; v.driver = null; v.speed = 0;
+  const v = me.veh; if (!v) return; const spec = VEHICLES[v.type];
+  if (cam.first) setFirst(false, true);
+  me.veh = null; v.mesh.remove(me.char); applySteer(v.mesh, v.type, 0);
+  const s = spec.seat; const fx = v.x + Math.sin(v.yaw) * s[2], fz = v.z + Math.cos(v.yaw) * s[2];
+  const side = new THREE.Vector3(-Math.cos(v.yaw), 0, Math.sin(v.yaw)).multiplyScalar(spec.r + 0.6 + (v.type === 'bus' ? 0.4 : 0));
+  me.pos.set(fx + side.x, 0, fz + side.z); collide(me.pos, 0.4); me.yaw = v.yaw; v.driver = null; v.speed = 0;
   me.parked = { id: v.id, x: +v.x.toFixed(2), z: +v.z.toFixed(2), yaw: +v.yaw.toFixed(3), t: v.type, c: v.color, ts: Date.now() };
-  me.veh = null; $('bVeh').classList.remove('on'); $('speed').classList.add('hidden'); sfx.door(); engineOff();
+  rebuildMyChar(); me.char.position.copy(me.pos);
+  document.body.classList.remove('driving'); $('bVeh').classList.remove('on'); $('speed').classList.add('hidden'); sfx.door(); engineOff();
   if (me.race) endRace(false);
+  if (me.job?.pax && me.job.stage === 'ride') { toast('യാത്രക്കാരൻ ഇറങ്ങിപ്പോയി'); endJob(); }
 }
 function spawnOwnVehicle(type) {
   const id = 'own-' + ACC.pid; let v = vehicles.find(x => x.id === id);
   const color = profile.vc || ['#e63946', '#1d3557', '#ffb703', '#2a9d8f', '#ffffff'][Math.floor(Math.random() * 5)];
   if (v && v.type !== type) { scene.remove(v.mesh); vehicles.splice(vehicles.indexOf(v), 1); v = null; }
-  if (!v) { v = { id, type, color, mesh: makeVehicle(type, color), x: 0, z: 0, yaw: 0, speed: 0, driver: null, own: true }; scene.add(v.mesh); vehicles.push(v); }
   if (me.veh) exitVehicle();
+  if (!v) { v = { id, type, color, mesh: makeVehicle(type, color), x: 0, z: 0, yaw: 0, speed: 0, driver: null, own: true }; scene.add(v.mesh); vehicles.push(v); }
   const rp = roadPlace(me.pos.x, me.pos.z, me.yaw);
   if (rp) { v.x = rp.x; v.z = rp.z; v.yaw = rp.yaw; }
   else { v.x = me.pos.x + Math.sin(me.yaw) * 3; v.z = me.pos.z + Math.cos(me.yaw) * 3; v.yaw = me.yaw; }
-  placeVeh(v); enterVehicle(v);
+  placeVeh(v); enterVehicle(v); return v;
 }
-
 // put a vehicle on the nearest road, in the left lane, facing the way you were looking
 function roadPlace(x, z, prefYaw) {
   const q = W.roadDist(x, z); if (!q.road || q.d > 40) return null;
@@ -272,51 +399,131 @@ const blockedByWater = (x, z) => W.inRiver(x, z) && W.roadDist(x, z).d > 0.5;
 
 // ================= INPUT =================
 function setupInput() {
+  $("bMode").onclick = nextDriveMode; setDriveMode(driveMode);
   addEventListener('keydown', e => {
-    if (document.activeElement === $('chatInput')) { if (e.key === 'Enter') sendChat(); if (e.key === 'Escape') closeChat(); return; }
+    if (document.activeElement?.tagName === 'INPUT' || document.activeElement?.tagName === 'TEXTAREA') { if (document.activeElement === $('chatInput')) { if (e.key === 'Enter') sendChat(); if (e.key === 'Escape') closeChat(); } return; }
     if (!$('panel').classList.contains('hidden')) { if (e.key === 'Escape') closePanel(); return; }
+    if (sky.on) { if (e.key === 'Escape' || e.code === 'KeyM') exitSky(); return; }
     input.keys.add(e.code);
     if (e.code === 'KeyE') vehButton();
     if (e.code === 'KeyH') horn();
     if (e.code === 'KeyV' && !e.repeat) micDown();
     if (e.code === 'KeyT') { e.preventDefault(); openChat(); }
     if (e.code === 'KeyR') racePanel();
+    if (e.code === 'KeyM') enterSky();
+    if (e.code === 'KeyC' && me.veh) setFirst(!cam.first);
+    if (e.code === 'KeyQ' && me.char?.userData.held) eatBite();
     if (e.code === 'KeyF' || e.code === 'Enter') $('promptBtn').click();
   });
   addEventListener('keyup', e => { input.keys.delete(e.code); if (e.code === 'KeyV') micUp(); });
-  // joystick
+  // joystick (walking)
   const joy = $('joy'), knob = $('joyKnob'); let jid = null, jc = [0, 0];
   joy.addEventListener('pointerdown', e => { jid = e.pointerId; joy.setPointerCapture(jid); const r = joy.getBoundingClientRect(); jc = [r.left + r.width / 2, r.top + r.height / 2]; move(e); });
-  const move = e => { if (e.pointerId !== jid) return; let dx = e.clientX - jc[0], dy = e.clientY - jc[1]; const L = Math.hypot(dx, dy), m = 60; if (L > m) { dx *= m / L; dy *= m / L; } knob.style.transform = `translate(${dx}px,${dy}px)`; input.x = dx / m; input.y = -dy / m; input.run = L > m * 0.98 && me.energy > 5 && !me.veh ? input.run : input.run; };
+  const move = e => { if (e.pointerId !== jid) return; let dx = e.clientX - jc[0], dy = e.clientY - jc[1]; const L = Math.hypot(dx, dy), m = 60; if (L > m) { dx *= m / L; dy *= m / L; } knob.style.transform = `translate(${dx}px,${dy}px)`; input.x = dx / m; input.y = -dy / m; };
   joy.addEventListener('pointermove', move);
   const up = e => { if (e.pointerId !== jid) return; jid = null; knob.style.transform = ''; input.x = input.y = 0; };
   joy.addEventListener('pointerup', up); joy.addEventListener('pointercancel', up);
-  // camera drag / pinch / wheel on the canvas
-  const cv = $('c'); const pts = new Map(); let pinch = 0;
-  cv.addEventListener('pointerdown', e => { pts.set(e.pointerId, [e.clientX, e.clientY]); cv.setPointerCapture(e.pointerId); resumeAudio(); });
+  // camera drag / pinch / wheel on the canvas; in the sky view the same touches pan and zoom the map
+  const cv = $('c'); const pts = new Map(); let downAt = null, moved = 0;
+  cv.addEventListener('pointerdown', e => { pts.set(e.pointerId, [e.clientX, e.clientY]); cv.setPointerCapture(e.pointerId); resumeAudio(); downAt = [e.clientX, e.clientY, performance.now()]; moved = 0; });
   cv.addEventListener('pointermove', e => {
     const p = pts.get(e.pointerId); if (!p) return;
-    if (pts.size === 2) { const [a, b] = [...pts.values()]; const d0 = Math.hypot(a[0] - b[0], a[1] - b[1]); pts.set(e.pointerId, [e.clientX, e.clientY]); const [c, d] = [...pts.values()]; const d1 = Math.hypot(c[0] - d[0], c[1] - d[1]); cam.dist = clamp(cam.dist * d0 / d1, 4, 40); return; }
-    cam.yaw -= (e.clientX - p[0]) * 0.006; cam.pitch = clamp(cam.pitch + (e.clientY - p[1]) * 0.004, 0.08, 1.3); cam.lastDrag = performance.now();
+    if (pts.size === 2) {
+      const [a, b] = [...pts.values()]; const d0 = Math.hypot(a[0] - b[0], a[1] - b[1]); pts.set(e.pointerId, [e.clientX, e.clientY]); const [c, d] = [...pts.values()]; const d1 = Math.hypot(c[0] - d[0], c[1] - d[1]); moved += 99;
+      if (sky.on) skyZoom(d0 / d1); else zoomCam(d0 / d1);
+      return;
+    }
+    const dx = e.clientX - p[0], dy = e.clientY - p[1]; moved += Math.abs(dx) + Math.abs(dy);
+    if (sky.on) skyPan(dx, dy);
+    else { cam.yaw -= dx * 0.006; cam.pitch = clamp(cam.pitch + dy * 0.004, me.room ? 0.05 : 0.08, 1.3); cam.lastDrag = performance.now(); }
     pts.set(e.pointerId, [e.clientX, e.clientY]);
   });
-  const cup = e => pts.delete(e.pointerId); cv.addEventListener('pointerup', cup); cv.addEventListener('pointercancel', cup);
-  cv.addEventListener('wheel', e => { cam.dist = clamp(cam.dist * (1 + e.deltaY * 0.001), 4, 40); }, { passive: true });
+  const cup = e => { pts.delete(e.pointerId); if (sky.on && downAt && moved < 12 && performance.now() - downAt[2] < 600 && !pts.size) skyTap(e.clientX, e.clientY); downAt = null; };
+  cv.addEventListener('pointerup', cup); cv.addEventListener('pointercancel', e => { pts.delete(e.pointerId); downAt = null; });
+  cv.addEventListener('wheel', e => { const k = 1 + e.deltaY * 0.001; if (sky.on) skyZoom(k); else zoomCam(k); }, { passive: true });
+  $('minimap').addEventListener('click', () => enterSky());
   // buttons
   const hold = (el, down, upf) => { el.addEventListener('pointerdown', e => { e.preventDefault(); el.setPointerCapture(e.pointerId); down(); }); const u = () => upf(); el.addEventListener('pointerup', u); el.addEventListener('pointercancel', u); };
   $('bVeh').onclick = vehButton; $('bHorn').onclick = horn;
   hold($('bMic'), micDown, micUp);
   hold($('bRun'), () => { input.run = true; $('bRun').classList.add('on'); }, () => { input.run = false; $('bRun').classList.remove('on'); });
+  hold($('pGas'), () => { input.gas = 1; $('pGas').classList.add('on'); }, () => { input.gas = 0; $('pGas').classList.remove('on'); });
+  hold($('pBrake'), () => { input.brake = 1; $('pBrake').classList.add('on'); }, () => { input.brake = 0; $('pBrake').classList.remove('on'); });
+  $('bView').onclick = () => setFirst(!cam.first);
   $('bChat').onclick = openChat; $('bRace').onclick = racePanel; $('bBus').onclick = busPanel;
   $('bShare').onclick = sharePanel; $('bMenu').onclick = menuPanel; $('panelX').onclick = closePanel;
+  $('bSky').onclick = () => enterSky(); $('bEvent').onclick = eventPanel; $('bMission').onclick = missionPanel; $('bJob').onclick = jobPanel;
+  $('bEat').onclick = eatBite;
+  $('wpX').onclick = () => { if (me.job) { endJob(); toast('ജോലി നിർത്തി'); } else clearWaypoint(); };
   $('panel').addEventListener('pointerdown', e => { if (e.target === $('panel')) closePanel(); });
   $('chatSend').onclick = sendChat;
+}
+function zoomCam(k) {
+  if (me.room) { cam.dist = clamp(cam.dist * k, 1.6, 3.2); return; }
+  const lim = me.veh?.type === 'bus' ? 70 : 40;
+  if (cam.dist * k > lim && k > 1) { enterSky(); return; }
+  cam.dist = clamp(cam.dist * k, 3, lim);
 }
 function readInput() {
   const k = input.keys; let x = input.x, y = input.y;
   if (k.has('KeyW') || k.has('ArrowUp')) y = 1; if (k.has('KeyS') || k.has('ArrowDown')) y = -1;
   if (k.has('KeyA') || k.has('ArrowLeft')) x = -1; if (k.has('KeyD') || k.has('ArrowRight')) x = 1;
+  if (me.veh) { if (input.gas) y = 1; else if (input.brake) y = -1; }
   return { x, y, run: input.run || k.has('ShiftLeft') || k.has('ShiftRight'), brake: k.has('Space') };
+}
+
+// ---------- the steering on screen: each vehicle has its own ----------
+// car, jeep: a round steering wheel • bus: a big flat bus wheel • auto, bike: a handlebar
+const drive = { ang: 0, held: false, max: 2.6, grip: 'wheel', type: 'car' };
+function setupDrive() {
+  const cv = $('driveCv'); let pid = null, last = 0, startX = 0, base = 0;
+  const center = () => { const r = cv.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+  cv.addEventListener('pointerdown', e => { e.preventDefault(); pid = e.pointerId; cv.setPointerCapture(pid); drive.held = true; const [cx, cy] = center(); last = Math.atan2(e.clientX - cx, -(e.clientY - cy)); startX = e.clientX; base = drive.ang; resumeAudio(); });
+  cv.addEventListener('pointermove', e => {
+    if (e.pointerId !== pid) return;
+    if (drive.grip === 'wheel') { const [cx, cy] = center(); const a = Math.atan2(e.clientX - cx, -(e.clientY - cy)); let d = a - last; if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; last = a; drive.ang = clamp(drive.ang + d, -drive.max, drive.max); }
+    else drive.ang = clamp(base + (e.clientX - startX) / 90 * drive.max, -drive.max, drive.max);
+  });
+  const up = e => { if (e.pointerId !== pid) return; pid = null; drive.held = false; };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+}
+// returns -1..1 (right is positive) and lets the wheel turn back by itself when let go
+function steerInput(dt, kx) {
+  if (!drive.held) {
+    if (Math.abs(kx) > 0.1) { const tgt = kx * drive.max; const step = drive.max * 2.2 * dt; drive.ang += clamp(tgt - drive.ang, -step, step); }
+    else drive.ang *= Math.pow(0.02, dt);
+  }
+  return drive.ang / drive.max;
+}
+function drawDrive() {
+  const cv = $('driveCv'), g = cv.getContext('2d'), S = cv.width; g.clearRect(0, 0, S, S); g.save(); g.translate(S / 2, S / 2); g.lineCap = 'round';
+  const t = drive.type;
+  if (drive.grip === 'wheel') {
+    g.rotate(drive.ang); const bus = t === 'bus'; const R = bus ? 96 : 82;
+    g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = bus ? 18 : 22; g.beginPath(); g.arc(3, 4, R, 0, 7); g.stroke();
+    g.strokeStyle = bus ? '#202020' : '#151515'; g.beginPath(); g.arc(0, 0, R, 0, 7); g.stroke();
+    g.strokeStyle = 'rgba(255,255,255,.16)'; g.lineWidth = 3; g.beginPath(); g.arc(0, 0, R + (bus ? 7 : 9), -2.6, -0.5); g.stroke();
+    if (!bus) { g.strokeStyle = '#5a5a5a'; g.lineWidth = 22; for (const a of [-2.6, -0.54]) { g.beginPath(); g.arc(0, 0, R, a, a + 0.5); g.stroke(); } } // leather grips
+    g.strokeStyle = '#2d2d2d'; g.lineWidth = bus ? 10 : 16; const spokes = bus ? [0, Math.PI / 2, Math.PI, -Math.PI / 2] : [-Math.PI / 2 - 0.25, Math.PI / 2 + 0.25, Math.PI];
+    for (const a of spokes) { g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.cos(a) * (R - 6), Math.sin(a) * (R - 6) * (bus ? 1 : 1)); g.stroke(); }
+    g.fillStyle = '#262626'; g.beginPath(); g.arc(0, 0, bus ? 26 : 30, 0, 7); g.fill(); g.fillStyle = '#9aa3ad'; g.font = '700 16px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(bus ? 'BUS' : t === 'jeep' ? '4x4' : '●', 0, 1);
+    g.fillStyle = '#ffc93c'; g.fillRect(-5, -R - 11, 10, 22); // top mark shows how far it is turned
+  } else {
+    g.rotate(drive.ang * 0.9); const auto = t === 'auto'; const L = auto ? 92 : 100;
+    g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 14; g.beginPath(); g.moveTo(-L + 3, 8); g.quadraticCurveTo(0, auto ? 12 : -14, L + 3, 8); g.stroke();
+    g.strokeStyle = '#c9ced4'; g.lineWidth = 11; g.beginPath(); g.moveTo(-L, 4); g.quadraticCurveTo(0, auto ? 8 : -18, L, 4); g.stroke();
+    g.strokeStyle = '#111'; g.lineWidth = 20; for (const sx of [-1, 1]) { g.beginPath(); g.moveTo(sx * (L - 34), 4); g.lineTo(sx * L, 4); g.stroke(); } // rubber grips
+    g.strokeStyle = '#333'; g.lineWidth = 4; for (const sx of [-1, 1]) { g.beginPath(); g.moveTo(sx * (L - 40), -4); g.lineTo(sx * (L - 6), -16); g.stroke(); } // brake levers
+    if (auto) { g.fillStyle = '#222'; g.fillRect(-22, -6, 44, 30); g.fillStyle = '#f6c90e'; g.fillRect(-18, -2, 36, 10); }
+    else { g.fillStyle = '#1c1c1c'; g.beginPath(); g.ellipse(0, -10, 30, 22, 0, 0, 7); g.fill(); g.strokeStyle = '#e63946'; g.lineWidth = 3; g.beginPath(); g.arc(0, -10, 16, Math.PI, Math.PI + 1.2 + Math.min(1.9, Math.abs(me.veh?.speed || 0) / 16)); g.stroke(); }
+  }
+  g.restore();
+}
+// driver's eye view: the camera sits in your seat, your own head hidden
+function setFirst(on, keep) {
+  cam.first = on; if (me.char) showHead(me.char, !on);
+  camera.near = on ? 0.05 : 0.3; camera.updateProjectionMatrix(); $('bView').classList.toggle('on', on);
+  if (!on && !keep) cam.lastDrag = 0;
 }
 
 // ================= HUD & PANELS =================
@@ -337,65 +544,345 @@ function sendChat() {
   net?.chat(c); chatLine(profile.n, t); me.bubble = { t, until: performance.now() + 6000 }; $('chatInput').value = ''; closeChat();
 }
 
-// ---------- shops ----------
+
+// ================= SHOPS =================
 let nearShop = null;
-function shopPanel(shop) {
-  const cat = CATS[catOf(shop)]; const r = ratings.shops[shop.id]; const mineKey = ACC.pk + ':' + shop.id;
+const shopCat = shop => CATS[catOf(shop)];
+// what the shop sells, without clothes that don't fit you (women's clothes for women, and so on)
+function shopItems(shop) {
+  const cat = shopCat(shop), sx = profile.look.sx;
+  return cat.items.filter(it => { if (it[2] !== 'wear') return true; const m = /^([tb]):(\d+)$/.exec(it[3]); return !m || fitsLook(m[1], +m[2], sx); });
+}
+function starsHtml(shop) {
+  const r = ratings.shops[shop.id]; const mineKey = ACC.pk + ':' + shop.id;
   const mine = ratings.mine[mineKey] || +(localStorage.getItem('nv_rate_' + town.id + '_' + shop.id) || 0);
   const avg = r ? (r.sum / r.n).toFixed(1) : null;
-  const items = cat.items.map((it, i) => `<button data-i="${i}">${esc(it[0])}<small>${it[1] ? it[1] + ' കോയിൻ' : 'ഫ്രീ'}</small></button>`).join('');
-  openPanel(`<div class="shopHead"><div class="ic">${cat.icon}</div><div><h2>${esc(shop.ml)}</h2><div>${esc(shop.real ? shop.en : cat.ml)}</div></div></div>
-    <div class="avg">${avg ? `<b>★ ${avg}</b> • ${r.n} പേർ സ്റ്റാർ കൊടുത്തു` : 'ഇതുവരെ ആരും സ്റ്റാർ കൊടുത്തിട്ടില്ല'}</div>
+  return `<div class="avg">${avg ? `<b>★ ${avg}</b> • ${r.n} പേർ സ്റ്റാർ കൊടുത്തു` : 'ഇതുവരെ ആരും സ്റ്റാർ കൊടുത്തിട്ടില്ല'}</div>
     ${mine ? `<div class="stars">${[1, 2, 3, 4, 5].map(i => `<button class="${i <= mine ? 'on' : ''}" disabled>★</button>`).join('')}<span class="muted small">നിങ്ങൾ കൊടുത്തു</span></div>`
-      : `<div class="stars" id="starRow">${[1, 2, 3, 4, 5].map(i => `<button data-s="${i}">★</button>`).join('')}</div><button class="primary" id="giveStar" disabled>സ്റ്റാർ കൊടുക്കാം</button><div class="muted small" style="margin-top:6px">ഒരാൾക്ക് ഒരു കടയ്ക്ക് ഒരു തവണ മാത്രം.</div>`}
-    ${cat.items.length ? `<h3>${esc(cat.ml)} • നിങ്ങളുടെ കയ്യിൽ <span style="color:var(--acc)" id="pCoins">${Wallet.get()}</span> കോയിൻ</h3><div class="items">${items}</div>` : ''}`);
-  let pick = 0;
+      : `<div class="stars" id="starRow">${[1, 2, 3, 4, 5].map(i => `<button data-s="${i}">★</button>`).join('')}</div><button class="primary" id="giveStar" disabled>സ്റ്റാർ കൊടുക്കാം</button><div class="muted small" style="margin-top:6px">ഒരാൾക്ക് ഒരു കടയ്ക്ക് ഒരു തവണ മാത്രം.</div>`}`;
+}
+function bindStars(shop, again) {
+  let pick = 0; const mineKey = ACC.pk + ':' + shop.id;
   $('panelBody').querySelectorAll('[data-s]').forEach(b => b.onclick = () => { pick = +b.dataset.s; $('panelBody').querySelectorAll('[data-s]').forEach(x => x.classList.toggle('on', +x.dataset.s <= pick)); $('giveStar').disabled = false; $('giveStar').textContent = `${pick} സ്റ്റാർ കൊടുക്കാം`; });
-  const gs = $('giveStar'); if (gs) gs.onclick = async () => {
+  const gs = $('giveStar'); if (gs) gs.onclick = () => {
     if (!pick) return; localStorage.setItem('nv_rate_' + town.id + '_' + shop.id, pick); ratings.mine[mineKey] = pick; const rr = ratings.shops[shop.id] ||= { sum: 0, n: 0 }; rr.sum += pick; rr.n++;
-    Net.saveRating(ACC, town.id, shop.id, pick); addPoints(2); toast(`${shop.ml}: ${pick} ★ കൊടുത്തു. നന്ദി!`); shopPanel(shop);
+    Net.saveRating(ACC, town.id, shop.id, pick); addPoints(2); mission('star'); toast(`${shop.ml}: ${pick} ★ കൊടുത്തു. നന്ദി!`); again();
   };
-  $('panelBody').querySelectorAll('[data-i]').forEach(b => b.onclick = () => buy(shop, cat.items[+b.dataset.i]));
+}
+// the owner's part: name change and real photos go through Align Media on WhatsApp, and show only after they check
+function ownerWa(shop) {
+  const [lat, lon] = toLatLon(shop.door ? shop.door[0] : shop.x, shop.door ? shop.door[1] : shop.z);
+  const txt = `നാട്ടുവഴി ഗെയിം: എന്റെ കട\nകട: ${shop.ml} (${shop.en || ''})\nഐഡി: ${shop.id}\nസ്ഥലം: ${lat.toFixed(6)}, ${lon.toFixed(6)}\nശരിയായ പേര്: \nബോർഡിന്റെയും കടയുടെയും ഫോട്ടോകൾ ഇതോടൊപ്പം അയക്കുന്നു.`;
+  return `https://wa.me/${ALIGN_WA}?text=${encodeURIComponent(txt)}`;
+}
+// the card you see at the door (or by the counter inside)
+function shopPanel(shop) {
+  const cat = shopCat(shop); const inside = me.room?.shop === shop;
+  const items = shopItems(shop).map((it, i) => `<button data-i="${i}">${esc(it[0])}<small>${it[1] ? it[1] + ' കോയിൻ' : 'ഫ്രീ'}</small></button>`).join('');
+  openPanel(`${shop.photo ? `<img class="shopPhoto" src="${esc(shop.photo)}" alt="">` : ''}<div class="shopHead"><div class="ic">${cat.icon}</div><div><h2>${esc(shop.ml)}</h2><div>${esc(shop.real ? shop.en : cat.ml)}</div></div></div>
+    ${!inside && cat.room ? `<button class="primary" id="goIn">ഉള്ളിലേക്ക് കയറാം 🚪</button>` : ''}
+    ${starsHtml(shop)}
+    ${items ? `<h3>${esc(cat.ml)} • നിങ്ങളുടെ കയ്യിൽ <span style="color:var(--acc)" id="pCoins">${Wallet.get()}</span> കോയിൻ</h3><div class="items">${items}</div>` : ''}
+    <h3>ഇത് നിങ്ങളുടെ കടയാണോ?</h3><div class="muted small">കടയുടെ ശരിയായ പേരും ബോർഡിന്റെ ഫോട്ടോയും അലൈൻ മീഡിയക്ക് വാട്‌സ്ആപ്പിൽ അയക്കൂ. അവർ ഉറപ്പ് വരുത്തിയ ശേഷം ഗെയിമിൽ മാറും.</div>
+    <div class="list"><a class="lrow" target="_blank" rel="noopener" href="${ownerWa(shop)}"><span>എന്റെ കടയുടെ വിവരം അയക്കാം</span><b>💬</b></a></div>`);
+  bindStars(shop, () => shopPanel(shop));
+  const list = shopItems(shop);
+  $('panelBody').querySelectorAll('[data-i]').forEach(b => b.onclick = () => buy(shop, list[+b.dataset.i]));
+  const gi = $('goIn'); if (gi) gi.onclick = () => { closePanel(); enterShop(shop); };
   Net.fetchRatings(town.id).then(r => { ratings = r; });
 }
-function buy(shop, it) {
-  const [name, price, fx, val] = it;
-  if (fx === 'balance') { const bag = Wallet.bag(); toast(`ബാലൻസ്: ${Wallet.get()} കോയിൻ`); const list = Object.entries(bag).map(([k, n]) => `${k} ×${n}`).join(', '); if (list) toast('ബാഗിൽ: ' + list); return; }
-  if (!Wallet.spend(price)) { toast('കോയിൻ തികയില്ല. റേസ് ചെയ്ത് കോയിൻ നേടൂ 🏁'); return; }
-  sfx.coin();
-  if (fx === 'energy') { me.energy = Math.min(100, me.energy + val); toast(`${name} 😋 ഊർജ്ജം കൂടി`); }
-  else if (fx === 'shirt') { profile.sh = val; saveProfileLocal(); rebuildMyChar(); Net.saveProfile(ACC, profile); toast('പുതിയ ഷർട്ട് 👕'); }
-  else if (fx === 'lower') { profile.lw = val; saveProfileLocal(); rebuildMyChar(); Net.saveProfile(ACC, profile); toast(name + ' ഉടുത്തു'); }
-  else if (fx === 'gold') { profile.gold = true; saveProfileLocal(); rebuildMyChar(); Wallet.addItem(name); Net.saveProfile(ACC, profile); toast('സ്വർണ മാല ഇട്ടു ✨'); }
-  else if (fx === 'shave') { profile.mu = profile.mu ? 0 : 1; saveProfileLocal(); rebuildMyChar(); Net.saveProfile(ACC, profile); toast(profile.mu ? 'മീശ വെച്ചു' : 'മീശ എടുത്തു'); }
-  else if (fx === 'item') { Wallet.addItem(val); toast(`${val} വാങ്ങി 🛍️`); }
+function confirmBuy(it, go) {
+  openPanel(`<h2>${esc(it[0])}</h2><p>${it[1]} കോയിൻ. വാങ്ങണോ?</p><div class="list"><button id="cYes"><span>വാങ്ങാം</span><b>✔️</b></button><button id="cNo"><span>വേണ്ട</span><b>✖️</b></button></div>`);
+  $('cYes').onclick = go; $('cNo').onclick = closePanel;
+}
+function buy(shop, it, ok) {
+  const [name, price, fx, val, model] = it;
+  if (fx === 'balance') return balancePanel();
+  if (fx === 'quiz') return quizPanel(shop);
+  if (fx === 'fd') return fdPanel();
+  if (fx === 'flex') return flexPanel(shop, it);
+  if (fx === 'wear') { const m = /^([tb]):(\d+)$/.exec(val); if (m && !fitsLook(m[1], +m[2], profile.look.sx)) { toast('ഇത് നിങ്ങൾക്ക് ചേരില്ല'); return; } }
+  if (price >= 1000 && !ok) { confirmBuy(it, () => { closePanel(); buy(shop, it, true); }); return; }
+  if (!Wallet.spend(price)) { toast('കോയിൻ തികയില്ല. റേസ്, ഓട്ടോ ഓട്ടം, ഡെലിവറി ചെയ്ത് കോയിൻ നേടൂ 🏁'); return; }
+  sfx.coin(); const L = profile.look;
+  if (fx === 'energy') {
+    const fm = foodModel(model, name); if (me.char.userData.held) finishFood();
+    holdFood(me.char, fm); me.bites = 3; me.biteVal = val; updateEatBtn(); closePanel();
+    toast(`${name} വാങ്ങി. 'കഴിക്കുക' അമർത്തൂ 😋`);
+    if (/ചായ|കാപ്പി|tea/i.test(name) || catOf(shop) === 'tea') mission('tea');
+  }
+  else if (fx === 'wear') {
+    const [k, n] = String(val).split(':');
+    if (k === 't') L.top = +n; else if (k === 'b') L.bot = +n; else if (k === 'f') L.ft = +n;
+    else if (k === 'chain') L.gold = 1; else if (k === 'silver') L.silver = 1; else if (k === 'watch') L.watch = 1; else if (k === 'helmet') L.hel = 1; else if (k === 'glasses') L.gl = 1; else if (k === 'umbrella') L.um = 1;
+    if (TOPS[L.top]?.purdah) L.hair = L.hair; profile.look = normLook(L); saveProfile(); rebuildMyChar(); Wallet.addItem(name); mission('wear'); toast(`${name} ഇട്ടു ✨`);
+  }
+  else if (fx === 'hair') { L.hair = +val; profile.look = normLook(L); saveProfile(); rebuildMyChar(); toast('മുടി വെട്ടി 💈'); }
+  else if (fx === 'beard') { L.beard = L.beard ? 0 : 1; profile.look = normLook(L); saveProfile(); rebuildMyChar(); toast(L.beard ? 'താടി വെച്ചു' : 'താടി എടുത്തു'); }
+  else if (fx === 'mu') { L.mu = L.mu ? 0 : 1; profile.look = normLook(L); saveProfile(); rebuildMyChar(); toast(L.mu ? 'മീശ വെച്ചു' : 'മീശ എടുത്തു'); }
+  else if (fx === 'home') { Wallet.addHome(name); toast(`${name} വീട്ടിലേക്ക് അയച്ചു 🏠`); }
+  else if (fx === 'item') { Wallet.addItem(val || name); toast(`${val || name} വാങ്ങി 🛍️`); }
   else if (fx === 'photo') { closePanel(); shareCard(); return; }
   else if (fx === 'ride') { closePanel(); travelTo(val); return; }
   else if (fx === 'movie') { closePanel(); fade('🎬 സിനിമ കാണുന്നു…', 3500, () => { me.energy = 100; toast('സിനിമ കണ്ടു! അടിപൊളി 🍿'); }); addPoints(3); return; }
+  else if (fx === 'stay') { closePanel(); fade('😴 ഉറങ്ങുന്നു…', 3000, () => { me.energy = 100; toast('നന്നായി ഉറങ്ങി, ഊർജ്ജം ഫുൾ'); }); return; }
+  else if (fx === 'cls') { closePanel(); fade('📖 ക്ലാസ്സിൽ…', 2500, () => { addPoints(5); toast('ക്ലാസ് കഴിഞ്ഞു +5 പോയിന്റ്'); }); return; }
+  else if (fx === 'checkup') { me.energy = 100; toast('ഡോക്ടറെ കണ്ടു. എല്ലാം ഓക്കെ 🩺'); }
+  else if (fx === 'testride') { closePanel(); spawnOwnVehicle('bike'); toast('ടെസ്റ്റ് റൈഡ് 🏍️'); return; }
+  else if (fx === 'service') { toast(`${name} കഴിഞ്ഞു 🔧`); }
+  else if (fx === 'meet') { toast(`${name}: ബുക്ക് ചെയ്തു ✔️`); }
+  else Wallet.addItem(name);
   const pc = $('pCoins'); if (pc) pc.textContent = Wallet.get(); updateCoins();
 }
+function balancePanel() {
+  const bag = Object.entries(Wallet.bag()), home = Object.entries(Wallet.home()); const fd = +(localStorage.getItem('nv_fd') || 0);
+  openPanel(`<h2>🏦 അക്കൗണ്ട്</h2><p>കയ്യിൽ <b>${Wallet.get()}</b> കോയിൻ${fd ? ` • എഫ്ഡി <b>${fd}</b>` : ''}</p><h3>ബാഗിൽ</h3><div class="muted">${bag.length ? bag.map(([k, n]) => esc(k) + ' ×' + n).join(' • ') : 'ഒന്നുമില്ല'}</div><h3>വീട്ടിൽ</h3><div class="muted">${home.length ? home.map(([k, n]) => esc(k) + ' ×' + n).join(' • ') : 'ഒന്നുമില്ല'}</div>`);
+}
+// fixed deposit: put coins away, get 10% more back after a day
+function fdPanel() {
+  const fd = JSON.parse(localStorage.getItem('nv_fd2') || 'null'); const now = Date.now();
+  if (fd) { const ready = now - fd.t > 86400e3; openPanel(`<h2>🏦 ഫിക്സഡ് ഡെപ്പോസിറ്റ്</h2><p>${fd.a} കോയിൻ. ${ready ? `ഇപ്പോൾ ${Math.round(fd.a * 1.1)} ആയി.` : 'നാളെ 10% കൂടി കിട്ടും.'}</p><div class="list"><button id="fdOut"><span>${ready ? 'എടുക്കാം' : 'ഇപ്പോൾ എടുക്കാം (പലിശ ഇല്ല)'}</span><b>💰</b></button></div>`); $('fdOut').onclick = () => { Wallet.add(ready ? Math.round(fd.a * 1.1) : fd.a); localStorage.removeItem('nv_fd2'); updateCoins(); closePanel(); toast('എഫ്ഡി എടുത്തു'); }; return; }
+  openPanel(`<h2>🏦 ഫിക്സഡ് ഡെപ്പോസിറ്റ്</h2><p class="muted">ഒരു ദിവസം വെച്ചാൽ 10% പലിശ.</p><div class="items">${[500, 1000, 5000].map(a => `<button data-a="${a}">${a}<small>കോയിൻ</small></button>`).join('')}</div>`);
+  $('panelBody').querySelectorAll('[data-a]').forEach(b => b.onclick = () => { const a = +b.dataset.a; if (!Wallet.spend(a)) { toast('കോയിൻ തികയില്ല'); return; } localStorage.setItem('nv_fd2', JSON.stringify({ a, t: Date.now() })); updateCoins(); closePanel(); toast(`${a} കോയിൻ എഫ്ഡി ഇട്ടു`); });
+}
+function quizPanel(shop) {
+  const q = QUIZ[Math.floor(Math.random() * QUIZ.length)]; const order = q[1].map((o, i) => [o, i]).sort(() => Math.random() - 0.5);
+  openPanel(`<h2>🎓 ക്വിസ്</h2><p>${esc(q[0])}</p><div class="list">${order.map(([o, i]) => `<button data-q="${i}"><span>${esc(o)}</span></button>`).join('')}</div>`);
+  $('panelBody').querySelectorAll('[data-q]').forEach(b => b.onclick = () => { if (+b.dataset.q === q[2]) { Wallet.add(100); addPoints(5); updateCoins(); mission('quiz'); sfx.win(); toast('ശരിയുത്തരം! +100 കോയിൻ'); } else toast('തെറ്റി. ശരി: ' + q[1][q[2]]); closePanel(); });
+}
+// your own flex board, hung by the road near the shop where you ordered it
+let flexMeshes = [];
+function loadFlex() {
+  flexMeshes.forEach(m => scene.remove(m)); flexMeshes = [];
+  let f = null; try { f = JSON.parse(localStorage.getItem('nv_flex') || 'null'); } catch { }
+  if (!f || !f.text) return;
+  const tex = boardTexture(f.text, profile.n, '#0b1530', '#ffffff'); const m = new THREE.Mesh(new THREE.PlaneGeometry(6, 2.2), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }));
+  m.position.set(f.x, 3.2, f.z); m.rotation.y = f.yaw; scene.add(m); flexMeshes.push(m);
+  const pole = new THREE.Mesh(new THREE.BoxGeometry(0.12, 3.2, 0.12), new THREE.MeshLambertMaterial({ color: '#555' })); pole.position.set(f.x, 1.6, f.z); scene.add(pole); flexMeshes.push(pole);
+}
+function flexPanel(shop, it) {
+  openPanel(`<h2>🎨 നിങ്ങളുടെ ഫ്ലക്സ്</h2><p class="muted">റോഡരികിൽ നിങ്ങളുടെ പേരിൽ ഒരു ഫ്ലക്സ് (${it[1]} കോയിൻ). എല്ലാവർക്കും കാണാം.</p><input id="flexT" maxlength="28" placeholder="ഫ്ലക്സിൽ എഴുതേണ്ടത്"><button class="primary" id="flexGo">വെക്കാം</button>`);
+  $('flexGo').onclick = () => {
+    const t = $('flexT').value.trim(); if (!t) return; if (!Wallet.spend(it[1])) { toast('കോയിൻ തികയില്ല'); return; }
+    const p = me.room ? { x: shop.x, z: shop.z } : me.pos; const q = W.roadDist(p.x, p.z); const ang = Math.atan2(q.cx - p.x, q.cz - p.z);
+    localStorage.setItem('nv_flex', JSON.stringify({ text: t.slice(0, 28), x: p.x + (q.cx - p.x) * 0.5, z: p.z + (q.cz - p.z) * 0.5, yaw: ang })); loadFlex(); updateCoins(); closePanel(); toast('ഫ്ലക്സ് വെച്ചു 🎉');
+  };
+}
+
+// ---------- eating ----------
+function foodModel(m, name) {
+  if (m && m !== 'plate') return m;
+  if (/ഐസ്ക്രീം/.test(name)) return 'icecream'; if (/ചായ/.test(name)) return 'tea'; if (/ജ്യൂസ്|ഷേക്ക്|സർബത്ത്|വെള്ളം|ഫലൂദ|കാപ്പി/.test(name)) return 'juice';
+  if (/ബിരിയാണി/.test(name)) return 'biriyani'; if (/ചിക്കൻ/.test(name)) return 'chicken'; if (/ബൺ|പഫ്സ്|കേക്ക്|ബർഗർ/.test(name)) return 'bun'; if (/ലഡു|ജിലേബി|ഹൽവ|സ്വീറ്റ്/.test(name)) return 'sweet';
+  return 'plate';
+}
+function updateEatBtn() { const on = !!me.char?.userData.held && !me.veh; $('bEat').classList.toggle('hidden', !on); if (on) $('bEat').textContent = `😋 കഴിക്കുക (${me.bites})`; }
+function eatBite() {
+  if (!me.char?.userData.held || me.eatT > 0) return; me.eatT = 0.9; me.char.userData.eat = 0.0001; sfx.pop();
+  me.energy = Math.min(100, me.energy + me.biteVal / 3); me.bites--;
+  if (me.bites <= 0) setTimeout(() => { finishFood(); toast('കഴിച്ചു തീർത്തു 😋 ഊർജ്ജം കൂടി'); }, 900);
+  updateEatBtn();
+}
+function finishFood() { if (me.char) holdFood(me.char, null); me.bites = 0; updateEatBtn(); }
+
+// ---------- walking inside a shop ----------
+// every shop's room sits in its own fixed spot far outside the town, the same for everyone, so friends inside see each other
+function roomOrigin(shop) { return { x: W.bounds.maxX + 600 + (shop.idx % 20) * 30, z: W.bounds.minZ + Math.floor(shop.idx / 20) * 30 }; }
+function enterShop(shop) {
+  const key = catOf(shop), cat = CATS[key]; if (!cat.room) { shopPanel(shop); return; }
+  if (me.veh) exitVehicle();
+  fade('🚪 ' + shop.ml, 450, () => {
+    const room = buildRoom(roomOrigin(shop), shop, { ...cat, items: shopItems(shop) }, key); scene.add(room.group);
+    me.room = { shop, room, out: { x: me.pos.x, z: me.pos.z, yaw: me.yaw } };
+    me.pos.set(room.entry.x, 0, room.entry.z); me.yaw = room.entry.yaw; cam.yaw = me.yaw + Math.PI; cam.dist = 2.6; cam.pitch = 0.35;
+    scene.fog.near = 400; document.body.classList.add('inroom'); mission('enter'); applyGear();
+    toast(`${shop.ml}ൽ കയറി. സാധനത്തിന്റെ അടുത്ത് ചെന്ന് വാങ്ങാം`);
+  });
+}
+function leaveShop() {
+  const R = me.room; if (!R) return; standUp();
+  fade('🚪', 350, () => {
+    scene.remove(R.room.group); R.room.group.traverse(o => { o.geometry?.dispose(); });
+    me.room = null; const s = R.shop; me.pos.set(s.x, 0, s.z); me.yaw = s.rot ?? R.out.yaw; collide(me.pos, 0.4); cam.yaw = me.yaw + Math.PI; cam.dist = 9; cam.pitch = 0.42;
+    document.body.classList.remove('inroom'); applyGear();
+  });
+}
+function sitDown(s) { me.sit = s; me.pos.set(s.x, 0, s.z); me.yaw = s.yaw; }
+function standUp() { if (!me.sit) return; const s = me.sit; me.sit = null; me.pos.x -= Math.sin(s.yaw) * 0.7; me.pos.z -= Math.cos(s.yaw) * 0.7; }
+
+
+// ================= SKY VIEW: zoom out over the town, tap a place to go there =================
+const sky = { on: false, x: 0, z: 0, h: 520, fly: null, sel: null, tags: [] };
+function setupSky() {
+  const box = $('skyTags'); box.innerHTML = '';
+  const add = (p, cls) => { const d = document.createElement('div'); d.className = 'stag ' + cls; d.textContent = p.ml; d.onclick = e => { e.stopPropagation(); skyPick(p); }; box.appendChild(d); sky.tags.push({ el: d, p }); };
+  const big = new Set(['bus', 'depot', 'cinema', 'view', 'school', 'civic', 'big', 'hotel', 'media']);
+  W.places.forEach(p => add({ ml: p.ml, x: p.x, z: p.z, id: p.id, shop: W.shops.find(s => s.id === p.id) }, big.has(p.kind) ? 'big' : ''));
+  W.shops.filter(s => !s.real).forEach(s => add({ ml: s.ml, x: s.x, z: s.z, id: s.id, shop: s }, 'small'));
+  $('skyClose').onclick = exitSky; $('skyMe').onclick = () => { const p = myXZ(); sky.x = p.x; sky.z = p.z; };
+}
+const myXZ = () => me.veh ? { x: me.veh.x, z: me.veh.z } : me.pos;
+function enterSky() {
+  if (sky.on || me.room || me.race) { if (me.room) toast('ആദ്യം കടയിൽ നിന്ന് പുറത്തിറങ്ങൂ'); return; }
+  closePanel(); const p = myXZ(); sky.on = true; sky.x = p.x; sky.z = p.z; sky.h = 520; sky.fly = null; sky.sel = null;
+  camera.far = 6000; camera.updateProjectionMatrix(); document.body.classList.add('sky'); $('skyPop').classList.add('hidden');
+  if (me.veh) me.veh.speed = 0;
+}
+function exitSky() { sky.on = false; camera.far = 2200; camera.updateProjectionMatrix(); document.body.classList.remove('sky'); $('skyPop').classList.add('hidden'); }
+function skyPan(dx, dy) { const k = sky.h / innerHeight * 1.15; sky.x -= dx * k; sky.z -= dy * k; const b = W.bounds; sky.x = clamp(sky.x, b.minX, b.maxX); sky.z = clamp(sky.z, b.minZ, b.maxZ); }
+function skyZoom(k) { sky.h *= k; if (sky.h < 140) { const p = myXZ(); if (Math.hypot(p.x - sky.x, p.z - sky.z) < 120) { exitSky(); return; } } sky.h = clamp(sky.h, 150, 1400); }
+function skyCam() {
+  camera.position.set(sky.x, sky.h, sky.z + sky.h * 0.35); camera.lookAt(sky.x, 0, sky.z);
+}
+const _ray = new THREE.Raycaster(), _ndc = new THREE.Vector2(), _plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), _hit = new THREE.Vector3();
+function skyTap(cx, cy) {
+  _ndc.set(cx / innerWidth * 2 - 1, -(cy / innerHeight) * 2 + 1); _ray.setFromCamera(_ndc, camera); if (!_ray.ray.intersectPlane(_plane, _hit)) return;
+  let best = null, bd = sky.h * 0.06; for (const t of sky.tags) { const d = Math.hypot(t.p.x - _hit.x, t.p.z - _hit.z); if (d < bd) { bd = d; best = t.p; } }
+  skyPick(best || { ml: W.roadDist(_hit.x, _hit.z).road?.ml || 'ഈ സ്ഥലം', x: _hit.x, z: _hit.z });
+}
+function skyPick(p) {
+  sky.sel = p; const pop = $('skyPop'); const d = Math.hypot(p.x - myXZ().x, p.z - myXZ().z);
+  pop.innerHTML = `<b>${esc(p.ml)}</b><small>${fmtD(d)} ദൂരം</small><div><button id="spGo">ഇവിടെ ഇറങ്ങാം ⬇️</button><button id="spWay">വഴി കാണിക്കൂ 🧭</button>${p.id ? '' : '<button id="spMine">ഇവിടെ എന്റെ കട 🏪</button>'}</div>`;
+  pop.classList.remove('hidden');
+  $('spGo').onclick = () => skyGo(p.x, p.z, p.ml); $('spWay').onclick = () => { setWaypoint(p.x, p.z, p.ml); exitSky(); };
+  const sm = $('spMine'); if (sm) sm.onclick = () => myShopHere(p.x, p.z);
+}
+// fly down to the place, then stand by the road in front of it (or park your vehicle there)
+function skyGo(x, z, name) {
+  $('skyPop').classList.add('hidden'); sky.fly = { t: 0, x0: sky.x, z0: sky.z, h0: sky.h, x, z, name };
+}
+function skyFlyStep(dt) {
+  const f = sky.fly; f.t = Math.min(1, f.t + dt / 1.6); const e = f.t * f.t * (3 - 2 * f.t);
+  sky.x = f.x0 + (f.x - f.x0) * e; sky.z = f.z0 + (f.z - f.z0) * e; sky.h = f.h0 + (30 - f.h0) * e;
+  if (f.t >= 1) {
+    sky.fly = null; exitSky();
+    if (me.veh) { const rp = roadPlace(f.x, f.z, me.veh.yaw) || { x: f.x, z: f.z, yaw: me.veh.yaw }; Object.assign(me.veh, { x: rp.x, z: rp.z, yaw: rp.yaw, speed: 0 }); placeVeh(me.veh); cam.yaw = rp.yaw + Math.PI; }
+    else if (me.bus) { leaveBus(); }
+    if (!me.veh) { const q = W.roadDist(f.x, f.z); const dx = f.x - q.cx, dz = f.z - q.cz, L = Math.hypot(dx, dz) || 1; const k = q.road ? Math.min(L, q.road.hw + 2.5) : 0; me.pos.set(q.cx + dx / L * k, 0, q.cz + dz / L * k); collide(me.pos, 0.4); me.yaw = Math.atan2(dx, dz); cam.yaw = me.yaw + Math.PI; }
+    toast((f.name || '') + ' എത്തി');
+    const vp = W.places.find(p => p.id === 'viewpoint'); if (vp && Math.hypot(vp.x - f.x, vp.z - f.z) < 60) mission('view');
+  }
+}
+function updateSkyTags() {
+  const v3 = new THREE.Vector3(); const w = innerWidth, h = innerHeight; const small = sky.h < 420;
+  for (const t of sky.tags) {
+    const isSmall = t.el.classList.contains('small'); if (isSmall && !small) { t.el.style.display = 'none'; continue; }
+    v3.set(t.p.x, 0, t.p.z).project(camera); if (v3.z > 1 || Math.abs(v3.x) > 1.1 || Math.abs(v3.y) > 1.1) { t.el.style.display = 'none'; continue; }
+    t.el.style.display = ''; t.el.style.transform = `translate(${(v3.x * 0.5 + 0.5) * w}px,${(-v3.y * 0.5 + 0.5) * h}px) translate(-50%,-50%)`;
+  }
+  const me3 = myXZ(); v3.set(me3.x, 0, me3.z).project(camera); const mk = $('skyMeDot'); mk.style.transform = `translate(${(v3.x * 0.5 + 0.5) * w}px,${(-v3.y * 0.5 + 0.5) * h}px) translate(-50%,-50%)`;
+}
+// a shop owner standing anywhere can send that exact spot to Align Media
+function myShopHere(x, z) {
+  const p = x === undefined ? myXZ() : { x, z }; const [lat, lon] = toLatLon(p.x, p.z);
+  const txt = `നാട്ടുവഴി ഗെയിം: എന്റെ കട ഇവിടെ ചേർക്കണം\nസ്ഥലം: ${lat.toFixed(6)}, ${lon.toFixed(6)}\nകടയുടെ പേര്: \nഎന്ത് കടയാണ്: \nബോർഡിന്റെയും കടയുടെയും ഫോട്ടോകൾ ഇതോടൊപ്പം അയക്കുന്നു.`;
+  openPanel(`<h2>🏪 ഇവിടെ എന്റെ കട</h2><p class="muted">ഈ സ്ഥലവും കടയുടെ വിവരവും അലൈൻ മീഡിയക്ക് വാട്‌സ്ആപ്പിൽ പോകും. അവർ ഉറപ്പ് വരുത്തിയ ശേഷം കട ഗെയിമിൽ വരും.</p><div class="list"><a class="lrow" target="_blank" rel="noopener" href="https://wa.me/${ALIGN_WA}?text=${encodeURIComponent(txt)}"><span>വാട്‌സ്ആപ്പിൽ അയക്കാം</span><b>💬</b></a></div>`);
+}
+
+// ================= WAYPOINT =================
+let wpBeam = null;
+function setWaypoint(x, z, name) {
+  me.wp = { x, z, name };
+  if (!wpBeam) { wpBeam = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 60, 12, 1, true), new THREE.MeshBasicMaterial({ color: '#ffc93c', transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide })); scene.add(wpBeam); }
+  wpBeam.position.set(x, 30, z); wpBeam.visible = true; $('wpHud').classList.remove('hidden'); updateWp();
+}
+function clearWaypoint() { me.wp = null; if (wpBeam) wpBeam.visible = false; $('wpHud').classList.add('hidden'); }
+function updateWp() {
+  if (!me.wp) return; const p = myXZ(); const d = Math.hypot(me.wp.x - p.x, me.wp.z - p.z);
+  $('wpTxt').textContent = (me.job ? jobText() + ' • ' : '') + me.wp.name + ' • ' + fmtD(d);
+  if (me.job) jobCheck(d); else if (d < 14) { toast(me.wp.name + ' എത്തി ✔️'); clearWaypoint(); }
+}
+
+// ================= JOBS: auto fares and food delivery =================
+function jobPanel() {
+  if (me.job) { openPanel(`<h2>💼 ജോലി</h2><p>${esc(jobText())}</p><div class="list"><button id="jStop"><span>ജോലി നിർത്താം</span><b>✖️</b></button></div>`); $('jStop').onclick = () => { endJob(); closePanel(); }; return; }
+  openPanel(`<h2>💼 ജോലി ചെയ്ത് കോയിൻ നേടാം</h2><div class="list"><button id="jAuto"><span>🛺 ഓട്ടോ ഓട്ടം: യാത്രക്കാരനെ എത്തിക്കാം</span><b>₹</b></button><button id="jDel"><span>🏍️ ഫുഡ് ഡെലിവറി: ഹോട്ടലിൽ നിന്ന് വീട്ടിലേക്ക്</span><b>₹</b></button></div>`);
+  $('jAuto').onclick = () => { closePanel(); startJob('auto'); }; $('jDel').onclick = () => { closePanel(); startJob('deliver'); };
+}
+function startJob(kind) {
+  const type = kind === 'auto' ? 'auto' : 'bike';
+  if (!me.veh || me.veh.type !== type) spawnOwnVehicle(type);
+  const p = myXZ(); const pool = W.shops.filter(s => Math.hypot(s.x - p.x, s.z - p.z) > 120 && Math.hypot(s.x - p.x, s.z - p.z) < 700);
+  const foodShops = W.shops.filter(s => ['hotel', 'restaurant', 'biriyani', 'fastfood', 'bakery', 'tea'].includes(catOf(s)));
+  const A = kind === 'deliver' ? (foodShops.sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0] || pool[0]) : pool[Math.floor(Math.random() * pool.length)];
+  if (!A) { toast('ഇപ്പോൾ ജോലി ഇല്ല'); return; }
+  const far = W.shops.filter(s => s !== A && Math.hypot(s.x - A.x, s.z - A.z) > 250 && Math.hypot(s.x - A.x, s.z - A.z) < 1200);
+  const B = far[Math.floor(Math.random() * far.length)] || W.shops[0];
+  me.job = { kind, A, B, stage: 'pick', pax: false, dist: Math.hypot(B.x - A.x, B.z - A.z) };
+  setWaypoint(A.x, A.z, A.ml); $('jobHud').classList.remove('hidden'); $('jobHud').textContent = jobText();
+  toast(kind === 'auto' ? `യാത്രക്കാരൻ ${A.ml}ന്റെ അടുത്ത് കാത്തുനിൽക്കുന്നു` : `${A.ml}ൽ നിന്ന് ഫുഡ് എടുക്കണം`);
+}
+const jobPay = j => Math.round(j.kind === 'auto' ? 40 + j.dist * 0.08 : 30 + j.dist * 0.06);
+function jobText() { const j = me.job; if (!j) return ''; return j.stage === 'pick' ? (j.kind === 'auto' ? '🛺 യാത്രക്കാരനെ എടുക്കാൻ' : '🏍️ ഫുഡ് എടുക്കാൻ') : (j.kind === 'auto' ? `🛺 ഇറക്കാൻ (${jobPay(j)} കോയിൻ)` : `🏍️ എത്തിക്കാൻ (${jobPay(j)} കോയിൻ)`); }
+function jobCheck(d) {
+  const j = me.job; const slow = !me.veh || Math.abs(me.veh.speed) < 3;
+  if (d > 14 || !slow) return;
+  if (j.stage === 'pick') { j.stage = 'ride'; j.pax = j.kind === 'auto'; sfx.bell(); toast(j.kind === 'auto' ? 'യാത്രക്കാരൻ കയറി. ' + j.B.ml + 'ലേക്ക്' : 'ഫുഡ് എടുത്തു. ' + j.B.ml + 'ലേക്ക്'); setWaypoint(j.B.x, j.B.z, j.B.ml); }
+  else { const pay = jobPay(j); Wallet.add(pay); addPoints(3); updateCoins(); sfx.win(); toast(`എത്തിച്ചു! +${pay} കോയിൻ`); mission(j.kind === 'auto' ? 'auto' : 'deliver'); endJob(); }
+  $('jobHud').textContent = jobText();
+}
+function endJob() { me.job = null; clearWaypoint(); $('jobHud').classList.add('hidden'); }
+
+// ================= TOWN EVENTS: one every 20 minutes, the same for everyone =================
+const EV_MS = 20 * 60 * 1000;
+const EVENTS = [
+  { k: 'race', ml: 'നഗരം ചുറ്റി റേസ്', icon: '🏁' }, { k: 'bus', ml: 'ബസ് സ്റ്റാൻഡിൽ കൂട്ടം കൂടൽ', icon: '🚌', at: 'busstand' },
+  { k: 'tea', ml: 'ചായക്കടയിൽ ഒരു ചായ', icon: '☕' }, { k: 'view', ml: 'നോട്ടമല വ്യൂ പോയിന്റിൽ സൂര്യാസ്തമയം', icon: '⛰️', at: 'viewpoint' }, { k: 'cinema', ml: 'ശിവശക്തിയിൽ സിനിമ', icon: '🎬', at: 'shivasakthi' },
+];
+const evOf = slot => EVENTS[((slot % EVENTS.length) + EVENTS.length) % EVENTS.length];
+const evTime = slot => new Date(slot * EV_MS).toLocaleTimeString('ml-IN', { hour: 'numeric', minute: '2-digit' });
+function evPlace(ev) {
+  if (ev.at) return W.places.find(p => p.id === ev.at);
+  if (ev.k === 'tea') { const p = myXZ(); return W.shops.filter(s => catOf(s) === 'tea').sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0]; }
+  return null;
+}
+function eventPanel() {
+  const now = Math.floor(Date.now() / EV_MS); const rows = [now, now + 1, now + 2].map(s => { const e = evOf(s); return `<button data-ev="${s}"><span>${e.icon} ${esc(e.ml)}</span><small class="muted">${s === now ? 'ഇപ്പോൾ' : evTime(s)}</small></button>`; }).join('');
+  openPanel(`<h2>📅 ടൗൺ ഇവന്റുകൾ</h2><p class="muted">ഓരോ 20 മിനിറ്റിലും ഒന്ന്. ചേർന്നാൽ +50 കോയിൻ. കൂട്ടുകാർക്ക് ലിങ്ക് അയച്ചാൽ അവർ നേരെ ഇവന്റിലെത്തും.</p><div class="list">${rows}</div><div class="list"><a id="evWa" class="lrow" target="_blank" rel="noopener"><span>ഇപ്പോഴത്തെ ഇവന്റിലേക്ക് വിളിക്കാം</span><b>💬</b></a></div>`);
+  const e = evOf(now); $('evWa').href = 'https://wa.me/?text=' + encodeURIComponent(`${e.icon} ${e.ml}: നാട്ടുവഴിയിൽ ഇപ്പോൾ. വാ! ${GAME_URL}?town=${town.id}&ev=${now}&go=1`);
+  $('panelBody').querySelectorAll('[data-ev]').forEach(b => b.onclick = () => { const s = +b.dataset.ev; if (s !== now) { toast(`${evTime(s)}ന് തുടങ്ങും`); return; } closePanel(); joinEvent(s); });
+}
+function joinEvent(slot) {
+  const ev = evOf(slot);
+  if (!localStorage.getItem('nv_ev_' + slot)) { localStorage.setItem('nv_ev_' + slot, '1'); Wallet.add(50); updateCoins(); mission('event'); toast(`${ev.ml}: ചേർന്നു +50 കോയിൻ`); }
+  if (ev.k === 'race') { startRace(town.races[0]); return; }
+  const p = evPlace(ev); if (p) { setWaypoint(p.x, p.z, p.ml); toast(p.ml + 'ലേക്ക് വഴി കാണിക്കുന്നു 🧭'); }
+}
+function handleEventLink() { const ev = params.get('ev'); if (ev && +ev === Math.floor(Date.now() / EV_MS)) setTimeout(() => joinEvent(+ev), 1200); else if (ev) setTimeout(() => toast('ആ ഇവന്റ് കഴിഞ്ഞു. 📅 നോക്കൂ'), 1200); }
+
+// ================= DAILY MISSIONS =================
+function misState() { const { day } = todaysMissions(); try { return JSON.parse(localStorage.getItem('nv_mis_' + day) || '{}'); } catch { return {}; } }
+function mission(id) {
+  const { day, list } = todaysMissions(); const m = list.find(x => x.id === id); if (!m) return;
+  const st = misState(); if ((st[id] || 0) >= m.n) return; st[id] = (st[id] || 0) + 1; localStorage.setItem('nv_mis_' + day, JSON.stringify(st));
+  if (st[id] >= m.n) { Wallet.add(150); addPoints(10); updateCoins(); sfx.win(); toast(`ദൗത്യം പൂർത്തിയായി: ${m.ml} +150 കോയിൻ 🎉`); }
+}
+function missionPanel() {
+  const { list } = todaysMissions(); const st = misState();
+  openPanel(`<h2>📋 ഇന്നത്തെ ദൗത്യങ്ങൾ</h2><p class="muted">ഓരോന്നിനും 150 കോയിൻ. എല്ലാവർക്കും ഒരേ ദൗത്യങ്ങൾ, നാളെ പുതിയത്.</p><div class="list">${list.map(m => { const n = Math.min(m.n, st[m.id] || 0); return `<div class="lrow"><span>${n >= m.n ? '✅' : '⬜'} ${esc(m.ml)}</span><small>${n}/${m.n}</small></div>`; }).join('')}</div>`);
+}
+
+// ================= BUS (ride one on the road, or buy a ticket) =================
 function fade(text, ms, then) { const f = $('fade'); f.textContent = text; f.classList.remove('hidden'); setTimeout(() => { f.classList.add('hidden'); then?.(); }, ms); }
 function travelTo(placeId) {
   const p = W.places.find(x => x.id === placeId) || W.places[0]; if (me.veh) exitVehicle();
-  fade('🚌 ബസ് യാത്ര… ' + p.ml, 2200, () => { const q = W.roadDist(p.x, p.z); me.pos.set(q.cx + (p.x - q.cx) * 0.4, 0, q.cz + (p.z - q.cz) * 0.4); collide(me.pos, 0.4); cam.yaw = Math.atan2(me.pos.x - p.x, me.pos.z - p.z); toast(p.ml + ' എത്തി'); });
+  fade('🚌 ബസ് യാത്ര… ' + p.ml, 2200, () => { const q = W.roadDist(p.x, p.z); me.pos.set(q.cx + (p.x - q.cx) * 0.4, 0, q.cz + (p.z - q.cz) * 0.4); collide(me.pos, 0.4); cam.yaw = Math.atan2(me.pos.x - p.x, me.pos.z - p.z); toast(p.ml + ' എത്തി'); mission('bus'); });
 }
-
-// ---------- bus ----------
 function nearestBus(r = 9) { let b = null, bd = r; for (const n of npcs) if (n.kind === 'bus') { const d = n.pos.distanceTo(me.pos); if (d < bd) { bd = d; b = n; } } return b; }
-function boardBus(n) { if (!Wallet.spend(10)) { toast('ബസ് ടിക്കറ്റിന് 10 കോയിൻ വേണം'); return; } if (me.veh) exitVehicle(); me.bus = n; me.char.visible = false; toast(`${n.name} ബസ്സിൽ കയറി 🎫 (10 കോയിൻ)`); sfx.bell(); updateCoins(); }
+function boardBus(n) { if (!Wallet.spend(10)) { toast('ബസ് ടിക്കറ്റിന് 10 കോയിൻ വേണം'); return; } if (me.veh) exitVehicle(); if (me.char.userData.held) finishFood(); me.bus = n; me.char.visible = false; toast(`${n.name} ബസ്സിൽ കയറി 🎫 (10 കോയിൻ)`); sfx.bell(); updateCoins(); mission('bus'); }
 function leaveBus() { const n = me.bus; if (!n) return; me.bus = null; me.char.visible = true; const side = new THREE.Vector3(n.dir.z, 0, -n.dir.x).multiplyScalar(3.2); me.pos.copy(n.pos).add(side); collide(me.pos, 0.4); sfx.bell(); toast('ബസ്സിൽ നിന്ന് ഇറങ്ങി'); }
 function busPanel() {
-  const dests = [['busstand', 'മണ്ണാർക്കാട് ബസ് സ്റ്റാൻഡ്'], ['ksrtc', 'കെഎസ്ആർടിസി ഡിപ്പോ'], ['shivasakthi', 'ശിവശക്തി സിനിമാസ്'], ['capital', 'കോടതിപ്പടി'], ['kfc', 'കുന്തിപ്പുഴ പാലം'], ['mes', 'എം ഇ എസ് കല്ലടി കോളേജ്'], ['gmart', 'നന്ദിലത്ത് ജി-മാർട്ട്'], ['viewpoint', 'നോട്ടമല വ്യൂ പോയിന്റ്']];
+  const dests = [['busstand', 'മണ്ണാർക്കാട് ബസ് സ്റ്റാൻഡ്'], ['ksrtc', 'കെഎസ്ആർടിസി ഡിപ്പോ'], ['shivasakthi', 'ശിവശക്തി സിനിമാസ്'], ['capital', 'കോടതിപ്പടി'], ['kfc', 'കുന്തിപ്പുഴ പാലം'], ['mes', 'എം ഇ എസ് കല്ലടി കോളേജ്'], ['gmart', 'നന്ദിലത്ത് ജി-മാർട്ട്'], ['viewpoint', 'നോട്ടമല വ്യൂ പോയിന്റ്']].filter(([id]) => W.places.some(p => p.id === id));
   openPanel(`<h2>🚌 ബസ് യാത്ര</h2><p class="muted">റോഡിലൂടെ പോകുന്ന ബസ്സിന്റെ അടുത്ത് ചെന്നാൽ നേരിട്ട് കയറാം (10 കോയിൻ). അല്ലെങ്കിൽ ടിക്കറ്റ് എടുത്ത് നേരെ എത്താം:</p><div class="list">${dests.map(([id, n]) => `<button data-d="${id}"><span>${n}</span><b style="color:var(--acc)">25</b></button>`).join('')}</div>`);
   $('panelBody').querySelectorAll('[data-d]').forEach(b => b.onclick = () => { if (!Wallet.spend(25)) { toast('ടിക്കറ്റിന് 25 കോയിൻ വേണം'); return; } updateCoins(); closePanel(); travelTo(b.dataset.d); });
 }
-
-// ---------- vehicle menu ----------
 function vehButton() {
   if (me.bus) { leaveBus(); return; }
   if (me.veh) { exitVehicle(); return; }
+  if (me.room) { toast('കടയുടെ ഉള്ളിൽ വണ്ടി പറ്റില്ല 🙂'); return; }
   const v = nearestVehicle(); if (v) { enterVehicle(v); return; }
-  openPanel(`<h2>🚗 നിങ്ങളുടെ വണ്ടി</h2><p class="muted">അടുത്ത് വണ്ടി ഇല്ല. നിങ്ങളുടെ സ്വന്തം വണ്ടി എടുക്കാം:</p><div class="items">${Object.entries(VEHICLES).map(([k, v]) => `<button data-v="${k}">${{ auto: '🛺', car: '🚗', bike: '🏍️', jeep: '🚙' }[k]} ${v.ml}<small>ഫ്രീ</small></button>`).join('')}</div>
+  const icons = { auto: '🛺', car: '🚗', bike: '🏍️', jeep: '🚙', bus: '🚌' };
+  openPanel(`<h2>🚗 നിങ്ങളുടെ വണ്ടി</h2><p class="muted">അടുത്ത് വണ്ടി ഇല്ല. നിങ്ങളുടെ സ്വന്തം വണ്ടി എടുക്കാം:</p><div class="items">${Object.entries(VEHICLES).map(([k, v]) => `<button data-v="${k}">${icons[k] || '🚗'} ${v.ml}<small>ഫ്രീ</small></button>`).join('')}</div>
     <h3>വണ്ടിയുടെ നിറം</h3><div class="sw" id="vcol">${['#e63946', '#1d3557', '#ffb703', '#2a9d8f', '#ffffff', '#111111', '#7b2cbf', '#f6c90e'].map(c => `<button data-c="${c}" style="background:${c}" class="${profile.vc === c ? 'on' : ''}"></button>`).join('')}</div>`);
   $('panelBody').querySelectorAll('[data-c]').forEach(b => b.onclick = () => { profile.vc = b.dataset.c; saveProfileLocal(); $('panelBody').querySelectorAll('[data-c]').forEach(x => x.classList.toggle('on', x === b)); });
   $('panelBody').querySelectorAll('[data-v]').forEach(b => b.onclick = () => { closePanel(); spawnOwnVehicle(b.dataset.v); });
@@ -430,12 +917,11 @@ function updateRace() {
 function finishRace(t) {
   const id = me.race.r.id; const best = +localStorage.getItem('nv_best_' + id) || 0; let coins = 50, msg = `${me.race.r.ml}: ${t.toFixed(1)} സെക്കന്റ്!`;
   if (!best || t < best) { localStorage.setItem('nv_best_' + id, t.toFixed(2)); coins += 100; msg += ' പുതിയ റെക്കോർഡ് 🏆'; }
-  Wallet.add(coins); addPoints(10); updateCoins(); toast(msg); toast(`+${coins} കോയിൻ`); sfx.win();
+  Wallet.add(coins); addPoints(10); mission('race'); updateCoins(); toast(msg); toast(`+${coins} കോയിൻ`); sfx.win();
   net?.chat({ mid: ACC.pid + Date.now().toString(36), pid: ACC.pid, n: profile.n, t: `🏁 ${me.race.r.ml} ${t.toFixed(1)}s`, ts: Date.now() });
   endRace(true);
 }
 function endRace() { me.race = null; if (ring) ring.visible = arrow.visible = false; $('raceHud').classList.add('hidden'); }
-
 // ---------- share ----------
 function sharePanel() {
   openPanel(`<h2>📤 കൂട്ടുകാരെ വിളിക്കാം</h2><p class="muted">ലിങ്ക് തുറന്നാൽ അവർ നേരെ മണ്ണാർക്കാട്ടിൽ നിങ്ങളുടെ അടുത്തെത്തും. ഇൻസ്റ്റാൾ വേണ്ട.</p><div class="list"><a id="sWa" class="lrow" target="_blank" rel="noopener"><span>വാട്‌സ്ആപ്പിൽ അയക്കാം</span><b>💬</b></a><button id="sCard"><span>സ്റ്റാറ്റസ് / ഇൻസ്റ്റ കാർഡ് ഉണ്ടാക്കാം</span><b>🖼️</b></button><button id="sCopy"><span>ലിങ്ക് കോപ്പി ചെയ്യാം</span><b>🔗</b></button></div>`);
@@ -461,13 +947,109 @@ async function shareCard() {
   if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], text: 'നാട്ടുവഴിയിൽ വാ! ' + GAME_URL + '?town=' + town.id }); return; } catch { } }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'naattuvazhi.jpg'; a.click(); toast('കാർഡ് ഡൗൺലോഡ് ചെയ്തു');
 }
+
+// ================= EASY DRIVING =================
+// assist (default): when you let go of the steering, the vehicle keeps to its lane and follows the bends by itself
+// auto: it also drives itself along the road (to your map point if you set one); you just brake if you want
+// manual: only your hands. In every mode the road edge pushes you back, so no vehicle ever runs into shops.
+let driveMode = localStorage.getItem('nv_drive') || 'assist';
+const MODE_ML = { assist: 'സഹായം', auto: 'ഓട്ടോ ഡ്രൈവ്', manual: 'മാനുവൽ' };
+function setDriveMode(m) { driveMode = m; localStorage.setItem('nv_drive', m); $('bMode').textContent = { assist: '🅰️ സഹായം', auto: '🤖 ഓട്ടോ', manual: '✋ മാനുവൽ' }[m]; $('bMode').classList.toggle('on', m !== 'manual'); }
+function nextDriveMode() { const order = ['assist', 'auto', 'manual']; setDriveMode(order[(order.indexOf(driveMode) + 1) % 3]); toast('ഡ്രൈവിംഗ്: ' + MODE_ML[driveMode]); }
+function projSeg(x, z, s) { const t = clamp((x - s.ax) * s.dx + (z - s.az) * s.dz, 0, s.L); const cx = s.ax + s.dx * t, cz = s.az + s.dz * t; return { t, cx, cz, d: Math.hypot(x - cx, z - cz) }; }
+function aheadOnRoad(r, si, t, fwd, look) {
+  let s = r.segs[si], rem = look;
+  if (fwd) { let avail = s.L - t; while (rem > avail && si < r.segs.length - 1) { rem -= avail; si++; s = r.segs[si]; t = 0; avail = s.L; } t = Math.min(s.L, t + rem); }
+  else { let avail = t; while (rem > avail && si > 0) { rem -= avail; si--; s = r.segs[si]; t = s.L; avail = s.L; } t = Math.max(0, t - rem); }
+  return { x: s.ax + s.dx * t, z: s.az + s.dz * t, dx: fwd ? s.dx : -s.dx, dz: fwd ? s.dz : -s.dz };
+}
+// which road am I following: the one that best matches where I'm heading (and where my map point is)
+function followRoad(v, want) {
+  const hx = Math.sin(v.yaw), hz = Math.cos(v.yaw); let best = null, bs = -1e9;
+  for (const r of W.roads) {
+    if (r.lane && v.type !== 'bike') continue;
+    r.segs.forEach((s, si) => {
+      const q = projSeg(v.x, v.z, s); const d = q.d - r.hw; if (d > 7) return;
+      const al = s.dx * hx + s.dz * hz; let sc = Math.abs(al) - Math.max(0, d) * 0.12 + (r === v.lastRoad ? 0.25 : 0);
+      if (want) sc += Math.abs(s.dx * want[0] + s.dz * want[1]) * 0.35 * (Math.sign(al) === Math.sign(s.dx * want[0] + s.dz * want[1]) ? 1 : -1);
+      if (sc > bs) { bs = sc; best = { r, si, t: q.t, fwd: al >= 0, d }; }
+    });
+  }
+  if (best) v.lastRoad = best.r; return best;
+}
+function assistSteer(v, dt) {
+  const w = me.wp && driveMode === 'auto' ? (() => { const dx = me.wp.x - v.x, dz = me.wp.z - v.z, L = Math.hypot(dx, dz) || 1; return [dx / L, dz / L]; })() : null;
+  const f = followRoad(v, w); if (!f) return null;
+  const look = 7 + Math.abs(v.speed) * 0.55; const a = aheadOnRoad(f.r, f.si, f.t, f.fwd, look);
+  const lane = f.r.lane ? 0 : Math.min(f.r.hw * 0.5, Math.max(0, f.r.hw - 1.2));
+  const tx = a.x + a.dz * lane, tz = a.z - a.dx * lane;
+  let err = Math.atan2(tx - v.x, tz - v.z) - v.yaw; err = Math.atan2(Math.sin(err), Math.cos(err));
+  return { s: clamp(-err * 2.4, -1, 1), err };
+}
+// keep every vehicle on the road: past the edge it is gently put back
+function keepOnRoad(v, dt) {
+  const q = W.roadDist(v.x, v.z); if (!q.road) return;
+  const edge = v.type === 'bike' ? 1.6 : 1.2; if (q.d <= edge) return;
+  const dx = v.x - q.cx, dz = v.z - q.cz, L = Math.hypot(dx, dz) || 1;
+  if (q.d < 10) { v.x = q.cx + dx / L * (q.road.hw + edge); v.z = q.cz + dz / L * (q.road.hw + edge); v.speed *= Math.pow(0.4, dt); }
+  else { const k = Math.min(q.d - edge, 5 * dt); v.x -= dx / L * k; v.z -= dz / L * k; }
+}
+// shops and walls: a bus is checked at several points along its length
+function collideVeh(v, nx, nz, spec) {
+  const hx = Math.sin(v.yaw), hz = Math.cos(v.yaw); let sx = 0, sz = 0, hit = false; const offs = spec.long || [0];
+  for (const o of offs) { tmpV.set(nx + hx * o, 0, nz + hz * o); const x0 = tmpV.x, z0 = tmpV.z; if (collide(tmpV, spec.r, 1.5)) hit = true; sx += tmpV.x - x0; sz += tmpV.z - z0; }
+  return { x: nx + sx / offs.length, z: nz + sz / offs.length, hit };
+}
+function trafficAhead(v, dist) {
+  const hx = Math.sin(v.yaw), hz = Math.cos(v.yaw);
+  for (const n of npcs) { const dx = n.pos.x - v.x, dz = n.pos.z - v.z; const along = dx * hx + dz * hz; if (along > 0 && along < dist && Math.abs(dx * hz - dz * hx) < 2.4) return true; }
+  return false;
+}
+function driveStep(v, inp, dt, ix, iy) {
+  const spec = VEHICLES[v.type]; const frozen = me.race?.frozen;
+  const sUser = steerInput(dt, ix); const userSteering = drive.held || Math.abs(ix) > 0.1;
+  const as = driveMode !== 'manual' && v.speed > 1.2 ? assistSteer(v, dt) : null;
+  let s = sUser;
+  if (as && !userSteering) { s = as.s; drive.ang += (as.s * drive.max - drive.ang) * Math.min(1, dt * 5); } // the on-screen wheel turns with it, so you see what it does
+  // speed
+  let gas = iy;
+  if (driveMode === 'auto' && !frozen) {
+    let tgt = Math.min(spec.maxF * 0.55, v.type === 'bus' ? 11 : 14) * (1 - Math.min(0.6, Math.abs(as?.err || 0) * 1.2));
+    if (trafficAhead(v, 10 + Math.abs(v.speed))) tgt = 0;
+    if (me.wp && Math.hypot(me.wp.x - v.x, me.wp.z - v.z) < 18 && !me.job) tgt = 0;
+    if (iy < -0.1 || inp.brake) tgt = 0;
+    gas = v.speed < tgt - 0.5 ? 1 : v.speed > tgt + 1 ? -0.6 : 0;
+  }
+  const maxF = spec.maxF * (driveMode === 'manual' ? 1 : 0.6);
+  if (!frozen) {
+    if (gas > 0.1) v.speed += (v.speed < 0 ? spec.brake : spec.acc) * gas * dt; else if (gas < -0.1) v.speed -= (v.speed > 0 ? spec.brake : spec.acc * 0.6) * -gas * dt; else v.speed *= Math.pow(0.55, dt);
+    if (inp.brake) v.speed *= Math.pow(0.05, dt);
+  } else v.speed = 0;
+  v.speed = clamp(v.speed, -spec.maxR, maxF);
+  const turn = spec.turn * (1 - 0.35 * clamp(Math.abs(v.speed) / spec.maxF, 0, 1));
+  v.yaw += -s * turn * clamp(Math.abs(v.speed) / 6, 0, 1) * Math.sign(v.speed || 1) * dt;
+  const nx = v.x + Math.sin(v.yaw) * v.speed * dt, nz = v.z + Math.cos(v.yaw) * v.speed * dt;
+  if (blockedByWater(nx, nz)) v.speed *= -0.3;
+  else { const c = collideVeh(v, nx, nz, spec); if (c.hit) { if (Math.abs(v.speed) > 8) sfx.door(); v.speed *= 0.6; } v.x = c.x; v.z = c.z; }
+  keepOnRoad(v, dt);
+  placeVeh(v); applySteer(v.mesh, v.type, s); if (me.char) me.char.userData.steer = s;
+  v.mesh.userData.wheels?.forEach(w => w.rotation.x += v.speed * dt / 0.33);
+  if (v.type === 'bike') v.mesh.rotation.z = clamp(s * 0.22 * clamp(v.speed / 10, 0, 1), -0.35, 0.35);
+  me.pos.set(v.x, 0, v.z); me.yaw = v.yaw; updateEngine(v.speed);
+  $('spdN').textContent = Math.round(Math.abs(v.speed) * 3.6);
+}
+
+// ================= MENU & SHARE =================
 function menuPanel() {
-  const bag = Wallet.bag(); const items = Object.entries(bag);
+  const bag = Object.entries(Wallet.bag());
   openPanel(`<div class="meRow"><img class="avatar" src="${avatarOf(profile)}"><div class="grow"><div class="meName">${esc(profile.n)}</div><div class="muted">നാട്: ${esc(homeName(profile.home))} • ${Wallet.get()} കോയിൻ • ${+localStorage.getItem('nv_pts') || 0} പോയിന്റ്</div></div></div>
-  <h3>ബാഗ്</h3><div class="muted">${items.length ? items.map(([k, n]) => esc(k) + ' ×' + n).join(' • ') : 'ഒന്നുമില്ല. കടകളിൽ കയറി വാങ്ങൂ.'}</div>
+  <div class="list"><button id="mLook"><span>എന്റെ രൂപം മാറ്റാം</span><b>🧍</b></button><button id="mSky"><span>മാപ്പ് (ആകാശത്ത് നിന്ന്)</span><b>🗺️</b></button><button id="mMine"><span>ഇവിടെ എന്റെ കട</span><b>🏪</b></button><button id="mDrive"><span>ഡ്രൈവിംഗ്: ${MODE_ML[driveMode]}</span><b>🚗</b></button></div>
+  <h3>ബാഗ്</h3><div class="muted">${bag.length ? bag.map(([k, n]) => esc(k) + ' ×' + n).join(' • ') : 'ഒന്നുമില്ല. കടകളിൽ കയറി വാങ്ങൂ.'}</div>
   <h3>അക്കൗണ്ട് കോഡ്</h3><div class="muted small">പുതിയ ഫോണിലേക്ക് മാറുമ്പോൾ ഈ കോഡ് വേണം. ആർക്കും കൊടുക്കരുത്.</div><div class="list"><button id="mCode"><span>കോഡ് കോപ്പി ചെയ്യാം</span><b>🔑</b></button></div>
-  <h3>സഹായം</h3><div class="muted small">നടക്കാൻ: ഇടത് വട്ടം / WASD • ക്യാമറ: സ്ക്രീൻ വലിക്കൂ • 🚗 വണ്ടി (E) • 📯 ഹോൺ (H) • 🎤 സംസാരിക്കാൻ അമർത്തിപ്പിടിക്കൂ (V) • ⚡ ഓടാൻ (Shift) • 💬 ചാറ്റ് (T) • 🏁 റേസ് (R)</div>
+  <h3>സഹായം</h3><div class="muted small">നടക്കാൻ: ഇടത് വട്ടം / WASD • ക്യാമറ: സ്ക്രീൻ വലിക്കൂ • പിഞ്ച് ചെയ്ത് സൂം ഔട്ട് ചെയ്താൽ മാപ്പ് • 🚗 വണ്ടി (E) • വണ്ടിയിൽ: സ്റ്റിയറിംഗ് വിരൽ കൊണ്ട് തിരിക്കൂ, വലത് പെഡൽ ഓടാൻ • 👁 ഡ്രൈവർ കാഴ്ച (C) • 📯 ഹോൺ (H) • 🎤 സംസാരിക്കാൻ അമർത്തിപ്പിടിക്കൂ (V) • 💬 ചാറ്റ് (T) • 🏁 റേസ് (R) • 🗺️ മാപ്പ് (M)</div>
   <div class="list" style="margin-top:12px"><button id="mHome"><span>ഹോം സ്ക്രീനിലേക്ക്</span><b>🏠</b></button></div>`);
+  $('mLook').onclick = () => { location.href = location.pathname; };
+  $('mSky').onclick = () => enterSky(); $('mMine').onclick = () => myShopHere(); $('mDrive').onclick = () => { nextDriveMode(); menuPanel(); };
   $('mCode').onclick = () => navigator.clipboard?.writeText(Net.exportAccount()).then(() => toast('കോഡ് കോപ്പി ചെയ്തു. സുരക്ഷിതമായി വെക്കൂ'));
   $('mHome').onclick = () => location.href = location.pathname;
 }
@@ -479,7 +1061,8 @@ function saveScoreSoon(force) { const now = Date.now(); if (!force && now - last
 // ================= NETWORK =================
 function myState() {
   const v = me.veh; const p = v ? { x: v.x, z: v.z, y: v.yaw } : { x: me.pos.x, z: me.pos.z, y: me.yaw };
-  return { id: ACC.pid, pk: ACC.pk, n: profile.n, hm: profile.home, sk: profile.sk, sh: profile.sh, lw: profile.lw, mu: profile.mu, g: profile.gold ? 1 : 0, x: +p.x.toFixed(2), z: +p.z.toFixed(2), y: +p.y.toFixed(3), a: +me.anim.toFixed(2), v: v ? { t: v.type, id: v.id, c: v.color, s: +v.speed.toFixed(1) } : null, b: me.bus ? 1 : 0, tk: me.talking ? 1 : 0, hn: me.horn, pv: me.parked, ts: Date.now() };
+  return { id: ACC.pid, pk: ACC.pk, n: profile.n, hm: profile.home, lk: lookKey(effLook()), gr: gearBits(), f: me.char?.userData.held?.userData.model || 0, e: me.char?.userData.eat > 0 ? 1 : 0, in: me.room ? me.room.shop.id : 0, st: v ? +(me.char?.userData.steer || 0).toFixed(2) : 0, sit: me.sit ? 1 : 0,
+    x: +p.x.toFixed(2), z: +p.z.toFixed(2), y: +p.y.toFixed(3), a: +me.anim.toFixed(2), v: v ? { t: v.type, id: v.id, c: v.color, s: +v.speed.toFixed(1) } : null, b: me.bus ? 1 : 0, tk: me.talking ? 1 : 0, hn: me.horn, pv: me.parked, ts: Date.now() };
 }
 function myProfileMsg() { return { pid: ACC.pid, pk: ACC.pk, n: profile.n, hm: profile.home, photo: profile.photo || null }; }
 function connectNet() {
@@ -487,20 +1070,22 @@ function connectNet() {
   net = Net.joinTown(town.id, ACC, {
     onState(d, via) {
       if (!d || d.id === ACC.pid || typeof d.x !== 'number') return;
-      let r = remotes.get(d.id);
-      if (!r) { r = addRemote(d); }
-      if (d.ts && r.ts && d.ts < r.ts) return; // older
+      let r = remotes.get(d.id); if (!r) r = addRemote(d);
+      if (d.ts && r.ts && d.ts < r.ts) return;
       r.ts = d.ts || Date.now(); r.seen = performance.now(); r.via = via;
-      const lookKey = [d.sk, d.sh, d.lw, d.mu, d.g].join(','); if (lookKey !== r.lookKey) { r.lookKey = lookKey; rebuildRemoteChar(r, d); }
-      r.tx = d.x; r.tz = d.z; r.ty = d.y; r.a = d.a || 0; r.talk = !!d.tk; r.onBus = !!d.b;
-      if (d.n && d.n !== r.n) { r.n = String(d.n).slice(0, 20); r.hm = d.hm; r.tagName.innerHTML = `${esc(r.n)} <small>${esc(homeName(r.hm))}</small>`; if (!r.photoSet) r.img.src = avatarOf({ n: r.n, sh: d.sh }); }
+      const lk = String(d.lk || '') + '|' + (d.gr | 0) + '|' + (r.photo ? 1 : 0); if (lk !== r.lookKey) { r.lookKey = lk; r.look = decodeLook(d.lk) || normLook({}); rebuildRemoteChar(r, d); }
+      if ((d.f || 0) !== (r.food || 0)) { r.food = d.f || 0; if (r.char) holdFood(r.char, r.food || null); }
+      if (r.char) { r.char.userData.eat = d.e ? (r.char.userData.eat || 0.0001) : r.char.userData.eat; r.char.userData.steer = d.st || 0; }
+      r.room = d.in || 0; r.sit = !!d.sit;
+      r.tx = d.x; r.tz = d.z; r.ty = d.y; r.a = d.a || 0; r.talk = !!d.tk; r.onBus = !!d.b; r.steer = d.st || 0;
+      if (d.n && d.n !== r.n) { r.n = String(d.n).slice(0, 20); r.hm = d.hm; r.tagName.innerHTML = `${esc(r.n)} <small>${esc(homeName(r.hm))}</small>`; if (!r.photoSet) r.img.src = avatarOf({ n: r.n, look: r.look }); }
       if (d.hn && d.hn !== r.hn) { if (r.hn !== undefined) sfx.horn(r.vehType || 'car', distVol(r.group.position)); r.hn = d.hn; }
       setRemoteVehicle(r, d.v);
       if (d.pv && d.pv.ts > (r.pvTs || 0)) { r.pvTs = d.pv.ts; const pv = vehicles.find(x => x.id === d.pv.id); if (pv && pv.driver !== ACC.pid && !pv.own) { pv.x = d.pv.x; pv.z = d.pv.z; pv.yaw = d.pv.yaw; placeVeh(pv); } }
-      if (!r.profileAsked && d.pk) { r.profileAsked = true; Net.fetchProfile(d.pk).then(p => { if (p?.photo && !r.photoSet) { r.img.src = p.photo; r.photoSet = true; } }); }
+      if (!r.profileAsked && d.pk) { r.profileAsked = true; Net.fetchProfile(d.pk).then(p => { if (p?.photo) setRemotePhoto(r, p.photo); }); }
     },
     onChat(c) { const r = remotes.get(c.pid); const n = c.n || r?.n || '?'; chatLine(n, c.t); if (r) r.bubble = { t: c.t, until: performance.now() + 6000 }; sfx.pop(); },
-    onProfile(p) { const r = remotes.get(p.pid); if (r && p.photo && typeof p.photo === 'string' && p.photo.startsWith('data:image/')) { r.img.src = p.photo; r.photoSet = true; } },
+    onProfile(p) { const r = remotes.get(p.pid); if (r && p.photo) setRemotePhoto(r, p.photo); },
     onProfileRequest(send) { send(myProfileMsg()); },
     onLeave(pid) { const r = remotes.get(pid); if (r && r.via === 'p2p') r.seen = performance.now() - 4000; },
     onStream(stream, getPid) { const a = new Audio(); a.srcObject = stream; a.autoplay = true; a.playsInline = true; a.play().catch(() => { }); voices.push({ a, getPid }); },
@@ -508,16 +1093,23 @@ function connectNet() {
   setInterval(() => net.state(myState()), 100);
   setTimeout(() => net.profile(myProfileMsg()), 3000);
 }
+function setRemotePhoto(r, photo) {
+  if (typeof photo !== 'string' || !photo.startsWith('data:image/') || r.photoSet) return; r.img.src = photo; r.photoSet = true; r.photo = photo;
+  if (r.look?.face) withFace(photo, () => { r.lookKey = ''; });
+}
 const voices = [];
 function addRemote(d) {
   const group = new THREE.Group(); scene.add(group);
   const tag = document.createElement('div'); tag.className = 'tag'; tag.innerHTML = '<div class="bub hidden"></div><img><div class="nm"></div>'; $('tags').appendChild(tag);
   const r = { id: d.id, group, tag, img: tag.querySelector('img'), tagName: tag.querySelector('.nm'), bub: tag.querySelector('.bub'), tx: d.x, tz: d.z, ty: d.y, phase: 0, seen: performance.now() };
-  group.position.set(d.x, 0, d.z); remotes.set(d.id, r);
-  r.img.src = avatarOf({ n: d.n, sh: d.sh });
+  group.position.set(d.x, 0, d.z); remotes.set(d.id, r); r.img.src = avatarOf({ n: d.n });
   return r;
 }
-function rebuildRemoteChar(r, d) { if (r.char) r.char.parent?.remove(r.char); r.char = makeCharacter({ sk: d.sk | 0, sh: d.sh | 0, lw: d.lw | 0, mu: d.mu | 0 }); if (d.g) addGold(r.char); (r.veh || r.group).add(r.char); if (r.veh) seat(r.char, r.vehType); }
+function rebuildRemoteChar(r, d) {
+  if (r.char) r.char.parent?.remove(r.char);
+  r.char = charFor(r.look, r.photo); (r.veh || r.group).add(r.char); if (r.veh) seat(r.char, r.vehType);
+  setGear(r.char, { helmet: !!((d.gr | 0) & 1), umbrella: !!((d.gr | 0) & 2) }); if (r.food) holdFood(r.char, r.food);
+}
 function setRemoteVehicle(r, v) {
   const key = v ? v.t + v.c + v.id : '';
   if (key === r.vehKey) return; r.vehKey = key;
@@ -528,7 +1120,7 @@ function setRemoteVehicle(r, v) {
     r.veh = makeVehicle(v.t, typeof v.c === 'string' && /^#[0-9a-f]{3,6}$/i.test(v.c) ? v.c : null); r.vehType = v.t; r.group.add(r.veh);
     const pv = vehicles.find(x => x.id === v.id); if (pv && pv.driver !== ACC.pid) { pv.driver = r.id; pv.mesh.visible = false; r.vehId = v.id; }
   }
-  if (r.char) { r.char.parent?.remove(r.char); (r.veh || r.group).add(r.char); if (r.veh) seat(r.char, r.vehType); else { r.char.position.set(0, 0, 0); } }
+  if (r.char) { r.char.parent?.remove(r.char); (r.veh || r.group).add(r.char); if (r.veh) seat(r.char, r.vehType); else { r.char.position.set(0, 0, 0); r.char.rotation.set(0, 0, 0); r.char.userData.grip = null; r.char.userData.straddle = false; } }
 }
 function removeRemote(r) { scene.remove(r.group); r.tag.remove(); if (r.vehId) { const pv = vehicles.find(x => x.id === r.vehId); if (pv) { pv.driver = null; pv.mesh.visible = true; } } remotes.delete(r.id); }
 function distVol(p) { const d = p.distanceTo(me.veh ? me.veh.mesh.position : me.pos); return clamp(1 - d / 70, 0, 1); }
@@ -544,7 +1136,6 @@ async function micDown() {
   micStream.getAudioTracks().forEach(t => t.enabled = true); me.talking = true; $('bMic').classList.add('on');
 }
 function micUp() { if (micStream) micStream.getAudioTracks().forEach(t => t.enabled = false); me.talking = false; $('bMic').classList.remove('on'); }
-
 // ================= AUDIO =================
 let AC = null, eng = null, rainGain = null;
 const sfx = { door() { }, coin() { }, horn() { }, beep() { }, win() { }, bell() { }, pop() { } };
@@ -573,13 +1164,12 @@ function engineOn(t) { if (!eng) return; eng.on = true; eng.type = t; eng.lfoG.g
 function engineOff() { if (!eng) return; eng.on = false; }
 function updateEngine(speed) {
   if (!eng) return; const t = AC.currentTime; const s = Math.abs(speed);
-  const base = { auto: 55, car: 38, bike: 60, jeep: 34 }[eng.type] || 40;
+  const base = { auto: 55, car: 38, bike: 60, jeep: 34, bus: 30 }[eng.type] || 40;
   eng.o1.frequency.setTargetAtTime(base + s * (eng.type === 'bike' ? 7 : 4.5), t, 0.08); eng.o2.frequency.setTargetAtTime((base + s * 4.5) * 0.5, t, 0.08);
   eng.lp.frequency.setTargetAtTime(400 + s * 40, t, 0.1); eng.lfo.frequency.setTargetAtTime(eng.type === 'auto' ? 14 + s : 30, t, 0.1);
   eng.g.gain.setTargetAtTime(eng.on ? 0.06 + Math.min(0.08, s * 0.004) : 0, t, 0.15);
 }
 function horn() { resumeAudio(); me.horn = (me.horn + 1) % 1000; sfx.horn(me.veh ? me.veh.type : 'bike', 1); }
-
 // ================= WORLD TIME, WEATHER =================
 const DAY_MS = 24 * 60 * 1000;
 let rainLines = null, raining = 0;
@@ -620,23 +1210,23 @@ function drawMinimapBase() {
   const P = (x, z) => [(x - b.minX) * mmScale, (z - b.minZ) * mmScale];
   g.lineCap = g.lineJoin = 'round';
   for (const r of W.rivers) { g.strokeStyle = '#3a8fb7'; g.lineWidth = r.hw * 2 * mmScale; g.beginPath(); r.gpts.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](...P(...p))); g.stroke(); }
-  for (const r of W.roads) { g.strokeStyle = r.main ? '#ffd166' : '#f1f1f1'; g.lineWidth = Math.max(3, r.hw * 2 * mmScale); g.beginPath(); r.gpts.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](...P(...p))); g.stroke(); }
+  for (const r of W.roads) { g.strokeStyle = r.lane ? '#d9c3a5' : r.main ? '#ffd166' : '#f1f1f1'; g.lineWidth = Math.max(r.lane ? 1.5 : 3, r.hw * 2 * mmScale); g.beginPath(); r.gpts.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](...P(...p))); g.stroke(); }
   g.fillStyle = '#0f4c81'; for (const p of W.places) { const [x, y] = P(p.x, p.z); g.fillRect(x - 3, y - 3, 6, 6); }
 }
 function drawMinimap() {
-  const cv = $('minimap'), g = cv.getContext('2d'); const b = W.bounds; const p = me.veh ? me.veh.mesh.position : me.pos; const R = 150; // metres shown each side
+  const cv = $('minimap'), g = cv.getContext('2d'); const b = W.bounds; const p = myXZ(); const R = 150;
   const k = cv.width / (2 * R);
   g.save(); g.clearRect(0, 0, 300, 300); g.beginPath(); g.arc(150, 150, 150, 0, 7); g.clip(); g.fillStyle = '#4f7d3c'; g.fillRect(0, 0, 300, 300);
   g.translate(150, 150); g.rotate(cam.yaw - Math.PI); g.scale(k / mmScale, k / mmScale);
   g.drawImage(mmBase, -(p.x - b.minX) * mmScale, -(p.z - b.minZ) * mmScale);
   g.restore();
   g.save(); g.translate(150, 150); g.rotate(cam.yaw - Math.PI);
-  const dot = (x, z, c, r = 6) => { g.fillStyle = c; g.beginPath(); g.arc((x - p.x) * k, (z - p.z) * k, r, 0, 7); g.fill(); };
-  for (const n of npcs) if (n.kind === 'bus') dot(n.pos.x, n.pos.z, '#e63946', 5);
-  for (const r of remotes.values()) dot(r.group.position.x, r.group.position.z, '#06d6a0', 8);
+  const dot = (x, z, c, r = 6) => { let dx = (x - p.x) * k, dz = (z - p.z) * k; const L = Math.hypot(dx, dz); if (L > 138) { dx *= 138 / L; dz *= 138 / L; } g.fillStyle = c; g.beginPath(); g.arc(dx, dz, r, 0, 7); g.fill(); };
+  for (const n of npcs) if (n.kind === 'bus') { const dx = n.pos.x - p.x, dz = n.pos.z - p.z; if (Math.hypot(dx, dz) < R) dot(n.pos.x, n.pos.z, '#e63946', 5); }
+  for (const r of remotes.values()) if (!r.room) dot(r.group.position.x, r.group.position.z, '#06d6a0', 8);
   if (me.race) { const c = me.race.cps[me.race.i]; dot(c.x, c.z, '#ffc93c', 10); }
+  if (me.wp) { dot(me.wp.x, me.wp.z, '#0b1530', 11); dot(me.wp.x, me.wp.z, '#ffc93c', 8); }
   g.restore();
-  // me arrow
   const yaw = me.veh ? me.veh.yaw : me.yaw; g.save(); g.translate(150, 150); g.rotate(-(yaw - cam.yaw) + Math.PI); g.fillStyle = '#fff'; g.strokeStyle = '#0b1530'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, -16); g.lineTo(11, 12); g.lineTo(0, 6); g.lineTo(-11, 12); g.closePath(); g.stroke(); g.fill(); g.restore();
   g.fillStyle = '#fff'; g.font = '700 22px sans-serif'; g.textAlign = 'center'; const nx = Math.sin(cam.yaw - Math.PI) * -130, ny = Math.cos(cam.yaw - Math.PI) * -130; g.fillText('N', 150 + nx, 158 + ny);
 }
@@ -644,66 +1234,75 @@ function drawMinimap() {
 // ================= MAIN LOOP =================
 const tmpV = new THREE.Vector3(); let slowT = 0;
 function frame() {
-  const dt = Math.min(0.05, clock.getDelta());
+  const dt = Math.min(0.05, clock.getDelta()); const t = performance.now() / 1000;
   updateTraffic();
-  const inp = readInput(); const panelOpen = !$('panel').classList.contains('hidden') || document.activeElement === $('chatInput');
+  const inp = readInput(); const panelOpen = !$('panel').classList.contains('hidden') || document.activeElement === $('chatInput') || sky.on;
   const ix = panelOpen ? 0 : inp.x, iy = panelOpen ? 0 : inp.y;
   if (me.bus) {
     me.pos.copy(me.bus.pos); me.yaw = Math.atan2(me.bus.dir.x, me.bus.dir.z);
   } else if (me.veh) {
-    const v = me.veh, spec = VEHICLES[v.type]; const frozen = me.race?.frozen;
-    const off = W.roadDist(v.x, v.z).d > 1.5; const maxF = spec.maxF * (off ? 0.55 : 1);
-    if (!frozen) {
-      if (iy > 0.1) v.speed += (v.speed < 0 ? spec.brake : spec.acc) * iy * dt; else if (iy < -0.1) v.speed -= (v.speed > 0 ? spec.brake : spec.acc * 0.6) * -iy * dt; else v.speed *= Math.pow(0.55, dt);
-      if (inp.brake) v.speed *= Math.pow(0.05, dt);
-    } else v.speed = 0;
-    v.speed = clamp(v.speed, -spec.maxR, maxF);
-    const steer = -ix * spec.turn * clamp(Math.abs(v.speed) / 7, 0, 1) * Math.sign(v.speed || 1);
-    v.yaw += steer * dt;
-    const nx = v.x + Math.sin(v.yaw) * v.speed * dt, nz = v.z + Math.cos(v.yaw) * v.speed * dt;
-    if (blockedByWater(nx, nz)) { v.speed *= -0.3; } else { tmpV.set(nx, 0, nz); if (collide(tmpV, spec.r, 1.5)) { if (Math.abs(v.speed) > 8) { sfx.door(); } v.speed *= 0.6; } v.x = tmpV.x; v.z = tmpV.z; }
-    placeVeh(v); v.mesh.userData.wheels?.forEach(w => w.rotation.x += v.speed * dt / 0.33);
-    if (v.type === 'bike') v.mesh.rotation.z = clamp(steer * 0.18, -0.35, 0.35);
-    me.pos.set(v.x, 0, v.z); me.yaw = v.yaw; updateEngine(v.speed);
-    $('spdN').textContent = Math.round(Math.abs(v.speed) * 3.6);
+    driveStep(me.veh, inp, dt, ix, iy); if (me.char) animateCharacter(me.char, 0, 0, true, t);
+    drawDrive();
   } else {
-    // walk relative to the camera
-    const len = Math.min(1, Math.hypot(ix, iy)); let spd = 0;
-    if (len > 0.05) {
-      const camF = new THREE.Vector3(-Math.sin(cam.yaw), 0, -Math.cos(cam.yaw)), camR = new THREE.Vector3(-camF.z, 0, camF.x);
-      const dir = camF.multiplyScalar(iy).add(camR.multiplyScalar(ix)).normalize();
-      const run = inp.run && me.energy > 1; spd = (run ? 8.5 : 4.3) * len; if (run) me.energy = Math.max(0, me.energy - dt * 6);
-      const nx = me.pos.x + dir.x * spd * dt, nz = me.pos.z + dir.z * spd * dt;
-      if (!blockedByWater(nx, nz)) { me.pos.x = nx; me.pos.z = nz; }
-      me.yaw = lerpA(me.yaw, Math.atan2(dir.x, dir.z), Math.min(1, dt * 12));
-    } else me.energy = Math.min(100, me.energy + dt * 1.5);
-    collide(me.pos, 0.4, 1);
-    me.anim = spd / 8.5; me.phase += dt * (3 + spd * 1.6);
-    me.char.position.copy(me.pos); me.char.rotation.y = me.yaw; animateCharacter(me.char, me.phase, Math.min(1, spd / 4.3), false);
+    const R = me.room?.room; let spd = 0;
+    if (me.sit) {
+      if (Math.hypot(ix, iy) > 0.4) standUp();
+      else { me.char.position.set(me.sit.x, me.sit.y ?? 0, me.sit.z); me.char.rotation.y = me.sit.yaw; animateCharacter(me.char, 0, 0, true, t); }
+    }
+    if (!me.sit) {
+      const len = Math.min(1, Math.hypot(ix, iy));
+      if (len > 0.05) {
+        const camF = new THREE.Vector3(-Math.sin(cam.yaw), 0, -Math.cos(cam.yaw)), camR = new THREE.Vector3(-camF.z, 0, camF.x);
+        const dir = camF.multiplyScalar(iy).add(camR.multiplyScalar(ix)).normalize();
+        const run = inp.run && me.energy > 1 && !R; spd = (run ? 8.5 : R ? 2.2 : 4.3) * len; if (run) me.energy = Math.max(0, me.energy - dt * 6);
+        const nx = me.pos.x + dir.x * spd * dt, nz = me.pos.z + dir.z * spd * dt;
+        if (R || !blockedByWater(nx, nz)) { me.pos.x = nx; me.pos.z = nz; }
+        me.yaw = lerpA(me.yaw, Math.atan2(dir.x, dir.z), Math.min(1, dt * 12));
+      } else me.energy = Math.min(100, me.energy + dt * 1.5);
+      if (R) R.collide(me.pos, 0.35); else collide(me.pos, 0.4, 1);
+      me.anim = spd / 8.5; me.phase += dt * (3 + spd * 1.6);
+      me.char.position.copy(me.pos); me.char.rotation.y = me.yaw; animateCharacter(me.char, me.phase, Math.min(1, spd / 4.3), false, t);
+    }
     updateEngine(0);
   }
+  // eating
+  if (me.eatT > 0) { me.eatT -= dt; const u = me.char.userData; u.eat = me.eatT > 0 ? 1 - me.eatT / 0.9 : 0; }
+  me.room?.room.update(t);
   $('hEnergy').style.width = me.energy + '%';
   updateRace();
   // remotes
-  const now = performance.now();
+  const now = performance.now(); const myRoom = me.room?.shop.id || 0;
   for (const r of remotes.values()) {
     if (now - r.seen > 6000) { removeRemote(r); continue; }
     const k = Math.min(1, dt * 8); const gp = r.group.position; const moved = Math.hypot(r.tx - gp.x, r.tz - gp.z);
     if (moved > 60) gp.set(r.tx, 0, r.tz); else { gp.x += (r.tx - gp.x) * k; gp.z += (r.tz - gp.z) * k; }
-    r.group.rotation.y = lerpA(r.group.rotation.y, r.ty, k); r.group.visible = !r.onBus;
-    if (r.char && !r.veh) { r.phase += dt * (3 + r.a * 14); animateCharacter(r.char, r.phase, Math.min(1, r.a * 2), false); }
-    if (r.veh) r.veh.userData.wheels?.forEach(w => w.rotation.x += dt * 8);
+    r.group.rotation.y = lerpA(r.group.rotation.y, r.ty, k); r.group.visible = !r.onBus && (r.room || 0) === myRoom;
+    if (r.char && !r.veh) { r.phase += dt * (3 + r.a * 14); animateCharacter(r.char, r.phase, Math.min(1, r.a * 2), r.sit, t); }
+    if (r.veh) { r.veh.userData.wheels?.forEach(w => w.rotation.x += dt * 8); applySteer(r.veh, r.vehType, r.steer || 0); if (r.char) animateCharacter(r.char, 0, 0, true, t); }
   }
   for (const v of voices) { const pid = v.getPid(); const r = pid && remotes.get(pid); v.a.volume = r ? clamp(1.15 - r.group.position.distanceTo(me.pos) / 60, 0, 1) : 0.6; }
   // camera
-  const target = me.veh ? me.veh.mesh.position : me.bus ? me.bus.pos : me.pos;
-  if ((me.veh || me.bus) && now - cam.lastDrag > 1800) { const behind = (me.veh ? me.veh.yaw : me.yaw) + Math.PI; cam.yaw = lerpA(cam.yaw, behind, Math.min(1, dt * 2.2)); }
-  const dist = me.bus ? Math.max(cam.dist, 16) : me.veh ? Math.max(cam.dist, 8) : cam.dist;
-  const want = new THREE.Vector3(target.x + Math.sin(cam.yaw) * Math.cos(cam.pitch) * dist, 1.6 + Math.sin(cam.pitch) * dist, target.z + Math.cos(cam.yaw) * Math.cos(cam.pitch) * dist);
-  camBlock(target, want);
-  camera.position.lerp(want, Math.min(1, dt * 10)); camera.lookAt(target.x, 1.6, target.z);
+  if (sky.on) { if (sky.fly) skyFlyStep(dt); skyCam(); updateSkyTags(); }
+  else if (me.veh && cam.first) {
+    const v = me.veh, s = VEHICLES[v.type].seat; const ey = s[1] + 0.62 + (v.type === 'bike' ? 0.1 : 0);
+    const c = Math.cos(v.yaw), si = Math.sin(v.yaw); const sx = s[0], sz = s[2] + 0.05;
+    camera.position.set(v.x + sx * c + sz * si, ey, v.z - sx * si + sz * c);
+    camera.lookAt(camera.position.x + si * 10, ey - 0.6, camera.position.z + c * 10);
+  } else {
+    const target = me.veh ? me.veh.mesh.position : me.bus ? me.bus.pos : me.pos;
+    if ((me.veh || me.bus) && now - cam.lastDrag > 1800) { const behind = (me.veh ? me.veh.yaw : me.yaw) + Math.PI; cam.yaw = lerpA(cam.yaw, behind, Math.min(1, dt * 2.2)); }
+    const dist = me.room ? cam.dist : me.bus ? Math.max(cam.dist, 16) : me.veh ? Math.max(cam.dist, me.veh.type === 'bus' ? 17 : 8) : cam.dist;
+    const eye = me.room ? 1.45 : 1.6; const pitch = me.room ? Math.min(cam.pitch, 0.6) : cam.pitch;
+    const want = new THREE.Vector3(target.x + Math.sin(cam.yaw) * Math.cos(pitch) * dist, eye + Math.sin(pitch) * dist, target.z + Math.cos(cam.yaw) * Math.cos(pitch) * dist);
+    if (me.room) { const b = me.room.room.bounds; want.x = clamp(want.x, b.minX + 0.2, b.maxX - 0.2); want.z = clamp(want.z, b.minZ + 0.2, b.maxZ + 0.2); want.y = Math.min(want.y, me.room.room.height - 0.3); }
+    else camBlock(target, want);
+    camera.position.lerp(want, Math.min(1, dt * 10)); camera.lookAt(target.x, eye, target.z);
+  }
   updateEnvironment(dt);
-  slowT += dt; if (slowT > 0.2) { slowT = 0; updatePrompt(); drawMinimap(); }
+  if (sky.on) { scene.fog.near = 2500; scene.fog.far = 6000; }
+  if (me.room) { scene.fog.near = 400; scene.fog.far = 800; if (rainLines) rainLines.visible = false; }
+  if (wpBeam?.visible) wpBeam.material.opacity = 0.25 + Math.sin(t * 3) * 0.1;
+  slowT += dt; if (slowT > 0.2) { slowT = 0; updatePrompt(); if (!sky.on) drawMinimap(); updateWp(); applyGear(); }
   updateTags();
   renderer.render(scene, camera);
 }
@@ -720,43 +1319,55 @@ function camBlock(t, want) {
   }
 }
 
-// what's nearby: shops, vehicles, buses
+// what's nearby: shops, vehicles, buses; inside a shop: the shelves, the counter, the seats, the door
 function updatePrompt() {
   const pb = $('promptBtn'); let show = null;
+  if (sky.on) { $('prompt').classList.add('hidden'); return; }
   if (me.bus) show = ['ബസ്സിൽ നിന്ന് ഇറങ്ങാം', leaveBus];
-  else if (!me.veh) {
+  else if (me.room) {
+    const R = me.room.room, p = me.pos; let best = null, bd = 1e9;
+    for (const s of R.spots) { const d = Math.hypot(s.x - p.x, s.z - p.z); if (d < s.r && d < bd) { bd = d; best = s; } }
+    let seat = null; if (!best && !me.sit) for (const s of R.seats) if (Math.hypot(s.x - p.x, s.z - p.z) < 0.9) { seat = s; break; }
+    if (me.sit) show = ['എഴുന്നേൽക്കാം', standUp];
+    else if (best?.kind === 'door') show = ['പുറത്തിറങ്ങാം 🚪', leaveShop];
+    else if (best?.kind === 'counter') show = [`കൗണ്ടർ: ${me.room.shop.ml}`, () => shopPanel(me.room.shop)];
+    else if (best?.kind === 'item') { const it = best.item; show = [`${it[0]} • ${it[1] ? it[1] + ' കോയിൻ' : 'ഫ്രീ'}`, () => buy(me.room.shop, it)]; }
+    else if (seat) show = ['ഇരിക്കാം 🪑', () => sitDown(seat)];
+  } else if (!me.veh) {
     let best = null, bd = 4.5; for (const s of W.shops) { const d = Math.hypot(s.x - me.pos.x, s.z - me.pos.z); if (d < bd) { bd = d; best = s; } }
     nearShop = best;
     const v = nearestVehicle(); const bus = nearestBus(9);
     const stand = W.places.find(pl => (pl.id === 'busstand' || pl.id === 'ksrtc') && Math.hypot(pl.x - me.pos.x, pl.z - me.pos.z) < 16);
-    if (best) show = [`കയറാം: ${best.ml}`, () => shopPanel(best)];
+    if (best) show = [CATS[catOf(best)].room ? `ഉള്ളിൽ കയറാം: ${best.ml} 🚪` : best.ml, () => CATS[catOf(best)].room ? enterShop(best) : shopPanel(best)];
     else if (stand) show = [`🎫 ${stand.ml}: ടിക്കറ്റ് എടുക്കാം`, busPanel];
     else if (v) show = [`${VEHICLES[v.type].ml}യിൽ കയറാം`, () => enterVehicle(v)];
     else if (bus) show = [`${bus.name} ബസ്സിൽ കയറാം (10)`, () => boardBus(bus)];
+    const vp = W.places.find(pl => pl.id === 'viewpoint'); if (vp && Math.hypot(vp.x - me.pos.x, vp.z - me.pos.z) < 40) mission('view');
   }
   if (show) { pb.textContent = show[0]; pb.onclick = show[1]; $('prompt').classList.remove('hidden'); } else $('prompt').classList.add('hidden');
-  // where am I
-  const p = me.pos; let place = null, pd = 45; for (const pl of W.places) { const d = Math.hypot(pl.x - p.x, pl.z - p.z); if (d < pd) { pd = d; place = pl; } }
-  const q = W.roadDist(p.x, p.z); $('hPlace').textContent = place ? place.ml : (q.d < 8 && q.road ? q.road.ml : town.ml);
+  const p = myXZ(); let place = null, pd = 45; for (const pl of W.places) { const d = Math.hypot(pl.x - p.x, pl.z - p.z); if (d < pd) { pd = d; place = pl; } }
+  const q = me.room ? null : W.roadDist(p.x, p.z); $('hPlace').textContent = me.room ? me.room.shop.ml : place ? place.ml : (q.d < 8 && q.road ? q.road.ml : town.ml);
   $('hOnlineN').textContent = remotes.size + 1;
   const dot = $('hOnline').querySelector('.dot'); dot.className = 'dot ' + (net?.status.p2p > 0 ? 'ok' : net?.status.relay ? 'mid' : '');
+  updateEatBtn();
 }
 let myTag = null;
 function updateTags() {
   const w = innerWidth, h = innerHeight; const v3 = new THREE.Vector3();
   const place = (el, pos, y, maxD = 110) => {
     v3.set(pos.x, y, pos.z); const d = v3.distanceTo(camera.position); v3.project(camera);
-    if (v3.z > 1 || d > maxD) { el.style.display = 'none'; return; }
+    if (v3.z > 1 || d > maxD || sky.on) { el.style.display = 'none'; return; }
     el.style.display = ''; const s = clamp(1.25 - d / 90, 0.55, 1); el.style.transform = `translate(${(v3.x * 0.5 + 0.5) * w}px, ${(-v3.y * 0.5 + 0.5) * h}px) translate(-50%,-100%) scale(${s})`; el.style.left = el.style.top = '0';
   };
   for (const r of remotes.values()) {
+    if (!r.group.visible) { r.tag.style.display = 'none'; continue; }
     place(r.tag, r.group.position, r.veh ? 3.2 : 2.6); r.tag.classList.toggle('talk', r.talk);
     const b = r.bubble && performance.now() < r.bubble.until ? r.bubble.t : ''; r.bub.textContent = b; r.bub.classList.toggle('hidden', !b);
   }
   if (!myTag) { myTag = document.createElement('div'); myTag.className = 'tag me'; myTag.innerHTML = '<div class="bub hidden"></div><img><div class="nm"></div>'; myTag.querySelector('img').src = avatarOf(profile); myTag.querySelector('.nm').textContent = profile.n; $('tags').appendChild(myTag); }
-  if (me.bus) myTag.style.display = 'none'; else place(myTag, me.veh ? me.veh.mesh.position : me.pos, me.veh ? 3.2 : 2.6, 60);
+  if (me.bus || cam.first || me.room) myTag.style.display = 'none'; else place(myTag, me.veh ? me.veh.mesh.position : me.pos, me.veh ? (me.veh.type === 'bus' ? 4 : 3.2) : 2.6, 60);
   myTag.classList.toggle('talk', me.talking);
-  const mb = myTag.querySelector('.bub'); const t = me.bubble && performance.now() < me.bubble.until ? me.bubble.t : ''; mb.textContent = t; mb.classList.toggle('hidden', !t);
+  const mb = myTag.querySelector('.bub'); const tt = me.bubble && performance.now() < me.bubble.until ? me.bubble.t : ''; mb.textContent = tt; mb.classList.toggle('hidden', !tt);
 }
 let playSec = 0;
 function tickSlow() {

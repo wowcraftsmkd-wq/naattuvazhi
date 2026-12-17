@@ -150,6 +150,8 @@ export async function buildWorld(scene, town, quality) {
     return c;
   }
   W.nearColliders = (x, z) => W.grid.get(Math.floor(x / CELL) + ',' + Math.floor(z / CELL)) || [];
+  W.addCollider = addCollider;
+  W.removeColliders = list => { const set = new Set(list); W.colliders = W.colliders.filter(c => !set.has(c)); for (const [k, a] of W.grid) { const b = a.filter(c => !set.has(c)); if (b.length) W.grid.set(k, b); else W.grid.delete(k); } };
 
   // ---- roads ----
   let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
@@ -168,7 +170,7 @@ export async function buildWorld(scene, town, quality) {
   W.inRiver = (x, z, m = 0) => { for (const r of W.rivers) for (const s of r.segs) if (distSeg(x, z, s).d < r.hw + m) return true; return false; };
 
   // ground
-  const gsize = 2600; const gg = new THREE.PlaneGeometry(gsize, gsize, 90, 90); gg.rotateX(-Math.PI / 2);
+  const gw = maxX - minX + 1400, gd = maxZ - minZ + 1400; const gg = new THREE.PlaneGeometry(gw, gd, Math.ceil(gw / 30), Math.ceil(gd / 30)); gg.rotateX(-Math.PI / 2);
   const gc = []; const pa = gg.attributes.position; const c1 = col(town.palette.grass), c2 = col(town.palette.grass2), c3 = col('#8a7a3a');
   for (let i = 0; i < pa.count; i++) { const x = pa.getX(i), z = pa.getZ(i); const n = (Math.sin(x * 0.03) + Math.sin(z * 0.025 + 1.3) + Math.sin((x + z) * 0.011)) / 3; const c = c1.clone().lerp(c2, 0.5 + n * 0.5); if (Math.abs(n) > 0.8) c.lerp(c3, 0.3); gc.push(c.r, c.g, c.b); }
   gg.setAttribute('color', new THREE.Float32BufferAttribute(gc, 3));
@@ -176,7 +178,7 @@ export async function buildWorld(scene, town, quality) {
 
   // paddy fields (vayal) south-east, near the river
   const paddyTex = (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 64; const g = c.getContext('2d'); g.fillStyle = '#7cc242'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#6aae35'; for (let i = 0; i < 64; i += 8) g.fillRect(0, i, 64, 3); g.fillStyle = '#8f6a3a'; g.fillRect(0, 0, 64, 2); g.fillRect(0, 0, 2, 64); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t; })();
-  const paddyAreas = [[480, 200, 90, 60], [560, 260, 70, 50], [-260, 260, 80, 50], [420, -400, 60, 40]];
+  const paddyAreas = [[960, 400, 180, 120], [1120, 520, 140, 100], [-520, 520, 160, 100], [840, -800, 120, 80]].map(([x, z, w, d]) => [x * S, z * S, w * S, d * S]);
   for (const [x, z, w, d] of paddyAreas) { const t = paddyTex.clone(); t.needsUpdate = true; t.repeat.set(w / 12, d / 12); const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshLambertMaterial({ map: t })); m.rotation.x = -Math.PI / 2; m.position.set(x, 0.015, z); m.receiveShadow = true; scene.add(m); W.paddy = W.paddy || []; W.paddy.push([x, z, w, d]); }
 
   // rivers: banks + water
@@ -192,7 +194,12 @@ export async function buildWorld(scene, town, quality) {
   const roadMatMain = new THREE.MeshStandardMaterial({ map: mainTex, roughness: 0.9, metalness: 0 });
   const roadMatSide = new THREE.MeshStandardMaterial({ map: sideTex, roughness: 0.92, metalness: 0 });
   W.roadMats = [roadMatMain, roadMatSide];
+  const laneMat = new THREE.MeshStandardMaterial({ color: '#8f8a80', roughness: 0.95, metalness: 0 }); W.roadMats.push(laneMat);
   for (const r of W.roads) {
+    if (r.lane) { // a narrow concrete lane with red laterite earth on both sides
+      scene.add(ribbon(r.gpts, r.hw * 2 + 2.4, 0.045, '#a95b3b'));
+      scene.add(ribbon(r.gpts, r.hw * 2, 0.07, null, { material: laneMat })); continue;
+    }
     scene.add(ribbon(r.gpts, r.hw * 2 + 5, 0.05, '#b9b2a3')); // footpath / shoulder
     const m = ribbon(r.gpts, r.hw * 2, r.main ? 0.09 : 0.08, null, { material: r.main ? roadMatMain : roadMatSide, uvLen: r.hw * 4 });
     scene.add(m);
@@ -299,7 +306,7 @@ export async function buildWorld(scene, town, quality) {
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 2.2), plainMat); post.position.set(x, 1.1, z); scene.add(post);
       continue;
     }
-    W.shops.push({ id: p.id, real: true, x: x + Math.sin(rot) * (d / 2 + 2), z: z + Math.cos(rot) * (d / 2 + 2), rot, ml: p.ml, en: p.en, kind: p.kind });
+    W.shops.push({ id: p.id, real: true, x: x + Math.sin(rot) * (d / 2 + 2), z: z + Math.cos(rot) * (d / 2 + 2), rot, ml: p.ml, en: p.en, kind: p.kind, bg: p.bg, fg: p.fg, door: [x + Math.sin(rot) * (d / 2), z + Math.cos(rot) * (d / 2)], w });
     const floors = Math.max(1, Math.round((p.h || 8) / 3.4));
     const color = p.kind === 'big' ? '#eef3f7' : p.kind === 'cinema' ? '#d9c7a3' : p.kind === 'school' ? '#f4e3b2' : p.kind === 'hotel' ? '#f1ece4' : p.kind === 'media' ? '#1d2a4d' : SHOP_COLORS[Math.floor(R() * SHOP_COLORS.length)];
     const H = building(x, z, w, d, floors, rot, color, p.kind === 'shop' || p.kind === 'media' ? 'shop' : 'civic', null);
@@ -362,13 +369,25 @@ export async function buildWorld(scene, town, quality) {
   }
 
   // ---- frontage: rows of shops and houses along the roads ----
-  const fillerKeys = town.fillers.map((f, i) => ({ ml: f[0], en: f[1], key: 'fill:' + i, tex: () => boardTexture(f[1], f[0], f[2], f[3], { w: 768, h: 192 }) }));
-  let fillIdx = 0;
+  const fillerKeys = town.fillers.map((f, i) => ({ ml: f[0], en: f[1], bg: f[2], fg: f[3], key: 'fill:' + i, tex: () => boardTexture(f[1], f[0], f[2], f[3], { w: 768, h: 192 }) }));
+  let fillIdx = 0; const laneWalls = [];
   for (const r of W.roads) {
     for (const s of r.segs) {
       let t = 3;
       while (t < s.L - 3) {
         const main = !!r.main; const w = main ? 6 + R() * 7 : 7 + R() * 5; const d = main ? 9 + R() * 5 : 8 + R() * 3;
+        if (r.lane) { // houses set back behind laterite compound walls, a gate opening in each wall
+          for (const side of [-1, 1]) {
+            if (R() < 0.3) continue;
+            const nx = -s.dz * side, nz = s.dx * side; const hw2 = 6 + R() * 3, hd2 = 7 + R() * 2; const off = r.hw + 5 + hd2 / 2;
+            const x = s.ax + s.dx * (t + w / 2) + nx * off, z = s.az + s.dz * (t + w / 2) + nz * off; const rot = Math.atan2(-nx, -nz);
+            if (W.roadDist(x, z, r).d < hd2 / 2 + 4 || W.roadDist(x, z).d < hd2 / 2 + 2.5 || W.inRiver(x, z, 12) || overlaps(x, z, Math.max(hw2, hd2) / 2)) continue;
+            building(x, z, hw2, hd2, R() < 0.3 ? 2 : 1, rot, HOUSE_COLORS[Math.floor(R() * HOUSE_COLORS.length)], 'house', null);
+            const wx = s.ax + s.dx * (t + w / 2) + nx * (r.hw + 1.4), wz = s.az + s.dz * (t + w / 2) + nz * (r.hw + 1.4);
+            for (const k of [-1, 1]) { const L2 = w / 2 - 0.9; const cx = wx + s.dx * k * (0.9 + L2 / 2), cz = wz + s.dz * k * (0.9 + L2 / 2); laneWalls.push([cx, cz, L2, rot]); addCollider(cx, cz, L2 / 2, 0.15, -rot, 1.2); }
+          }
+          t += w + 2 + R() * 5; continue;
+        }
         for (const side of [-1, 1]) {
           if (!main && R() < 0.35) continue;
           const nx = -s.dz * side, nz = s.dx * side; const off = r.hw + 3.2 + d / 2 + (main ? 0 : 2 + R() * 4);
@@ -382,11 +401,11 @@ export async function buildWorld(scene, town, quality) {
             const floors = 1 + Math.floor(R() * R() * 4);
             const hasBoard = R() < 0.8; const f = fillerKeys[(fillIdx++) % fillerKeys.length];
             building(x, z, w, d, floors, rot, SHOP_COLORS[Math.floor(R() * SHOP_COLORS.length)], 'shop', hasBoard ? { key: f.key, tex: f.tex } : null);
-            if (hasBoard) W.shops.push({ id: 's' + W.shops.length, x: x - nx * (d / 2 + 1.5), z: z - nz * (d / 2 + 1.5), rot, ml: f.ml, en: f.en });
+            if (hasBoard) W.shops.push({ id: 's' + W.shops.length, x: x - nx * (d / 2 + 1.5), z: z - nz * (d / 2 + 1.5), rot, ml: f.ml, en: f.en, bg: f.bg, fg: f.fg, door: [x - nx * d / 2, z - nz * d / 2], w });
           } else {
             const isShop = R() < 0.25; const f = fillerKeys[(fillIdx++) % fillerKeys.length];
             building(x, z, w, d, isShop ? 1 + Math.floor(R() * 2) : 1 + (R() < 0.3 ? 1 : 0), rot, isShop ? SHOP_COLORS[Math.floor(R() * SHOP_COLORS.length)] : HOUSE_COLORS[Math.floor(R() * HOUSE_COLORS.length)], isShop ? 'shop' : 'house', isShop && R() < 0.7 ? { key: f.key, tex: f.tex } : null);
-            if (isShop) W.shops.push({ id: 's' + W.shops.length, x: x - nx * (d / 2 + 1.5), z: z - nz * (d / 2 + 1.5), rot, ml: f.ml, en: f.en });
+            if (isShop) W.shops.push({ id: 's' + W.shops.length, x: x - nx * (d / 2 + 1.5), z: z - nz * (d / 2 + 1.5), rot, ml: f.ml, en: f.en, bg: f.bg, fg: f.fg, door: [x - nx * d / 2, z - nz * d / 2], w });
           }
         }
         t += w + (r.main ? 0.4 + R() * 1.2 : 3 + R() * 6);
@@ -402,6 +421,9 @@ export async function buildWorld(scene, town, quality) {
     list.forEach((e, i) => { fn(e, dummy); dummy.updateMatrix(); im.setMatrixAt(i, dummy.matrix); if (e.color) im.setColorAt(i, col(e.color)); });
     im.castShadow = shadow; im.receiveShadow = true; scene.add(im); return im;
   }
+  // laterite compound walls along the lanes, with a coping on top
+  inst(laneWalls, new THREE.BoxGeometry(1, 1.15, 0.28).translate(0, 0.575, 0), new THREE.MeshLambertMaterial({ color: '#b5603f' }), (l, o) => { o.position.set(l[0], 0, l[1]); o.rotation.set(0, l[3], 0); o.scale.set(l[2], 1, 1); });
+  inst(laneWalls, new THREE.BoxGeometry(1, 0.08, 0.36).translate(0, 1.19, 0), new THREE.MeshLambertMaterial({ color: '#d9d4c7' }), (l, o) => { o.position.set(l[0], 0, l[1]); o.rotation.set(0, l[3], 0); o.scale.set(l[2], 1, 1); }, false);
   const bodyIM = new THREE.InstancedMesh(unit, bodyMat, bodies.length);
   bodies.forEach((b, i) => { const [x, z, w, d, H, rot, c] = b; dummy.position.set(x, 0, z); dummy.rotation.set(0, rot, 0); dummy.scale.set(w, H, d); dummy.updateMatrix(); bodyIM.setMatrixAt(i, dummy.matrix); bodyIM.setColorAt(i, col(c)); });
   bodyIM.castShadow = true; bodyIM.receiveShadow = true; scene.add(bodyIM);
@@ -412,6 +434,17 @@ export async function buildWorld(scene, town, quality) {
   const frontTex = (() => { const c = document.createElement('canvas'); c.width = 128; c.height = 64; const g = c.getContext('2d'); g.fillStyle = '#3b2f25'; g.fillRect(0, 0, 128, 64); const cols = ['#e63946', '#f4a261', '#2a9d8f', '#e9c46a', '#8ecae6', '#ffb4a2', '#cdb4db']; for (let r = 0; r < 4; r++) for (let i = 0; i < 16; i++) { g.fillStyle = cols[(i * 3 + r) % cols.length]; g.fillRect(i * 8 + 1, 6 + r * 14, 6, 9); } g.fillStyle = '#c9a66b'; g.fillRect(0, 58, 128, 6); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
   frontMat.map = frontTex; W.nightMats.push([frontMat, '#3a2a10', '#ffcf8a']);
   inst(fronts, new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), frontMat, (s, o) => { o.position.set(s[0], 0.12, s[1]); o.rotation.set(0, s[4], 0); o.scale.set(s[2], s[3], 1); }, false);
+  // every shop has a real doorway: an open door with the lit shop inside, a frame and a coir doormat
+  const doorTex = (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 96; const g = c.getContext('2d'); const gr = g.createLinearGradient(0, 0, 0, 96); gr.addColorStop(0, '#fff2cf'); gr.addColorStop(1, '#c79a5a'); g.fillStyle = gr; g.fillRect(0, 0, 64, 96); g.fillStyle = 'rgba(80,50,20,.55)'; for (let r = 0; r < 3; r++) g.fillRect(4, 18 + r * 22, 56, 3); const cols = ['#e63946', '#2a9d8f', '#f4a261', '#8ecae6', '#e9c46a']; for (let r = 0; r < 3; r++) for (let i = 0; i < 7; i++) { g.fillStyle = cols[(i + r) % 5]; g.fillRect(5 + i * 8, 8 + r * 22, 6, 10); } g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(0, 70, 64, 26); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+  const doorMat = new THREE.MeshLambertMaterial({ map: doorTex, emissive: '#2a1a08' }); W.nightMats.push([doorMat, '#2a1a08', '#ffd59a']);
+  const dl = [], fl = [], ml = [];
+  for (const s of W.shops) { if (!s.door) continue; const [dx, dz] = s.door, r = s.rot, f = [Math.sin(r), Math.cos(r)], rt = [Math.cos(r), -Math.sin(r)]; const dw = Math.min(1.8, (s.w || 4) * 0.4);
+    dl.push([dx + f[0] * 0.06, dz + f[1] * 0.06, dw, 2.35, r]);
+    fl.push([dx + f[0] * 0.08 + rt[0] * (dw / 2 + 0.06), dz + f[1] * 0.08 + rt[1] * (dw / 2 + 0.06), 0.12, 2.45, 0.14, r], [dx + f[0] * 0.08 - rt[0] * (dw / 2 + 0.06), dz + f[1] * 0.08 - rt[1] * (dw / 2 + 0.06), 0.12, 2.45, 0.14, r], [dx + f[0] * 0.08, dz + f[1] * 0.08, dw + 0.24, 0.12, 0.14, r, 2.4]);
+    ml.push([dx + f[0] * 0.75, dz + f[1] * 0.75, dw * 0.9, 0.8, r]); s.doorW = dw; }
+  inst(dl, new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), doorMat, (s, o) => { o.position.set(s[0], 0.12, s[1]); o.rotation.set(0, s[4], 0); o.scale.set(s[2], s[3], 1); }, false);
+  inst(fl, unit, new THREE.MeshLambertMaterial({ color: '#5a3a22' }), (s, o) => { o.position.set(s[0], s[6] || 0.12, s[1]); o.rotation.set(0, s[5], 0); o.scale.set(s[2], s[3], s[4]); }, false);
+  inst(ml, new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#8a5a2b' }), (s, o) => { o.position.set(s[0], 0.14, s[1]); o.rotation.set(0, s[4], 0); o.scale.set(s[2], 1, s[3]); }, false);
   // Kerala tiled hip roofs
   const roofGeo = new THREE.ConeGeometry(0.7072, 1, 4, 1); roofGeo.rotateY(Math.PI / 4); roofGeo.translate(0, 0.5, 0);
   inst(roofs, roofGeo, new THREE.MeshLambertMaterial({ color: '#a4452c', flatShading: true }), (s, o) => { o.position.set(s[0], s[6], s[1]); o.rotation.set(0, s[5], 0); o.scale.set(s[2], s[4], s[3]); });
@@ -464,7 +497,7 @@ export async function buildWorld(scene, town, quality) {
 
   // ---- street lights along the main road ----
   const lights = [];
-  for (const r of W.roads) { if (!r.main && R() < 0.5) continue; for (const s of r.segs) for (let t = 6; t < s.L; t += r.main ? 26 : 40) { const side = (Math.floor(t / 26) % 2) ? 1 : -1; const nx = -s.dz * side, nz = s.dx * side; const x = s.ax + s.dx * t + nx * (r.hw + 1.2), z = s.az + s.dz * t + nz * (r.hw + 1.2); if (overlaps(x, z, 0.3)) continue; lights.push([x, z, Math.atan2(-nx, -nz)]); } }
+  for (const r of W.roads) { if (r.lane || (!r.main && R() < 0.5)) continue; for (const s of r.segs) for (let t = 6; t < s.L; t += r.main ? 26 : 40) { const side = (Math.floor(t / 26) % 2) ? 1 : -1; const nx = -s.dz * side, nz = s.dx * side; const x = s.ax + s.dx * t + nx * (r.hw + 1.2), z = s.az + s.dz * t + nz * (r.hw + 1.2); if (overlaps(x, z, 0.3)) continue; lights.push([x, z, Math.atan2(-nx, -nz)]); } }
   inst(lights, new THREE.CylinderGeometry(0.09, 0.13, 7, 6).translate(0, 3.5, 0), new THREE.MeshLambertMaterial({ color: '#9aa1a8' }), (l, o) => { o.position.set(l[0], 0, l[1]); o.rotation.set(0, 0, 0); o.scale.set(1, 1, 1); }, false);
   const lampMat = new THREE.MeshBasicMaterial({ color: '#555b60' }); W.lampMat = lampMat;
   inst(lights, new THREE.BoxGeometry(0.5, 0.2, 1.6).translate(0, 7, 0.8), lampMat, (l, o) => { o.position.set(l[0], 0, l[1]); o.rotation.set(0, l[2], 0); o.scale.set(1, 1, 1); }, false);
@@ -524,7 +557,7 @@ export async function buildWorld(scene, town, quality) {
   sky.renderOrder = -1; scene.add(sky); W.sky = sky; W.skyU = skyU;
 
   W.spawn = [town.spawn[0] * S, town.spawn[1] * S, town.spawn[2]];
-  W.paths = W.roads.map(r => ({ id: r.id, main: r.main, hw: r.hw, pts: r.gpts, segs: r.segs, L: r.segs.reduce((a, s) => a + s.L, 0) }));
+  W.paths = W.roads.map(r => ({ id: r.id, main: r.main, lane: !!r.lane, hw: r.hw, pts: r.gpts, segs: r.segs, L: r.segs.reduce((a, s) => a + s.L, 0) }));
   return W;
 }
 
@@ -544,18 +577,53 @@ export function makeBus(livery, route) {
   return g;
 }
 
+// a steering wheel the driver holds; turns with the steering
+function addSteerWheel(g, x, y, z, r, tilt, c) {
+  const m = new THREE.MeshPhongMaterial({ color: c, shininess: 40 });
+  const col = new THREE.Group(); col.position.set(x, y, z); col.rotation.x = tilt; g.add(col);
+  const sw = new THREE.Group(); col.add(sw);
+  sw.add(new THREE.Mesh(new THREE.TorusGeometry(r, r * 0.11, 8, 28), m));
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.28, r * 0.28, r * 0.18, 12).rotateX(Math.PI / 2), m); sw.add(hub);
+  for (const a of [Math.PI / 2 + 0.0, Math.PI * 7 / 6, -Math.PI / 6]) { const sp = new THREE.Mesh(new THREE.BoxGeometry(r * 0.9, r * 0.12, r * 0.06), m); sp.position.set(Math.cos(a) * r * 0.5, Math.sin(a) * r * 0.5, 0); sp.rotation.z = a; sw.add(sp); }
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.08, r * 0.08, 0.5, 6).rotateX(Math.PI / 2), m); shaft.position.z = 0.25; col.add(shaft);
+  g.userData.steer = sw; g.userData.steerAxis = 'z';
+}
+// a handlebar (bike, auto) that turns around its stem
+function addBar(g, x, y, z, w, mirrors, c) {
+  const bar = new THREE.Group(); bar.position.set(x, y, z); g.add(bar);
+  const dark = new THREE.MeshLambertMaterial({ color: '#2a2a2a' }), grip = new THREE.MeshLambertMaterial({ color: '#111' }), chrome = new THREE.MeshPhongMaterial({ color: '#c9ced6', shininess: 120 });
+  const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, w, 8).rotateZ(Math.PI / 2), chrome); bar.add(rod);
+  for (const sx of [-1, 1]) { const gr = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.13, 8).rotateZ(Math.PI / 2), grip); gr.position.x = sx * (w / 2 - 0.06); bar.add(gr);
+    const lever = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.012, 0.025), chrome); lever.position.set(sx * (w / 2 - 0.12), -0.01, 0.06); bar.add(lever);
+    if (mirrors) { const st = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.22, 5), chrome); st.position.set(sx * (w / 2 - 0.16), 0.11, -0.02); st.rotation.z = -sx * 0.25; bar.add(st); const mi = new THREE.Mesh(new THREE.CircleGeometry(0.05, 12), new THREE.MeshPhongMaterial({ color: '#a7c4d8', shininess: 150, side: THREE.DoubleSide })); mi.position.set(sx * (w / 2 - 0.13), 0.23, -0.02); bar.add(mi); } }
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.35, 8), dark); stem.position.y = -0.17; bar.add(stem);
+  const meter = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.03, 14).rotateX(Math.PI / 2 - 0.5), new THREE.MeshPhongMaterial({ color: '#0d1b2a', emissive: '#0b2a40' })); meter.position.set(0, 0.04, 0.03); bar.add(meter);
+  g.userData.steer = bar; g.userData.steerAxis = 'y';
+}
 const wheelGeo = (r, w) => { const g = new THREE.CylinderGeometry(r, r, w, 12); g.rotateZ(Math.PI / 2); return g; };
 const tyreMat = new THREE.MeshLambertMaterial({ color: '#161616' });
 export const VEHICLES = {
   auto: { ml: 'ഓട്ടോ', maxF: 17, maxR: 5, acc: 9, brake: 18, turn: 2.4, r: 1.3, seat: [0, 0.75, 0.25], len: 2.7, sound: 'auto' },
   car: { ml: 'കാർ', maxF: 34, maxR: 8, acc: 13, brake: 24, turn: 1.9, r: 1.6, seat: [-0.38, 0.55, 0.0], len: 4, sound: 'car' },
-  bike: { ml: 'ബൈക്ക്', maxF: 30, maxR: 3, acc: 15, brake: 22, turn: 2.6, r: 0.9, seat: [0, 0.9, -0.2], len: 1.9, sound: 'bike' },
+  bike: { ml: 'ബൈക്ക്', maxF: 30, maxR: 3, acc: 15, brake: 22, turn: 2.6, r: 0.9, seat: [0, 0.98, -0.12], len: 1.9, sound: 'bike' },
   jeep: { ml: 'ജീപ്പ്', maxF: 26, maxR: 7, acc: 11, brake: 20, turn: 1.8, r: 1.7, seat: [-0.45, 0.95, -0.1], len: 3.9, sound: 'car' },
+  bus: { ml: 'ബസ്', maxF: 21, maxR: 4, acc: 4.5, brake: 13, turn: 0.95, r: 1.5, seat: [-0.75, 1.25, 4.35], len: 11, sound: 'bus', long: [-4.2, -1.4, 1.4, 4.2] },
 };
+// how each vehicle is steered: a steering wheel (car, jeep, bus) or a handlebar (auto, bike)
+export const STEER = { car: { grip: 'wheel', max: 2.6 }, jeep: { grip: 'wheel', max: 2.6 }, bus: { grip: 'wheel', max: 3.6 }, auto: { grip: 'bar', max: 0.6 }, bike: { grip: 'bar', max: 0.55 } };
 export function makeVehicle(type, color) {
+  if (type === 'bus') {
+    const g = makeBus([color || '#0077b6', '#ffffff'], 'മണ്ണാർക്കാട്'); g.userData.wheels = []; g.userData.front = [];
+    g.children.forEach(m => { if (m.geometry?.type === 'CylinderGeometry' && m.position.y < 0.6) { g.userData.wheels.push(m); if (m.position.z > 0) g.userData.front.push(m); } });
+    // dashboard, driver seat and a big flat bus steering wheel
+    const dash = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.5, 0.5), new THREE.MeshLambertMaterial({ color: '#2b2b2b' })); dash.position.set(0, 1.35, 5.15); g.add(dash);
+    const seatM = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.12, 0.55), new THREE.MeshLambertMaterial({ color: '#7a2a2a' })); seatM.position.set(-0.75, 1.2, 4.3); g.add(seatM);
+    addSteerWheel(g, -0.75, 1.72, 4.88, 0.27, 1.05, '#151515');
+    return g;
+  }
   const g = new THREE.Group(); const L = (c) => new THREE.MeshLambertMaterial({ color: c }); const P = (c) => new THREE.MeshPhongMaterial({ color: c, shininess: 90 });
   const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; };
-  g.userData.wheels = [];
+  g.userData.wheels = []; g.userData.front = [];
   const wheel = (r, w, x, y, z) => { const m = add(wheelGeo(r, w), tyreMat, x, y, z); g.userData.wheels.push(m); return m; };
   if (type === 'auto') {
     const body = color || '#f6c90e';
@@ -566,24 +634,27 @@ export function makeVehicle(type, color) {
     for (const x of [-0.66, 0.66]) add(new THREE.BoxGeometry(0.06, 1.0, 1.6), L('#111'), x, 1.5, -0.45);
     const ws = add(new THREE.BoxGeometry(1.1, 0.8, 0.05), new THREE.MeshPhongMaterial({ color: '#9ecae1', transparent: true, opacity: 0.45 }), 0, 1.45, 0.92); ws.rotation.x = -0.15;
     add(new THREE.BoxGeometry(1.36, 0.08, 0.6), L('#111'), 0, 1.06, -0.2);
-    wheel(0.3, 0.2, 0, 0.3, 1.05); wheel(0.3, 0.2, -0.62, 0.3, -0.75); wheel(0.3, 0.2, 0.62, 0.3, -0.75);
+    g.userData.front.push(wheel(0.3, 0.2, 0, 0.3, 1.05)); wheel(0.3, 0.2, -0.62, 0.3, -0.75); wheel(0.3, 0.2, 0.62, 0.3, -0.75);
+    addBar(g, 0, 1.12, 0.72, 0.72, false, '#222');
     add(new THREE.CircleGeometry(0.12, 10), new THREE.MeshBasicMaterial({ color: '#fff7c2' }), 0, 0.85, 1.41);
   } else if (type === 'car') {
     const c = color || '#d62828';
     add(new THREE.BoxGeometry(1.75, 0.7, 3.9), P(c), 0, 0.65, 0);
     add(new THREE.BoxGeometry(1.6, 0.62, 2.1), P(c), 0, 1.3, -0.25);
-    const gl = new THREE.MeshPhongMaterial({ color: '#1f2d3a', shininess: 120 });
+    const gl = new THREE.MeshPhongMaterial({ color: '#1f2d3a', shininess: 120, transparent: true, opacity: 0.5 });
     add(new THREE.BoxGeometry(1.62, 0.48, 1.9), gl, 0, 1.32, -0.25);
     const fw = add(new THREE.BoxGeometry(1.5, 0.5, 0.05), gl, 0, 1.25, 0.83); fw.rotation.x = -0.6;
-    for (const [x, z] of [[-0.82, 1.25], [0.82, 1.25], [-0.82, -1.25], [0.82, -1.25]]) wheel(0.34, 0.24, x, 0.34, z);
+    for (const [x, z] of [[-0.82, 1.25], [0.82, 1.25], [-0.82, -1.25], [0.82, -1.25]]) { const w = wheel(0.34, 0.24, x, 0.34, z); if (z > 0) g.userData.front.push(w); }
+    add(new THREE.BoxGeometry(1.6, 0.3, 0.4), L('#1b1b1b'), 0, 1.0, 0.62);
+    addSteerWheel(g, -0.38, 1.12, 0.46, 0.19, 0.5, '#1b1b1b');
     for (const x of [-0.6, 0.6]) { add(new THREE.BoxGeometry(0.35, 0.14, 0.05), new THREE.MeshBasicMaterial({ color: '#fff8d8' }), x, 0.8, 1.96); add(new THREE.BoxGeometry(0.35, 0.12, 0.05), new THREE.MeshBasicMaterial({ color: '#c1121f' }), x, 0.85, -1.96); }
   } else if (type === 'bike') {
     const c = color || '#1d3557';
     add(new THREE.BoxGeometry(0.4, 0.45, 1.3), P(c), 0, 0.65, -0.1);
     add(new THREE.BoxGeometry(0.35, 0.18, 0.8), L('#111'), 0, 0.95, -0.25);
     add(new THREE.BoxGeometry(0.45, 0.8, 0.15), P(c), 0, 0.85, 0.6);
-    add(new THREE.BoxGeometry(0.75, 0.06, 0.06), L('#333'), 0, 1.28, 0.6);
-    wheel(0.32, 0.12, 0, 0.32, 0.72); wheel(0.32, 0.12, 0, 0.32, -0.62);
+    addBar(g, 0, 1.2, 0.5, 0.78, true, c);
+    g.userData.front.push(wheel(0.32, 0.12, 0, 0.32, 0.72)); wheel(0.32, 0.12, 0, 0.32, -0.62);
     add(new THREE.CircleGeometry(0.09, 10), new THREE.MeshBasicMaterial({ color: '#fff7c2' }), 0, 1.05, 0.69);
   } else { // jeep
     const c = color || '#386641';
@@ -592,41 +663,12 @@ export function makeVehicle(type, color) {
     for (const [x, z] of [[-0.82, 0.3], [0.82, 0.3], [-0.82, -1.5], [0.82, -1.5]]) add(new THREE.BoxGeometry(0.07, 0.95, 0.07), L('#2b2b2b'), x, 1.7, z);
     const fw = add(new THREE.BoxGeometry(1.6, 0.6, 0.05), new THREE.MeshPhongMaterial({ color: '#9ecae1', transparent: true, opacity: .4 }), 0, 1.55, 0.35);
     add(new THREE.CylinderGeometry(0.4, 0.4, 0.25, 12).rotateX(Math.PI / 2), tyreMat, 0, 1.0, -1.95);
-    for (const [x, z] of [[-0.85, 1.2], [0.85, 1.2], [-0.85, -1.2], [0.85, -1.2]]) wheel(0.42, 0.3, x, 0.42, z);
+    for (const [x, z] of [[-0.85, 1.2], [0.85, 1.2], [-0.85, -1.2], [0.85, -1.2]]) { const w = wheel(0.42, 0.3, x, 0.42, z); if (z > 0) g.userData.front.push(w); }
+    add(new THREE.BoxGeometry(1.7, 0.3, 0.35), L('#2b2b2b'), 0, 1.3, 0.55);
+    addSteerWheel(g, -0.45, 1.42, 0.36, 0.2, 0.6, '#1b1b1b');
     for (const x of [-0.6, 0.6]) add(new THREE.CircleGeometry(0.14, 10), new THREE.MeshBasicMaterial({ color: '#fff7c2' }), x, 1.0, 1.86);
   }
   return g;
 }
 
-export const SKIN = ['#8d5524', '#a0662f', '#c68642', '#e0ac69', '#5c3a1e'];
-export const SHIRT = ['#ffffff', '#e63946', '#1d3557', '#2a9d8f', '#f4a261', '#7b2cbf', '#ffb703', '#06d6a0', '#222222', '#ff70a6'];
-export const LOWER = [{ ml: 'മുണ്ട്', c: '#f8f8f0', mundu: true }, { ml: 'കള്ളിമുണ്ട്', c: '#2a6f97', mundu: true, check: true }, { ml: 'ജീൻസ്', c: '#2b4c7e' }, { ml: 'പാന്റ്സ്', c: '#3a3a3a' }];
-
-let checkTex = null;
-export function makeCharacter(look) {
-  const g = new THREE.Group(); const skin = new THREE.MeshLambertMaterial({ color: SKIN[look.sk % SKIN.length] });
-  const shirt = new THREE.MeshLambertMaterial({ color: SHIRT[look.sh % SHIRT.length] });
-  const low = LOWER[look.lw % LOWER.length];
-  let lowMat = new THREE.MeshLambertMaterial({ color: low.c });
-  if (low.check) { if (!checkTex) { const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d'); x.fillStyle = '#2a6f97'; x.fillRect(0, 0, 32, 32); x.fillStyle = 'rgba(255,255,255,.45)'; x.fillRect(0, 12, 32, 4); x.fillRect(12, 0, 4, 32); x.fillStyle = 'rgba(0,0,0,.25)'; x.fillRect(0, 26, 32, 3); x.fillRect(26, 0, 3, 32); checkTex = new THREE.CanvasTexture(c); checkTex.wrapS = checkTex.wrapT = THREE.RepeatWrapping; checkTex.repeat.set(3, 3); } lowMat = new THREE.MeshLambertMaterial({ map: checkTex }); }
-  const add = (geo, mat, x, y, z, parent = g) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m; };
-  const hips = new THREE.Group(); hips.position.y = 0.95; g.add(hips);
-  if (low.mundu) { add(new THREE.CylinderGeometry(0.27, 0.33, 0.9, 10), lowMat, 0, -0.42, 0, hips); }
-  const legs = [];
-  for (const x of [-0.11, 0.11]) { const leg = new THREE.Group(); leg.position.set(x, 0, 0); hips.add(leg); add(new THREE.BoxGeometry(0.16, 0.9, 0.18), low.mundu ? skin : lowMat, 0, -0.45, 0, leg); add(new THREE.BoxGeometry(0.17, 0.08, 0.28), new THREE.MeshLambertMaterial({ color: '#3b2a1a' }), 0, -0.92, 0.04, leg); legs.push(leg); }
-  const torso = add(new THREE.BoxGeometry(0.52, 0.62, 0.3), shirt, 0, 1.28, 0);
-  const head = add(new THREE.SphereGeometry(0.2, 12, 10), skin, 0, 1.78, 0);
-  add(new THREE.SphereGeometry(0.205, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), new THREE.MeshLambertMaterial({ color: '#1a1410' }), 0, 1.81, -0.01);
-  if (look.mu) add(new THREE.BoxGeometry(0.16, 0.04, 0.04), new THREE.MeshLambertMaterial({ color: '#1a1410' }), 0, 1.72, 0.19);
-  const arms = [];
-  for (const x of [-0.33, 0.33]) { const arm = new THREE.Group(); arm.position.set(x, 1.55, 0); g.add(arm); add(new THREE.BoxGeometry(0.13, 0.32, 0.15), shirt, 0, -0.14, 0, arm); add(new THREE.BoxGeometry(0.11, 0.34, 0.12), skin, 0, -0.45, 0, arm); arms.push(arm); }
-  g.userData = { legs, arms, torso, head, hips };
-  return g;
-}
-export function animateCharacter(ch, phase, amt, seated) {
-  const u = ch.userData; const s = Math.sin(phase) * amt;
-  if (seated) { u.legs.forEach(l => l.rotation.x = -1.4); u.arms.forEach(a => a.rotation.x = -1.1); u.hips.position.y = 0.55; return; }
-  u.hips.position.y = 0.95 + Math.abs(Math.cos(phase)) * 0.05 * amt;
-  u.legs[0].rotation.x = s * 0.7; u.legs[1].rotation.x = -s * 0.7;
-  u.arms[0].rotation.x = -s * 0.8; u.arms[1].rotation.x = s * 0.8;
-}
+export { SKIN, SHIRT, LOWER, TOPS, BOTTOMS, FEET, HAIR, normLook, lookKey, makeCharacter, animateCharacter, setGear, makeFood, holdFood, showHead } from './character.js';

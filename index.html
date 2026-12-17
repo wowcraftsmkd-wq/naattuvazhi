@@ -44,10 +44,8 @@
       </div>
       <div id="cropBox" class="hidden"><canvas id="cropCv" width="240" height="240"></canvas><input id="cropZoom" type="range" min="1" max="3" step="0.01" value="1"><div class="muted small">വലിച്ച് നീക്കി മുഖം വട്ടത്തിനുള്ളിലാക്കൂ</div><button class="ghost" id="cPhotoRemove">ഫോട്ടോ മാറ്റുക</button></div>
       <h3>നിങ്ങളുടെ രൂപം</h3>
-      <div class="row"><span>നിറം</span><div id="cSkin" class="sw"></div></div>
-      <div class="row"><span>ഷർട്ട്</span><div id="cShirt" class="sw"></div></div>
-      <div class="row"><span>താഴെ</span><div id="cLower" class="chips"></div></div>
-      <div class="row"><span>മീശ</span><div id="cMu" class="chips"></div></div>
+      <div class="lookBox"><canvas id="lookCv"></canvas><div class="muted small">വിരൽ കൊണ്ട് തിരിച്ച് നോക്കാം</div></div>
+      <div id="lookRows"></div>
       <button id="cGo" class="primary big">അക്കൗണ്ട് ഉണ്ടാക്കി കയറാം</button>
       <a class="small link" id="cRestore">പഴയ ഫോണിലെ അക്കൗണ്ട് കോഡ് ഉണ്ടോ?</a>
     </section>
@@ -97,6 +95,12 @@
   <div id="chatLog"></div>
   <div id="chatBar" class="hidden"><div id="quick" class="chips"></div><div class="chatIn"><input id="chatInput" maxlength="120" placeholder="എന്തെങ്കിലും പറയൂ…"><button id="chatSend">അയക്കുക</button></div></div>
   <div id="joy"><div id="joyKnob"></div></div>
+  <div id="drive"><canvas id="driveCv" width="240" height="240"></canvas><button id="bMode" class="mode">🅰️ സഹായം</button></div>
+  <div id="pedals"><button id="pBrake" class="pedal brake">ബ്രേക്ക്</button><button id="pGas" class="pedal gas">ഓടിക്കാം</button></div>
+  <button id="bEat" class="hidden eat">😋 കഴിക്കുക</button>
+  <div id="wpHud" class="hidden"><span id="wpTxt"></span><button id="wpX">✕</button></div>
+  <div id="jobHud" class="hidden"></div>
+  <div id="lbtns"><button id="bSky" title="മാപ്പ് (M)">🗺️</button><button id="bEvent" title="ഇവന്റുകൾ">📅</button><button id="bMission" title="ദൗത്യങ്ങൾ">📋</button><button id="bJob" title="ജോലി">💼</button><button id="bView" title="ഡ്രൈവർ കാഴ്ച (C)">👁</button></div>
   <div id="rbtns">
     <button id="bVeh" class="rb" title="വണ്ടി (E)">🚗</button>
     <button id="bHorn" class="rb" title="ഹോൺ (H)">📯</button>
@@ -107,6 +111,9 @@
     <button id="bBus" class="rb" title="ബസ്">🚌</button>
   </div>
 </div>
+
+<!-- Sky view -->
+<div id="skyUi"><div id="skyTags"></div><div id="skyMeDot"></div><div id="skyBar"><button id="skyMe">📍 ഞാൻ</button><span>പിഞ്ച് ചെയ്ത് സൂം • വലിച്ച് നീക്കൂ • സ്ഥലത്ത് തൊടൂ</span><button id="skyClose">✕ തിരികെ</button></div><div id="skyPop" class="hidden"></div></div>
 
 <!-- Panels -->
 <div id="panel" class="modal hidden"><div class="sheet"><button class="x" id="panelX">✕</button><div id="panelBody"></div></div></div>
