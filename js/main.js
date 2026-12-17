@@ -10,7 +10,9 @@ const QUALITY = isTouch ? 'low' : 'high';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerpA = (a, b, t) => { let d = ((b - a + Math.PI) % (Math.PI * 2)); if (d < 0) d += Math.PI * 2; return a + (d - Math.PI) * t; };
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const GAME_URL = location.origin + location.pathname.replace(/index\.html$/, '');
+const LIVE_URL = 'https://wowcraftsmkd-wq.github.io/naattuvazhi/';
+const PREVIEW = !!window.claude || !/github\.io$/.test(location.hostname) && /claude/.test(location.hostname);
+const GAME_URL = PREVIEW ? LIVE_URL : location.origin + location.pathname.replace(/index\.html$/, '');
 
 function toast(msg) { const d = document.createElement('div'); d.textContent = msg; $('toast').appendChild(d); setTimeout(() => d.remove(), 2700); }
 
@@ -49,14 +51,18 @@ function setupHome() {
     saveProfileLocal(); Net.saveProfile(ACC, profile);
     editingLook = false; showMe();
   };
-  $('cRestore').onclick = async () => {
-    const code = prompt('പഴയ ഫോണിൽ ☰ മെനുവിൽ കാണുന്ന അക്കൗണ്ട് കോഡ് ഇവിടെ ഇടൂ'); if (!code) return;
+  $('cRestore').onclick = () => {
+    openPanel(`<h2>🔑 പഴയ അക്കൗണ്ട്</h2><p class="muted">പഴയ ഫോണിൽ ☰ മെനുവിൽ കാണുന്ന അക്കൗണ്ട് കോഡ് ഇവിടെ ഇടൂ</p><input id="rCode" autocomplete="off" style="width:100%;font-size:16px;padding:12px;border-radius:12px;border:1px solid var(--line);background:#0003;color:var(--txt)"><button class="primary" id="rGo" style="margin-top:10px;width:100%">അക്കൗണ്ട് എടുക്കാം</button>`);
+    $('rGo').onclick = () => { const c = $('rCode').value; closePanel(); restoreAcc(c); };
+  };
+  async function restoreAcc(code) {
+    if (!code || !code.trim()) return;
     if (!Net.importAccount(code.trim().toLowerCase())) { toast('കോഡ് ശരിയല്ല'); return; }
     toast('അക്കൗണ്ട് തിരയുന്നു…'); const acc = Net.account(); const p = await Net.fetchProfile(acc.pk);
     if (p && p.n) { profile = p; saveProfileLocal(); location.reload(); } else toast('ഈ കോഡിന് അക്കൗണ്ട് കിട്ടിയില്ല');
-  };
+  }
   $('lookBtn').onclick = () => { editingLook = true; Object.assign(draft, { sk: profile.sk, sh: profile.sh, lw: profile.lw, mu: profile.mu, photo: profile.photo }); drawLook(); showPhoto(draft.photo); $('cName').value = profile.n; $('cName').disabled = true; $('cHome').value = profile.home; $('cHome').disabled = true; $('create').classList.remove('hidden'); $('me').classList.add('hidden'); $('cGo').textContent = 'സേവ് ചെയ്യാം'; $('cRestore').classList.add('hidden'); };
-  $('invite').onclick = () => shareWhatsApp();
+  $('invite').href = waLink();
   $('play').onclick = () => startGame('mannarkkad');
   if (profile) showMe(); else { $('create').classList.remove('hidden'); }
   loadLeaderboard();
@@ -85,9 +91,9 @@ async function loadLeaderboard() {
   const max = towns[0][1] || 1;
   lb.innerHTML = towns.slice(0, 8).map(([t, p], i) => `<div class="t"><b>${i + 1}</b><span>${esc(homeName(t))}</span><i><u style="width:${Math.max(4, p / max * 100)}%"></u></i><small>${p}</small></div>`).join('') + (r.players.length ? `<div class="muted small" style="margin-top:8px">മുന്നിൽ: ${r.players.slice(0, 3).map(p => esc(p.n) + ' (' + esc(homeName(p.home)) + ')').join(', ')}</div>` : '');
 }
-function shareWhatsApp() {
+function waLink() {
   const txt = `ഞാൻ നാട്ടുവഴിയിൽ മണ്ണാർക്കാട്ടിലുണ്ട് 🚗🛺 നീയും വാ, ഒരുമിച്ച് വണ്ടി ഓടിക്കാം, റേസ് ചെയ്യാം, സംസാരിക്കാം! ഇൻസ്റ്റാൾ വേണ്ട, ലിങ്ക് തുറന്നാൽ മതി:\n${GAME_URL}?town=mannarkkad`;
-  window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank');
+  return 'https://wa.me/?text=' + encodeURIComponent(txt);
 }
 
 // ================= GAME =================
@@ -432,8 +438,8 @@ function endRace() { me.race = null; if (ring) ring.visible = arrow.visible = fa
 
 // ---------- share ----------
 function sharePanel() {
-  openPanel(`<h2>📤 കൂട്ടുകാരെ വിളിക്കാം</h2><p class="muted">ലിങ്ക് തുറന്നാൽ അവർ നേരെ മണ്ണാർക്കാട്ടിൽ നിങ്ങളുടെ അടുത്തെത്തും. ഇൻസ്റ്റാൾ വേണ്ട.</p><div class="list"><button id="sWa"><span>വാട്‌സ്ആപ്പിൽ അയക്കാം</span><b>💬</b></button><button id="sCard"><span>സ്റ്റാറ്റസ് / ഇൻസ്റ്റ കാർഡ് ഉണ്ടാക്കാം</span><b>🖼️</b></button><button id="sCopy"><span>ലിങ്ക് കോപ്പി ചെയ്യാം</span><b>🔗</b></button></div>`);
-  $('sWa').onclick = shareWhatsApp; $('sCard').onclick = () => { closePanel(); shareCard(); };
+  openPanel(`<h2>📤 കൂട്ടുകാരെ വിളിക്കാം</h2><p class="muted">ലിങ്ക് തുറന്നാൽ അവർ നേരെ മണ്ണാർക്കാട്ടിൽ നിങ്ങളുടെ അടുത്തെത്തും. ഇൻസ്റ്റാൾ വേണ്ട.</p><div class="list"><a id="sWa" class="lrow" target="_blank" rel="noopener"><span>വാട്‌സ്ആപ്പിൽ അയക്കാം</span><b>💬</b></a><button id="sCard"><span>സ്റ്റാറ്റസ് / ഇൻസ്റ്റ കാർഡ് ഉണ്ടാക്കാം</span><b>🖼️</b></button><button id="sCopy"><span>ലിങ്ക് കോപ്പി ചെയ്യാം</span><b>🔗</b></button></div>`);
+  $('sWa').href = waLink(); $('sCard').onclick = () => { closePanel(); shareCard(); };
   $('sCopy').onclick = () => { navigator.clipboard?.writeText(GAME_URL + '?town=' + town.id).then(() => toast('ലിങ്ക് കോപ്പി ചെയ്തു')); };
 }
 async function shareCard() {
@@ -477,6 +483,7 @@ function myState() {
 }
 function myProfileMsg() { return { pid: ACC.pid, pk: ACC.pk, n: profile.n, hm: profile.home, photo: profile.photo || null }; }
 function connectNet() {
+  if (PREVIEW) { $('bMic').classList.add('hidden'); setTimeout(() => toast('ഇത് ടെസ്റ്റ് പേജ്: ഒറ്റയ്ക്ക് കളിക്കാം. ഒരുമിച്ചുള്ള കളിയും വോയിസും ലൈവ് ലിങ്കിൽ.'), 1500); return; }
   net = Net.joinTown(town.id, ACC, {
     onState(d, via) {
       if (!d || d.id === ACC.pid || typeof d.x !== 'number') return;
