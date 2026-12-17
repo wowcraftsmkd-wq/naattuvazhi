@@ -5,6 +5,8 @@ import { SKIN, TOPS, BOTTOMS, FEET, HAIR, HAIR_W, AGES, AGES_W, topsFor, botsFor
 import { buildRoom } from './interior.js';
 import * as Net from './net.js';
 import { CATS, catOf, Wallet, QUIZ, todaysMissions } from './shops.js';
+import { openLobby } from './arena.js';
+import { openATM } from './atm.js';
 import { PINS, LISTINGS, ADDED, OFFERS, TOWN_EVENTS, ADMIN_PK, REMOVED } from './listings.js';
 
 const $ = id => document.getElementById(id);
@@ -283,10 +285,10 @@ async function startGame(townId) {
   connectNet();
   Net.fetchRatings(town.id).then(r => ratings = r);
   addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
-  window.__nv = { me, W, vehicles, npcs, remotes, cam, sky, enterShop, leaveShop, buy, openSky: () => enterSky(), skyGo, setWaypoint, startJob, joinEvent, eatBite, drive, lp: (x, y) => longPressAt(x, y), offers: () => liveOffers, shopPanel, myShopHere, ownerPanel, input, decs: () => DECS, owned: () => myOwned(), netOffers: () => loadNetOffers() };
+  window.__nv = { slapT: { pid: () => ACC.pid, onRemoteSlap, doSlap, slapTarget, addRemote, myState, updateSlap }, useATM, playArena, inGround, updatePrompt, me, W, vehicles, npcs, remotes, cam, sky, enterShop, leaveShop, buy, openSky: () => enterSky(), skyGo, setWaypoint, startJob, joinEvent, eatBite, drive, lp: (x, y) => longPressAt(x, y), offers: () => liveOffers, shopPanel, myShopHere, ownerPanel, input, decs: () => DECS, owned: () => myOwned(), netOffers: () => loadNetOffers() };
   renderer.setAnimationLoop(frame);
   setInterval(tickSlow, 1000);
-  handleEventLink();
+  handleEventLink(); handlePlayLink();
 }
 
 // ---------- my character ----------
@@ -455,6 +457,7 @@ function setupInput() {
     if (document.activeElement?.tagName === 'INPUT' || document.activeElement?.tagName === 'TEXTAREA') { if (document.activeElement === $('chatInput')) { if (e.key === 'Enter') sendChat(); if (e.key === 'Escape') closeChat(); } return; }
     if (!$('panel').classList.contains('hidden')) { if (e.key === 'Escape') closePanel(); return; }
     if (sky.on) { if (e.key === 'Escape' || e.code === 'KeyM') exitSky(); return; }
+    if (busyOverlay()) return;
     input.keys.add(e.code);
     if (e.code === 'KeyE') vehButton();
     if (e.code === 'KeyH') horn();
@@ -465,6 +468,7 @@ function setupInput() {
     if (e.code === 'KeyM') enterSky();
     if (e.code === 'KeyC' && me.veh) setFirst(!cam.first);
     if (e.code === 'KeyQ' && me.char?.userData.held) eatBite();
+    if (e.code === 'KeyX') doSlap();
     if (e.code === 'KeyF' || e.code === 'Enter') $('promptBtn').click();
   });
   addEventListener('keyup', e => { input.keys.delete(e.code); if (e.code === 'KeyV') micUp(); });
@@ -521,6 +525,7 @@ function setupInput() {
   $('bRepair').onclick = repairVeh; $('bOut').onclick = outButton;
   $('bView').onclick = () => setFirst(!cam.first);
   $('bChat').onclick = openChat; $('bRace').onclick = racePanel; $('bBus').onclick = busPanel;
+  $('bSlap').onclick = doSlap;
   $('bShare').onclick = sharePanel; $('bMenu').onclick = menuPanel; $('panelX').onclick = closePanel;
   // Side drawer: ☰ opens it, any item (or a tap on the town) closes it.
   $('bMore').onclick = (e) => { e.stopPropagation(); document.body.classList.toggle('drawer'); };
@@ -703,6 +708,14 @@ function confirmBuy(it, go) {
   openPanel(`<h2>${esc(it[0])}</h2><p>${it[1]} കോയിൻ. വാങ്ങണോ?</p><div class="list"><button id="cYes"><span>വാങ്ങാം</span><b>✔️</b></button><button id="cNo"><span>വേണ്ട</span><b>✖️</b></button></div>`);
   $('cYes').onclick = go; $('cNo').onclick = closePanel;
 }
+// tea stalls, thattukadas and bus conductors only take cash, like at home; everyone else takes UPI
+const CASH_ONLY = new Set(['tea', 'thattukada']);
+function payCash(v) {
+  if (Wallet.spendCash(v)) return true;
+  if (Wallet.bank() >= v) toast(`ഇവിടെ ക്യാഷ് മാത്രം 💵 കയ്യിൽ ${Wallet.cash()} ഉള്ളൂ. ബസ് സ്റ്റാൻഡിലെയോ ബാങ്കിനടുത്തെയോ ATM-ൽ നിന്ന് എടുക്കൂ 🏧`);
+  else toast('കോയിൻ തികയില്ല. റേസ്, ഓട്ടോ ഓട്ടം, ഡെലിവറി ചെയ്ത് കോയിൻ നേടൂ 🏁');
+  return false;
+}
 function buy(shop, it, ok) {
   const [name, price, fx, val, model] = it;
   if (fx === 'balance') return balancePanel();
@@ -711,7 +724,8 @@ function buy(shop, it, ok) {
   if (fx === 'flex') return flexPanel(shop, it);
   if (fx === 'wear') { const m = /^([tb]):(\d+)$/.exec(val); if (m && !fitsLook(m[1], +m[2], profile.look.sx)) { toast('ഇത് നിങ്ങൾക്ക് ചേരില്ല'); return; } }
   if (price >= 1000 && !ok) { confirmBuy(it, () => { closePanel(); buy(shop, it, true); }); return; }
-  if (!Wallet.spend(price)) { toast('കോയിൻ തികയില്ല. റേസ്, ഓട്ടോ ഓട്ടം, ഡെലിവറി ചെയ്ത് കോയിൻ നേടൂ 🏁'); return; }
+  const cashOnly = CASH_ONLY.has(catOf(shop));
+  if (cashOnly ? !payCash(price) : !Wallet.spend(price)) { if (!cashOnly) toast('കോയിൻ തികയില്ല. റേസ്, ഓട്ടോ ഓട്ടം, ഡെലിവറി ചെയ്ത് കോയിൻ നേടൂ 🏁'); return; }
   sfx.coin(); const L = profile.look;
   if (fx === 'energy') {
     const fm = foodModel(model, name); if (me.char.userData.held) finishFood();
@@ -750,7 +764,7 @@ function buy(shop, it, ok) {
 }
 function balancePanel() {
   const bag = Object.entries(Wallet.bag()), home = Object.entries(Wallet.home()); const fd = +(localStorage.getItem('nv_fd') || 0);
-  openPanel(`<h2>🏦 അക്കൗണ്ട്</h2><p>കയ്യിൽ <b>${Wallet.get()}</b> കോയിൻ${fd ? ` • എഫ്ഡി <b>${fd}</b>` : ''}</p><h3>ബാഗിൽ</h3><div class="muted">${bag.length ? bag.map(([k, n]) => esc(k) + ' ×' + n).join(' • ') : 'ഒന്നുമില്ല'}</div><h3>വീട്ടിൽ</h3><div class="muted">${home.length ? home.map(([k, n]) => esc(k) + ' ×' + n).join(' • ') : 'ഒന്നുമില്ല'}</div>`);
+  openPanel(`<h2>🏦 അക്കൗണ്ട്</h2><p>ബാങ്കിൽ <b>${Wallet.bank()}</b> • കയ്യിൽ ക്യാഷ് <b>${Wallet.cash()}</b> കോയിൻ${fd ? ` • എഫ്ഡി <b>${fd}</b>` : ''}</p><p class="muted">ചായക്കട, തട്ടുകട, ബസ്: ക്യാഷ് മാത്രം. ബാക്കി എല്ലായിടത്തും UPI. ക്യാഷ് ATM-ൽ നിന്ന് എടുക്കാം 🏧</p><h3>ബാഗിൽ</h3><div class="muted">${bag.length ? bag.map(([k, n]) => esc(k) + ' ×' + n).join(' • ') : 'ഒന്നുമില്ല'}</div><h3>വീട്ടിൽ</h3><div class="muted">${home.length ? home.map(([k, n]) => esc(k) + ' ×' + n).join(' • ') : 'ഒന്നുമില്ല'}</div>`);
 }
 // fixed deposit: put coins away, get 10% more back after a day
 function fdPanel() {
@@ -1252,12 +1266,12 @@ function travelTo(placeId) {
   fade('🚌 ബസ് യാത്ര… ' + p.ml, 2200, () => { const q = W.roadDist(p.x, p.z); me.pos.set(q.cx + (p.x - q.cx) * 0.4, 0, q.cz + (p.z - q.cz) * 0.4); collide(me.pos, 0.4); cam.yaw = Math.atan2(me.pos.x - p.x, me.pos.z - p.z); toast(p.ml + ' എത്തി'); mission('bus'); });
 }
 function nearestBus(r = 9) { let b = null, bd = r; for (const n of npcs) if (n.kind === 'bus') { const d = n.pos.distanceTo(me.pos); if (d < bd) { bd = d; b = n; } } return b; }
-function boardBus(n) { if (!Wallet.spend(10)) { toast('ബസ് ടിക്കറ്റിന് 10 കോയിൻ വേണം'); return; } if (me.veh) exitVehicle(); if (me.char.userData.held) finishFood(); me.bus = n; me.char.visible = false; toast(`${n.name} ബസ്സിൽ കയറി 🎫 (10 കോയിൻ)`); sfx.bell(); updateCoins(); mission('bus'); }
+function boardBus(n) { if (!payCash(10)) return; if (me.veh) exitVehicle(); if (me.char.userData.held) finishFood(); me.bus = n; me.char.visible = false; toast(`${n.name} ബസ്സിൽ കയറി 🎫 (10 കോയിൻ)`); sfx.bell(); updateCoins(); mission('bus'); }
 function leaveBus() { const n = me.bus; if (!n) return; me.bus = null; me.char.visible = true; const side = new THREE.Vector3(n.dir.z, 0, -n.dir.x).multiplyScalar(3.2); me.pos.copy(n.pos).add(side); collide(me.pos, 0.4); sfx.bell(); toast('ബസ്സിൽ നിന്ന് ഇറങ്ങി'); }
 function busPanel() {
   const dests = [['busstand', 'മണ്ണാർക്കാട് ബസ് സ്റ്റാൻഡ്'], ['ksrtc', 'കെഎസ്ആർടിസി ഡിപ്പോ'], ['shivasakthi', 'ശിവശക്തി സിനിമാസ്'], ['capital', 'കോടതിപ്പടി'], ['kfc', 'കുന്തിപ്പുഴ പാലം'], ['mes', 'എം ഇ എസ് കല്ലടി കോളേജ്'], ['gmart', 'നന്ദിലത്ത് ജി-മാർട്ട്'], ['viewpoint', 'നോട്ടമല വ്യൂ പോയിന്റ്']].filter(([id]) => W.places.some(p => p.id === id));
   openPanel(`<h2>🚌 ബസ് യാത്ര</h2><p class="muted">റോഡിലൂടെ പോകുന്ന ബസ്സിന്റെ അടുത്ത് ചെന്നാൽ നേരിട്ട് കയറാം (10 കോയിൻ). അല്ലെങ്കിൽ ടിക്കറ്റ് എടുത്ത് നേരെ എത്താം:</p><div class="list">${dests.map(([id, n]) => `<button data-d="${id}"><span>${n}</span><b style="color:var(--acc)">25</b></button>`).join('')}</div>`);
-  $('panelBody').querySelectorAll('[data-d]').forEach(b => b.onclick = () => { if (!Wallet.spend(25)) { toast('ടിക്കറ്റിന് 25 കോയിൻ വേണം'); return; } updateCoins(); closePanel(); travelTo(b.dataset.d); });
+  $('panelBody').querySelectorAll('[data-d]').forEach(b => b.onclick = () => { if (!payCash(25)) return; updateCoins(); closePanel(); travelTo(b.dataset.d); });
 }
 function vehButton() {
   if (me.bus) { leaveBus(); return; }
@@ -1615,13 +1629,14 @@ function updateFx(dt) {
 function menuPanel() {
   const bag = Object.entries(Wallet.bag());
   openPanel(`<div class="meRow"><img class="avatar" src="${avatarOf(profile)}"><div class="grow"><div class="meName">${esc(profile.n)}</div><div class="muted">നാട്: ${esc(homeName(profile.home))} • ${Wallet.get()} കോയിൻ • ${+localStorage.getItem('nv_pts') || 0} പോയിന്റ്</div></div></div>
-  <div class="list"><button id="mLook"><span>എന്റെ രൂപം മാറ്റാം</span><b>🧍</b></button><button id="mSky"><span>മാപ്പ് (ആകാശത്ത് നിന്ന്)</span><b>🗺️</b></button><button id="mMine" class="hi"><span>➕ എന്റെ കട ചേർക്കാം</span><b>🏪</b></button><button id="mOwner"><span>🏪 എന്റെ കട • ഓഫർ ഇടാം</span><b>🏷️</b></button><button id="mDrive"><span>ഡ്രൈവിംഗ്: ${MODE_ML[driveMode]}</span><b>🚗</b></button></div>
+  <div class="list"><button id="mLook"><span>എന്റെ രൂപം മാറ്റാം</span><b>🧍</b></button><button id="mSky"><span>മാപ്പ് (ആകാശത്ത് നിന്ന്)</span><b>🗺️</b></button><button id="mMine" class="hi"><span>➕ എന്റെ കട ചേർക്കാം</span><b>🏪</b></button><button id="mOwner"><span>🏪 എന്റെ കട • ഓഫർ ഇടാം</span><b>🏷️</b></button><button id="mDrive"><span>ഡ്രൈവിംഗ്: ${MODE_ML[driveMode]}</span><b>🚗</b></button><button id="mSlap"><span>തമാശ അടി: ${slapOff() ? 'ഓഫ് (ആർക്കും അടിക്കാൻ പറ്റില്ല)' : 'ഓൺ'}</span><b>${slapOff() ? '🚫' : '👋'}</b></button></div>
   <h3>ബാഗ്</h3><div class="muted">${bag.length ? bag.map(([k, n]) => esc(k) + ' ×' + n).join(' • ') : 'ഒന്നുമില്ല. കടകളിൽ കയറി വാങ്ങൂ.'}</div>
   <h3>അക്കൗണ്ട് കോഡ്</h3><div class="muted small">പുതിയ ഫോണിലേക്ക് മാറുമ്പോൾ ഈ കോഡ് വേണം. ആർക്കും കൊടുക്കരുത്.</div><div class="list"><button id="mCode"><span>കോഡ് കോപ്പി ചെയ്യാം</span><b>🔑</b></button></div>
   <h3>സഹായം</h3><div class="muted small">നടക്കാൻ: ഇടത് വട്ടം / WASD • ക്യാമറ: സ്ക്രീൻ വലിക്കൂ • പിഞ്ച് ചെയ്ത് സൂം ഔട്ട് ചെയ്താൽ മാപ്പ് • 🚗 വണ്ടി (E) • വണ്ടിയിൽ: സ്റ്റിയറിംഗ് വിരൽ കൊണ്ട് തിരിക്കൂ, വലത് പെഡൽ ഓടാൻ • 👁 ഡ്രൈവർ കാഴ്ച (C) • 📯 ഹോൺ (H) • 🎤 സംസാരിക്കാൻ അമർത്തിപ്പിടിക്കൂ (V) • 💬 ചാറ്റ് (T) • 🏁 റേസ് (R) • 🗺️ മാപ്പ് (M)</div>
   <div class="list" style="margin-top:12px"><button id="mHome"><span>ഹോം സ്ക്രീനിലേക്ക്</span><b>🏠</b></button></div>`);
   $('mLook').onclick = () => { location.href = location.pathname; };
   $('mSky').onclick = () => enterSky(); $('mMine').onclick = () => myShopHere(); $('mOwner').onclick = () => ownerPanel(); $('mDrive').onclick = () => { nextDriveMode(); menuPanel(); };
+  $('mSlap').onclick = () => { localStorage.setItem('nv_noslap', slapOff() ? '0' : '1'); toast(slapOff() ? 'തമാശ അടി ഓഫ്. ആർക്കും നിങ്ങളെ അടിക്കാൻ പറ്റില്ല' : 'തമാശ അടി ഓൺ 👋'); menuPanel(); };
   $('mCode').onclick = () => navigator.clipboard?.writeText(Net.exportAccount()).then(() => toast('കോഡ് കോപ്പി ചെയ്തു. സുരക്ഷിതമായി വെക്കൂ'));
   $('mHome').onclick = () => location.href = location.pathname;
 }
@@ -1634,7 +1649,7 @@ function saveScoreSoon(force) { const now = Date.now(); if (!force && now - last
 function myState() {
   const v = me.veh; const p = v ? { x: v.x, z: v.z, y: v.yaw } : { x: me.pos.x, z: me.pos.z, y: me.yaw };
   return { id: ACC.pid, pk: ACC.pk, n: profile.n, hm: profile.home, lk: lookKey(effLook()), gr: gearBits(), f: me.char?.userData.held?.userData.model || 0, e: me.char?.userData.eat > 0 ? 1 : 0, in: me.room ? me.room.shop.id : 0, st: v ? +(me.char?.userData.steer || 0).toFixed(2) : 0, sit: me.sit ? 1 : 0,
-    x: +p.x.toFixed(2), z: +p.z.toFixed(2), y: +p.y.toFixed(3), a: +me.anim.toFixed(2), v: v ? { t: v.type, id: v.id, c: v.color, s: +v.speed.toFixed(1) } : null, b: me.bus ? 1 : 0, tk: me.talking ? 1 : 0, hn: me.horn, pv: me.parked, ts: Date.now() };
+    x: +p.x.toFixed(2), z: +p.z.toFixed(2), y: +p.y.toFixed(3), a: +me.anim.toFixed(2), v: v ? { t: v.type, id: v.id, c: v.color, s: +v.speed.toFixed(1) } : null, b: me.bus ? 1 : 0, tk: me.talking ? 1 : 0, hn: me.horn, pv: me.parked, sl: me.slap && Date.now() < me.slap.until ? { to: me.slap.to, k: me.slap.k } : 0, ns: slapOff() ? 1 : 0, dz: me.dizzy > 0 ? 1 : 0, ts: Date.now() };
 }
 function myProfileMsg() { return { pid: ACC.pid, pk: ACC.pk, n: profile.n, hm: profile.home, photo: profile.photo || null }; }
 let mySec = 1;
@@ -1663,6 +1678,7 @@ async function connectNet() {
       if (d.n && d.n !== r.n) { r.n = String(d.n).slice(0, 20); r.hm = d.hm; r.tagName.innerHTML = `${esc(r.n)} <small>${esc(homeName(r.hm))}</small>`; if (!r.photoSet) r.img.src = avatarOf({ n: r.n, look: r.look }); }
       if (d.hn && d.hn !== r.hn) { if (r.hn !== undefined) sfx.horn(r.vehType || 'car', distVol(r.group.position)); r.hn = d.hn; }
       setRemoteVehicle(r, d.v);
+      r.ns = !!d.ns; r.dz = !!d.dz; onRemoteSlap(r, d.sl);
       if (d.pv && d.pv.ts > (r.pvTs || 0)) { r.pvTs = d.pv.ts; const pv = vehicles.find(x => x.id === d.pv.id); if (pv && pv.driver !== ACC.pid && !pv.own) { pv.x = d.pv.x; pv.z = d.pv.z; pv.yaw = d.pv.yaw; placeVeh(pv); } }
       if (!r.profileAsked && d.pk) { r.profileAsked = true; Net.fetchProfile(d.pk).then(p => { if (p?.photo) setRemotePhoto(r, p.photo); }); }
     },
@@ -1729,6 +1745,7 @@ function initAudio() {
   sfx.coin = () => { tone(988, 0.08, 'square', 0.12); tone(1319, 0.25, 'square', 0.12, 0.08); };
   sfx.horn = (t = 'car', vol = 1) => { if (vol <= 0.02) return; if (t === 'auto') { tone(620, 0.18, 'square', 0.18 * vol); tone(620, 0.22, 'square', 0.18 * vol, 0.24); } else if (t === 'bike') tone(760, 0.35, 'square', 0.15 * vol); else { tone(410, 0.5, 'sawtooth', 0.13 * vol); tone(515, 0.5, 'sawtooth', 0.11 * vol); } };
   sfx.beep = (hi) => tone(hi ? 880 : 520, 0.25, 'square', 0.15);
+  sfx.slap = (v = 1) => { tone(2200, 0.05, 'square', 0.22 * v, 0, -1400); tone(300, 0.08, 'triangle', 0.25 * v, 0, -150); tone(520, 0.45, 'sine', 0.12 * v, 0.08, 520); };
   sfx.revBeep = () => { tone(1150, 0.32, 'square', 0.05); };
   sfx.win = () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.3, 'triangle', 0.2, i * 0.12));
   sfx.bell = () => { tone(1568, 0.5, 'sine', 0.2); tone(2093, 0.5, 'sine', 0.1, 0.02); };
@@ -1862,7 +1879,7 @@ const tmpV = new THREE.Vector3(); let slowT = 0;
 function frame() {
   const dt = Math.min(0.05, clock.getDelta()); const t = performance.now() / 1000;
   updateTraffic(dt); updatePushed(dt); updateFx(dt);
-  const inp = readInput(); const panelOpen = !$('panel').classList.contains('hidden') || document.activeElement === $('chatInput') || sky.on;
+  const inp = readInput(); const panelOpen = !$('panel').classList.contains('hidden') || document.activeElement === $('chatInput') || sky.on || busyOverlay();
   const ix = panelOpen ? 0 : inp.x, iy = panelOpen ? 0 : inp.y;
   if (me.bus) {
     me.pos.copy(me.bus.pos); me.yaw = Math.atan2(me.bus.dir.x, me.bus.dir.z);
@@ -1895,7 +1912,7 @@ function frame() {
   if (me.eatT > 0) { me.eatT -= dt; const u = me.char.userData; u.eat = me.eatT > 0 ? 1 - me.eatT / 0.9 : 0; }
   me.room?.room.update(t);
   $('hEnergy').style.width = me.energy + '%';
-  updateRace();
+  updateRace(); updateSlap(dt, t);
   // remotes
   const now = performance.now(); const myRoom = me.room?.shop.id || 0;
   for (const r of remotes.values()) {
@@ -1903,7 +1920,7 @@ function frame() {
     const k = Math.min(1, dt * 8); const gp = r.group.position; const moved = Math.hypot(r.tx - gp.x, r.tz - gp.z);
     if (moved > 60) gp.set(r.tx, 0, r.tz); else { gp.x += (r.tx - gp.x) * k; gp.z += (r.tz - gp.z) * k; }
     r.group.rotation.y = lerpA(r.group.rotation.y, r.ty, k); r.group.visible = !r.onBus && (r.room || 0) === myRoom;
-    if (r.char && !r.veh) { r.phase += dt * (3 + r.a * 14); animateCharacter(r.char, r.phase, Math.min(1, r.a * 2), r.sit, t); }
+    if (r.char && !r.veh) { r.phase += dt * (3 + r.a * 14); animateCharacter(r.char, r.phase, Math.min(1, r.a * 2), r.sit, t); slapPose(r.char, r, dt, t); }
     if (r.veh) { r.veh.userData.wheels?.forEach(w => w.rotation.x += dt * 8); applySteer(r.veh, r.vehType, r.steer || 0); if (r.char) animateCharacter(r.char, 0, 0, true, t); }
   }
   for (const v of voices) { const pid = v.getPid(); const r = pid && remotes.get(pid); v.a.volume = r ? clamp(1.15 - r.group.position.distanceTo(me.pos) / 60, 0, 1) : 0.6; }
@@ -1952,6 +1969,86 @@ function camBlock(t, want) {
 }
 
 // what's nearby: shops, vehicles, buses; inside a shop: the shelves, the counter, the seats, the door
+// ---- the football ground, the club's carrom board and the ATM ----
+const busyOverlay = () => document.body.classList.contains('inArena') || !!document.getElementById('atm');
+function inGround(p, m = 0) { const g = W.sport?.ground; if (!g) return false; const dx = p.x - g.x, dz = p.z - g.z; const a = dx * Math.cos(g.rot) - dz * Math.sin(g.rot), b = dx * Math.sin(g.rot) + dz * Math.cos(g.rot); return Math.abs(a) < g.w / 2 + m && Math.abs(b) < g.d / 2 + m; }
+function useATM() { if (busyOverlay()) return; closePanel(); openATM({ pid: ACC.pid, name: profile.n, town: town.ml, toast, onDone: () => { updateCoins(); mission('atm'); } }); }
+function playArena(game) {
+  if (busyOverlay()) return; if (me.veh) exitVehicle(); closePanel();
+  const shops = W.shops.filter(s => s.real && s.en && s.en.length < 22).map(s => s.en); for (let i = shops.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [shops[i], shops[j]] = [shops[j], shops[i]]; }
+  const tag = game === 'football' ? 'fb' : 'cr';
+  openLobby({
+    game, town: town.id, townMl: town.ml, sec: mySec, me: { pid: ACC.pid, n: profile.n },
+    invite: () => `${GAME_URL}${inviteQ()}&play=${tag}`,
+    announce: t => { const c = { mid: ACC.pid + Date.now().toString(36), pid: ACC.pid, n: profile.n, t, ts: Date.now() }; net?.chat(c); chatLine(profile.n, t); },
+    adBoards: shops.slice(0, 8),
+    onEnd: r => { if (r?.coins) { Wallet.add(r.coins, 'match'); addPoints(r.coins >= 100 ? 10 : 4); sfx.win(); toast(`+${r.coins} കോയിൻ ബാങ്കിലേക്ക്`); } mission(game === 'football' ? 'football' : 'carrom'); updateCoins(); },
+    onClose: () => { updateCoins(); },
+  });
+}
+// a link with &play=fb or &play=cr lands you at the ground or the club with the lobby open
+function handlePlayLink() {
+  const pl = params.get('play'); if (!pl) return; const p = pl === 'fb' ? W.sport?.ground : pl === 'cr' ? W.sport?.club : null; if (!p) return;
+  const fw = [Math.sin(p.rot), Math.cos(p.rot)], off = pl === 'fb' ? p.d / 2 + 3 : 5;
+  me.pos.set(p.x + fw[0] * off, 0, p.z + fw[1] * off); collide(me.pos, 0.4); cam.yaw = Math.atan2(me.pos.x - p.x, me.pos.z - p.z);
+  setTimeout(() => playArena(pl === 'fb' ? 'football' : 'carrom'), 1400);
+}
+// ================= COMEDY SLAP =================
+// A cartoon "thappu" between friends: the one hit spins with stars and slides back a little, nothing more.
+// Anyone can switch it off in the menu; then nobody can slap them and the button never shows near them.
+// Limits so nobody gets pestered: one slap every 4 s, and a player ignores more than 3 from the same person in 30 s.
+const slapOff = () => localStorage.getItem('nv_noslap') === '1';
+let slapK = +(localStorage.getItem('nv_slapk') || 0), slapCool = 0; const slapFrom = new Map(); const starFx = [];
+function slapTarget() {
+  if (slapOff() || me.veh || me.room || me.bus || me.sit || me.dizzy > 0 || busyOverlay() || sky.on) return null;
+  let best = null, bd = 2.3;
+  for (const r of remotes.values()) { if (r.veh || r.onBus || r.room || r.sit || r.ns || !r.group.visible) continue; const d = Math.hypot(r.group.position.x - me.pos.x, r.group.position.z - me.pos.z); if (d < bd) { bd = d; best = r; } }
+  return best;
+}
+function doSlap() {
+  const r = slapTarget(); if (!r || slapCool > 0) return; resumeAudio();
+  slapK = (slapK + 1) % 100000; localStorage.setItem('nv_slapk', slapK); slapCool = 4;
+  me.slap = { to: r.id, k: slapK, until: Date.now() + 3000 }; me.swing = 0.45;
+  me.yaw = Math.atan2(r.group.position.x - me.pos.x, r.group.position.z - me.pos.z);
+  sfx.slap?.(1); addStars(r.group, 2.2); r.hitT = 0.7; // instant feedback on my screen; their own phone does the real slide
+  if (!localStorage.getItem('nv_slap_tip')) { localStorage.setItem('nv_slap_tip', '1'); toast('😄 തമാശയ്ക്ക് മാത്രം. 4 സെക്കൻഡിൽ ഒന്ന്. ആർക്കും മെനുവിൽ നിന്ന് ഇത് ഓഫ് ചെയ്യാം'); }
+}
+function onRemoteSlap(r, sl) {
+  // first sight: remember the counter so an old slap isn't replayed; after that any new counter is a fresh slap
+  if (!sl || typeof sl.k !== 'number') { if (r.slK === undefined) r.slK = null; return; } if (r.slK === undefined) { r.slK = sl.k; return; } if (sl.k === r.slK) return; r.slK = sl.k;
+  r.swing = 0.45; // their hand swings on everyone's screen
+  if (sl.to !== ACC.pid) return;
+  if (slapOff() || me.veh || me.room || me.bus || busyOverlay()) return;
+  const now = Date.now(); const l = (slapFrom.get(r.id) || []).filter(x => now - x < 30000); if (l.length >= 3) return; l.push(now); slapFrom.set(r.id, l);
+  getSlapped(r);
+}
+function getSlapped(r) {
+  resumeAudio(); sfx.slap?.(1);
+  const dx = me.pos.x - r.group.position.x, dz = me.pos.z - r.group.position.z, L = Math.hypot(dx, dz) || 1;
+  me.knock = { vx: dx / L * 7, vz: dz / L * 7, t: 0.45 }; me.dizzy = 2.2; me.spin = 0;
+  addStars(me.char, 2.4); $('dizzy')?.classList.add('on');
+  const lines = ['😵 ഠപ്പേ!', '🤣 അയ്യോ!', '😵‍💫 കറങ്ങി പോയി', '⭐ നക്ഷത്രം കണ്ടു!', '😂 ഇതിന് തിരിച്ചു തരും'];
+  me.bubble = { t: lines[Math.floor(Math.random() * lines.length)], until: performance.now() + 2500 };
+  if (!localStorage.getItem('nv_slapped_tip')) { localStorage.setItem('nv_slapped_tip', '1'); toast(`${r.n || 'ഒരാൾ'} തമാശയ്ക്ക് ഒരു അടി തന്നു 😄 ഇത് വേണ്ടെങ്കിൽ ☰ മെനുവിൽ 'തമാശ അടി' ഓഫ് ചെയ്യാം`); }
+}
+function addStars(parent, y) {
+  if (!parent) return; const g = new THREE.Group(); g.position.y = y;
+  for (let i = 0; i < 5; i++) { const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.09, 0), new THREE.MeshBasicMaterial({ color: i % 2 ? '#ffd60a' : '#ffffff' })); m.userData.a = i / 5 * Math.PI * 2; g.add(m); }
+  parent.add(g); starFx.push({ g, life: 2.2 });
+}
+function slapPose(ch, o, dt, t) {
+  // a quick open-hand swing of the right arm, and a wobble on whoever was hit
+  if (o.swing > 0) { o.swing -= dt; const k = Math.sin(Math.max(0, o.swing) / 0.45 * Math.PI); const u = ch.userData, arm = u.arms?.[0]; if (arm) { arm.rotation.x = -1.6 * k; arm.rotation.z = 0.9 * k; if (u.fore?.[0]) u.fore[0].rotation.x = -0.2; } }
+  if (o.hitT > 0 || o.dz) { o.hitT = Math.max(0, (o.hitT || 0) - dt); ch.rotation.z = Math.sin(t * 18) * 0.18 * (o.dz ? 1 : o.hitT / 0.7); } else if (ch.rotation.z) ch.rotation.z = 0;
+}
+function updateSlap(dt, t) {
+  if (slapCool > 0) slapCool -= dt;
+  if (me.knock) { const k = me.knock; me.pos.x += k.vx * dt; me.pos.z += k.vz * dt; k.vx *= 0.86; k.vz *= 0.86; collide(me.pos, 0.4); if ((k.t -= dt) <= 0) me.knock = null; }
+  if (me.dizzy > 0) { me.dizzy -= dt; if (me.char) { me.char.rotation.y = me.yaw + Math.sin(t * 9) * 0.6 * Math.min(1, me.dizzy); me.char.rotation.z = Math.sin(t * 14) * 0.15 * Math.min(1, me.dizzy); } if (me.dizzy <= 0) { $('dizzy')?.classList.remove('on'); if (me.char) me.char.rotation.z = 0; } }
+  if (me.char) slapPose(me.char, me, dt, t);
+  for (let i = starFx.length - 1; i >= 0; i--) { const f = starFx[i]; f.life -= dt; f.g.children.forEach(m => { const a = m.userData.a + t * 5; m.position.set(Math.cos(a) * 0.35, Math.sin(t * 7 + m.userData.a) * 0.05, Math.sin(a) * 0.35); m.rotation.y += dt * 6; }); if (f.life <= 0) { f.g.parent?.remove(f.g); f.g.children.forEach(m => { m.geometry.dispose(); m.material.dispose(); }); starFx.splice(i, 1); } }
+  const b = $('bSlap'); if (b) { const tg = slapTarget(); b.classList.toggle('hidden', !tg); if (tg) { b.classList.toggle('cool', slapCool > 0); const txt = `👋 ${String(tg.n || '').slice(0, 10)}-ന് തമാശ അടി`; if (b.textContent !== txt) b.textContent = txt; } }
+}
 function updatePrompt() {
   const pb = $('promptBtn'); let show = null;
   if (sky.on) { $('prompt').classList.add('hidden'); return; }
@@ -1970,7 +2067,13 @@ function updatePrompt() {
     nearShop = best;
     const v = nearestVehicle(); const bus = nearestBus(9);
     const stand = W.places.find(pl => (pl.id === 'busstand' || pl.id === 'ksrtc') && Math.hypot(pl.x - me.pos.x, pl.z - me.pos.z) < 16);
-    if (best) show = [CATS[catOf(best)].room ? `ഉള്ളിൽ കയറാം: ${best.ml} 🚪` : best.ml, () => CATS[catOf(best)].room ? enterShop(best) : shopPanel(best)];
+    const sp = W.sport || {}; const at = (sp.atms || []).some(a => Math.hypot(a.x - me.pos.x, a.z - me.pos.z) < 3.2);
+    const cl = sp.club && Math.hypot(sp.club.x - me.pos.x, sp.club.z - me.pos.z) < 6.5;
+    const gr = sp.ground && inGround(me.pos, 6);
+    if (at) show = ['🏧 ATM: ക്യാഷ് എടുക്കാം', useATM];
+    else if (cl) show = ['🎯 ക്യാരംസ് കളിക്കാം (2 / 4 പേർ)', () => playArena('carrom')];
+    else if (gr) show = ['⚽ ഫുട്ബോൾ കളിക്കാം (5s / 7s / 11s)', () => playArena('football')];
+    else if (best) show = [CATS[catOf(best)].room ? `ഉള്ളിൽ കയറാം: ${best.ml} 🚪` : best.ml, () => CATS[catOf(best)].room ? enterShop(best) : shopPanel(best)];
     else if (stand) show = [`🎫 ${stand.ml}: ടിക്കറ്റ് എടുക്കാം`, busPanel];
     else if (v) show = [`${VEHICLES[v.type].ml}യിൽ കയറാം`, () => enterVehicle(v)];
     else if (bus) show = [`${bus.name} ബസ്സിൽ കയറാം (10)`, () => boardBus(bus)];

@@ -157,10 +157,21 @@ export const QUIZ = [
 
 // Wallet: game coins only. Built so a premium plan can top it up later.
 export const Wallet = {
-  get() { return +(localStorage.getItem('nv_coins') ?? 1000); },
+  // two pockets, like real life: bank balance (paid by UPI) and cash in hand (from the ATM).
+  // Everything is game coins only; nothing here is real money.
+  bank() { return +(localStorage.getItem('nv_coins') ?? 1000); },
+  cash() { if (localStorage.getItem('nv_cash') === null) localStorage.setItem('nv_cash', '150'); return +localStorage.getItem('nv_cash'); },
+  get() { return this.bank() + this.cash(); },
   set(v) { localStorage.setItem('nv_coins', String(Math.max(0, Math.round(v)))); },
-  add(v) { this.set(this.get() + v); },
-  spend(v) { if (this.get() < v) return false; this.set(this.get() - v); return true; },
+  setCash(v) { localStorage.setItem('nv_cash', String(Math.max(0, Math.round(v)))); },
+  log(k, a) { try { const l = JSON.parse(localStorage.getItem('nv_txn') || '[]'); l.unshift({ t: Date.now(), k, a: Math.round(a) }); localStorage.setItem('nv_txn', JSON.stringify(l.slice(0, 12))); } catch { } },
+  txns() { try { return JSON.parse(localStorage.getItem('nv_txn') || '[]'); } catch { return []; } },
+  add(v, k = 'credit') { if (!v) return; this.set(this.bank() + v); if (v >= 20) this.log(k, v); },
+  // UPI from the bank first, the rest from cash in hand
+  spend(v, k = 'upi') { if (this.get() < v) return false; const b = Math.min(this.bank(), v); this.set(this.bank() - b); if (v - b > 0) this.setCash(this.cash() - (v - b)); if (v >= 20) this.log(k, -v); return true; },
+  // tea stalls, thattukadas and bus conductors take cash only
+  spendCash(v) { if (this.cash() < v) return false; this.setCash(this.cash() - v); return true; },
+  withdraw(v) { if (v <= 0 || this.bank() < v) return false; this.set(this.bank() - v); this.setCash(this.cash() + v); this.log('atm', -v); return true; },
   bag() { try { return JSON.parse(localStorage.getItem('nv_bag') || '{}'); } catch { return {}; } },
   addItem(name) { const b = this.bag(); b[name] = (b[name] || 0) + 1; localStorage.setItem('nv_bag', JSON.stringify(b)); },
   home() { try { return JSON.parse(localStorage.getItem('nv_home') || '{}'); } catch { return {}; } },
@@ -181,6 +192,9 @@ export const MISSIONS = [
   { id: 'wear', ml: 'തുണിക്കടയിൽ നിന്ന് പുതിയ ഡ്രസ്സ് വാങ്ങൂ', n: 1 },
   { id: 'event', ml: 'ഒരു ടൗൺ ഇവന്റിൽ ചേരൂ', n: 1 },
   { id: 'quiz', ml: 'സ്കൂളിലോ കോളേജിലോ ക്വിസ് ജയിക്കൂ', n: 1 },
+  { id: 'football', ml: 'ഫുട്ബോൾ ഗ്രൗണ്ടിൽ ഒരു മാച്ച് കളിക്കൂ', n: 1 },
+  { id: 'carrom', ml: 'ക്ലബ്ബിൽ ഒരു ക്യാരംസ് കളിക്കൂ', n: 1 },
+  { id: 'atm', ml: 'ATM-ൽ നിന്ന് ക്യാഷ് എടുക്കൂ', n: 1 },
 ];
 export function todaysMissions(date = new Date()) {
   const day = Math.floor((date.getTime() + 5.5 * 3600e3) / 86400e3); // India day

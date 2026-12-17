@@ -381,6 +381,123 @@ export async function buildWorld(scene, town, quality) {
     }
   }
 
+  // ---- the town's playground, the club with its carrom board and the ATM beside the bank ----
+  // (game-own names; the football ground and the club open lobbies for matches)
+  const inPaddy = (x, z, m = 0) => (W.paddy || []).some(([px, pz, pw, pd]) => Math.abs(x - px) < pw / 2 + m && Math.abs(z - pz) < pd / 2 + m);
+  const rectFree = (x, z, w, d, rot, clear) => {
+    const fw = [Math.sin(rot), Math.cos(rot)], rt = [Math.cos(rot), -Math.sin(rot)];
+    for (let a = -0.5; a <= 0.5001; a += 0.125) for (let b = -0.5; b <= 0.5001; b += 0.125) {
+      const px = x + rt[0] * a * w + fw[0] * b * d, pz = z + rt[1] * a * w + fw[1] * b * d;
+      if (W.roadDist(px, pz).d < clear || W.inRiver(px, pz, 4) || inPaddy(px, pz, 2) || overlaps(px, pz, 0.6)) return false;
+      for (const bp of bigPlots) if (Math.abs(px - bp.x) < bp.w / 2 + 3 && Math.abs(pz - bp.z) < bp.d / 2 + 3) return false;
+    }
+    return true;
+  };
+  // find a free plot facing a road, starting near (x0,z0) and spiralling out
+  const findPlot = (x0, z0, w, d, gap) => {
+    for (let r = 0; r < 420; r += 8) for (let k = 0; k < Math.max(1, Math.round(r / 6)); k++) {
+      const a = k / Math.max(1, Math.round(r / 6)) * Math.PI * 2 + r * 0.37; let x = x0 + Math.cos(a) * r, z = z0 + Math.sin(a) * r;
+      let { q, ang } = facing(x, z); const want = d / 2 + gap + q.road.hw;
+      const nx = x - q.cx, nz = z - q.cz, L = Math.hypot(nx, nz) || 1; x = q.cx + nx / L * want; z = q.cz + nz / L * want; ({ q, ang } = facing(x, z));
+      if (rectFree(x, z, w, d, ang, gap * 0.6)) return { x, z, rot: ang };
+    }
+    return null;
+  };
+  const reserve = (x, z, w, d, rot) => { const rt = [Math.cos(rot), -Math.sin(rot)], fw = [Math.sin(rot), Math.cos(rot)]; const r = Math.min(w, d) / 2 + 1; const n = Math.ceil(Math.max(w, d) / Math.min(w, d)); for (let i = 0; i < n; i++) { const t = n === 1 ? 0 : (i / (n - 1) - 0.5) * (Math.max(w, d) - Math.min(w, d)); occ.push(w >= d ? [x + rt[0] * t, z + rt[1] * t, r] : [x + fw[0] * t, z + fw[1] * t, r]); } };
+  const near = id => W.places.find(p => p.id === id);
+  W.sport = {};
+  { // football ground (sevens size, 62 × 40 m) near the high school
+    const sch = near('ktm') || near('busstand') || { x: 0, z: 0 };
+    const gw = 62, gd = 40; const spot = findPlot(sch.x, sch.z, gw, gd + 8, 5);
+    if (spot) {
+      const { x, z, rot } = spot; reserve(x, z, gw + 4, gd + 10, rot);
+      const fw = [Math.sin(rot), Math.cos(rot)], rt = [Math.cos(rot), -Math.sin(rot)];
+      const pc = document.createElement('canvas'); pc.width = 620; pc.height = 400; const g = pc.getContext('2d');
+      for (let i = 0; i < 10; i++) { g.fillStyle = i % 2 ? '#4f9a3c' : '#58a544'; g.fillRect(i * 62, 0, 62, 400); }
+      for (let i = 0; i < 260; i++) { g.fillStyle = `rgba(${120 + Math.random() * 60},${100 + Math.random() * 40},60,${0.15 + Math.random() * 0.25})`; const ex = Math.random() < 0.5 ? 40 + Math.random() * 60 : 520 + Math.random() * 60; g.beginPath(); g.ellipse(ex, 150 + Math.random() * 100, 4 + Math.random() * 10, 3 + Math.random() * 6, 0, 0, 7); g.fill(); } // worn goal mouths
+      g.strokeStyle = 'rgba(255,255,255,.92)'; g.lineWidth = 4; g.strokeRect(20, 20, 580, 360); g.beginPath(); g.moveTo(310, 20); g.lineTo(310, 380); g.stroke();
+      g.beginPath(); g.arc(310, 200, 55, 0, 7); g.stroke(); g.strokeRect(20, 110, 80, 180); g.strokeRect(520, 110, 80, 180); g.strokeRect(20, 160, 30, 80); g.strokeRect(570, 160, 30, 80);
+      g.fillStyle = '#fff'; for (const [cx, cy] of [[310, 200], [80, 200], [540, 200]]) { g.beginPath(); g.arc(cx, cy, 3.5, 0, 7); g.fill(); }
+      const tex = new THREE.CanvasTexture(pc); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+      const pitch = new THREE.Mesh(new THREE.PlaneGeometry(gw, gd), new THREE.MeshLambertMaterial({ map: tex })); pitch.rotation.x = -Math.PI / 2; pitch.rotation.z = rot; pitch.position.set(x, 0.05, z); pitch.receiveShadow = true; scene.add(pitch);
+      const edge = new THREE.Mesh(new THREE.PlaneGeometry(gw + 4, gd + 8), new THREE.MeshLambertMaterial({ color: '#b98a5a' })); edge.rotation.x = -Math.PI / 2; edge.rotation.z = rot; edge.position.set(x, 0.035, z); scene.add(edge);
+      const postM = new THREE.MeshLambertMaterial({ color: '#f4f4f4' }); const netM = new THREE.MeshBasicMaterial({ color: '#ffffff', wireframe: true, transparent: true, opacity: 0.35 });
+      for (const sd of [-1, 1]) { // goals at both ends
+        const gx = x + rt[0] * sd * (gw / 2 - 2), gz = z + rt[1] * sd * (gw / 2 - 2); const goal = new THREE.Group();
+        for (const k of [-1, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 2.2, 8), postM); p.position.set(0, 1.1, k * 2.5); goal.add(p); }
+        const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 5.1, 8).rotateX(Math.PI / 2), postM); bar.position.y = 2.2; goal.add(bar);
+        const net = new THREE.Mesh(new THREE.BoxGeometry(1.4, 2.2, 5, 4, 6, 12), netM); net.position.set(sd * 0.7, 1.1, 0); goal.add(net);
+        goal.position.set(gx, 0, gz); goal.rotation.y = rot; scene.add(goal);
+        for (const k of [-1, 1]) addCollider(gx + fw[0] * k * 2.5, gz + fw[1] * k * 2.5, 0.15, 0.15, 0, 2.2);
+      }
+      const benchM = new THREE.MeshLambertMaterial({ color: '#1f6f8b' });
+      for (const k of [-1, 1]) { const bx = x - fw[0] * (gd / 2 + 2.6) + rt[0] * k * 9, bz = z - fw[1] * (gd / 2 + 2.6) + rt[1] * k * 9; const bn = new THREE.Mesh(new THREE.BoxGeometry(7, 0.45, 0.7), benchM); bn.position.set(bx, 0.45, bz); bn.rotation.y = rot; scene.add(bn); addCollider(bx, bz, 3.5, 0.35, -rot, 0.6); }
+      // flag poles at the corners and the ground's own board facing the road
+      for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const fx = x + rt[0] * a * gw / 2 + fw[0] * b * gd / 2, fz = z + rt[1] * a * gw / 2 + fw[1] * b * gd / 2; const fp = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.5), postM); fp.position.set(fx, 0.75, fz); scene.add(fp); const fl = new THREE.Mesh(new THREE.PlaneGeometry(0.45, 0.3), new THREE.MeshBasicMaterial({ color: '#ff3b30', side: THREE.DoubleSide })); fl.position.set(fx + 0.22, 1.35, fz); scene.add(fl); }
+      const bx = x + fw[0] * (gd / 2 + 3.5), bz = z + fw[1] * (gd / 2 + 3.5);
+      const bt = boardTexture('FOOTBALL GROUND ⚽', 'ഫുട്ബോൾ ഗ്രൗണ്ട് • കളിക്കാൻ ടാപ്പ് ചെയ്യൂ', '#0a5c2e', '#ffffff');
+      const bb = twoSidedBoard(9, 2.2, bt, W.nightMats); bb.position.set(bx, 3.6, bz); bb.rotation.y = rot; scene.add(bb);
+      for (const k of [-3.8, 3.8]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 3.6), new THREE.MeshLambertMaterial({ color: '#666' })); p.position.set(bx + rt[0] * k, 1.8, bz + rt[1] * k); scene.add(p); }
+      addCollider(bx, bz, 4.2, 0.3, -rot, 3);
+      W.places.push({ id: 'ground', x, z, en: 'FOOTBALL GROUND', ml: 'ഫുട്ബോൾ ഗ്രൗണ്ട്', kind: 'ground', rot, w: gw, d: gd });
+      W.sport.ground = { x, z, rot, w: gw, d: gd };
+    }
+  }
+  { // arts & sports club near the bus stand: an open-front shed with a carrom board and a club flag
+    const bs = near('busstand') || { x: 0, z: 0 };
+    const cw = 9, cd = 7; const spot = findPlot(bs.x + 40, bs.z + 60, cw, cd, 3.4);
+    if (spot) {
+      const { x, z, rot } = spot; reserve(x, z, cw + 2, cd + 2, rot);
+      const fw = [Math.sin(rot), Math.cos(rot)], rt = [Math.cos(rot), -Math.sin(rot)];
+      const shed = new THREE.Group(); const wallM = new THREE.MeshLambertMaterial({ color: '#e9c46a' });
+      const back = new THREE.Mesh(new THREE.BoxGeometry(cw, 3.2, 0.25), wallM); back.position.set(0, 1.6, -cd / 2); shed.add(back);
+      for (const k of [-1, 1]) { const sw = new THREE.Mesh(new THREE.BoxGeometry(0.25, 3.2, cd), wallM); sw.position.set(k * cw / 2, 1.6, 0); shed.add(sw); }
+      const half = new THREE.Mesh(new THREE.BoxGeometry(cw, 1, 0.25), wallM); half.position.set(-cw / 4 - 0.8, 0.5, cd / 2); half.scale.x = 0.4; shed.add(half);
+      const roofG = new THREE.ConeGeometry(0.7072, 1, 4, 1); roofG.rotateY(Math.PI / 4); roofG.translate(0, 0.5, 0); const rf = new THREE.Mesh(roofG, new THREE.MeshLambertMaterial({ color: '#a4452c', flatShading: true })); rf.scale.set(cw + 1.6, 2, cd + 1.6); rf.position.y = 3.2; shed.add(rf);
+      const floor = new THREE.Mesh(new THREE.PlaneGeometry(cw, cd), new THREE.MeshLambertMaterial({ color: '#c9c1b2' })); floor.rotation.x = -Math.PI / 2; floor.position.y = 0.06; shed.add(floor);
+      // the carrom board on its stand: wooden frame, ply top, four pockets
+      const cb = new THREE.Group(); const wood = new THREE.MeshLambertMaterial({ color: '#5a3a1c' });
+      const ct = document.createElement('canvas'); ct.width = ct.height = 128; const cg = ct.getContext('2d'); cg.fillStyle = '#e8cf9a'; cg.fillRect(0, 0, 128, 128); cg.strokeStyle = '#7a1f1f'; cg.lineWidth = 2; cg.strokeRect(18, 18, 92, 92); cg.beginPath(); cg.arc(64, 64, 16, 0, 7); cg.stroke(); cg.fillStyle = '#111'; for (const [px, py] of [[6, 6], [122, 6], [6, 122], [122, 122]]) { cg.beginPath(); cg.arc(px, py, 6, 0, 7); cg.fill(); } cg.fillStyle = '#c1121f'; cg.beginPath(); cg.arc(64, 64, 3, 0, 7); cg.fill(); for (let i = 0; i < 12; i++) { cg.fillStyle = i % 2 ? '#222' : '#f5f0e6'; const a = i / 12 * 6.28; cg.beginPath(); cg.arc(64 + Math.cos(a) * 9, 64 + Math.sin(a) * 9, 2.6, 0, 7); cg.fill(); }
+      const ctx2 = new THREE.CanvasTexture(ct); ctx2.colorSpace = THREE.SRGBColorSpace;
+      const top = new THREE.Mesh(new THREE.BoxGeometry(1, 0.04, 1), [wood, wood, new THREE.MeshLambertMaterial({ map: ctx2 }), wood, wood, wood]); top.position.y = 0.78; cb.add(top);
+      for (const [a, b] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) { const fr = new THREE.Mesh(new THREE.BoxGeometry(a ? 0.07 : 1.1, 0.07, a ? 1.1 : 0.07), wood); fr.position.set(a * 0.535, 0.81, b * 0.535); cb.add(fr); }
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.18, 0.76, 8), wood); leg.position.y = 0.38; cb.add(leg);
+      cb.position.set(0, 0, -0.4); shed.add(cb);
+      for (const [px, pz] of [[-1, -0.4], [1, -0.4], [0, -1.4], [0, 0.6]]) { const st = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.45, 10), new THREE.MeshLambertMaterial({ color: '#3a86ff' })); st.position.set(px, 0.22, pz); shed.add(st); }
+      shed.position.set(x, 0, z); shed.rotation.y = rot; scene.add(shed);
+      addCollider(x - fw[0] * cd / 2, z - fw[1] * cd / 2, cw / 2, 0.2, -rot, 3); for (const k of [-1, 1]) addCollider(x + rt[0] * k * cw / 2, z + rt[1] * k * cw / 2, 0.2, cd / 2, -rot, 3);
+      const bt = boardTexture('NAATTUVAZHI ARTS & SPORTS CLUB', 'നാട്ടുവഴി ആർട്സ് & സ്പോർട്സ് ക്ലബ്', '#7a1f1f', '#ffd60a');
+      addBoard('place:club', () => bt, x + fw[0] * (cd / 2 + 0.35), 3.0, z + fw[1] * (cd / 2 + 0.35), rot, 7.6, 1.5);
+      const fx = x + rt[0] * (cw / 2 + 1.5) + fw[0] * (cd / 2), fz = z + rt[1] * (cw / 2 + 1.5) + fw[1] * (cd / 2);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 6), new THREE.MeshLambertMaterial({ color: '#ddd' })); pole.position.set(fx, 3, fz); scene.add(pole);
+      const fc = document.createElement('canvas'); fc.width = 96; fc.height = 64; const fg = fc.getContext('2d'); fg.fillStyle = '#7a1f1f'; fg.fillRect(0, 0, 96, 32); fg.fillStyle = '#ffd60a'; fg.fillRect(0, 32, 96, 32); fg.fillStyle = '#fff'; fg.beginPath(); fg.arc(48, 32, 11, 0, 7); fg.fill();
+      const ft = new THREE.CanvasTexture(fc); ft.colorSpace = THREE.SRGBColorSpace; const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.85, 6, 1), new THREE.MeshBasicMaterial({ map: ft, side: THREE.DoubleSide })); flag.position.set(fx + 0.66, 5.5, fz); scene.add(flag); W.clubFlag = flag;
+      W.places.push({ id: 'club', x: x + fw[0] * 1.5, z: z + fw[1] * 1.5, en: 'ARTS & SPORTS CLUB', ml: 'ആർട്സ് & സ്പോർട്സ് ക്ലബ്', kind: 'club', rot });
+      W.sport.club = { x, z, rot };
+    }
+  }
+  // ATM kiosks: one beside the bank, one by the bus stand where everyone passes
+  W.sport.atms = [];
+  const atmKiosk = (x, z, rot, ml) => {
+    occ.push([x, z, 2.4]); const fw = [Math.sin(rot), Math.cos(rot)];
+    const k = new THREE.Group(); const glassM = new THREE.MeshPhongMaterial({ color: '#9cc9e8', transparent: true, opacity: 0.45, shininess: 120 });
+    const body = new THREE.Mesh(new THREE.BoxGeometry(3, 3, 3), new THREE.MeshLambertMaterial({ color: '#f3f5f8' })); body.position.y = 1.5; k.add(body);
+    const door = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 2.4), glassM); door.position.set(-0.4, 1.22, 1.51); k.add(door);
+    const machine = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.7, 0.5), new THREE.MeshLambertMaterial({ color: '#2b2f36' })); machine.position.set(0.9, 0.85, 1.75); k.add(machine);
+    const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.38), new THREE.MeshBasicMaterial({ color: '#4cc9f0' })); scr.position.set(0.9, 1.35, 2.01); k.add(scr);
+    const awn = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.15, 1.2), new THREE.MeshLambertMaterial({ color: '#1a4fa0' })); awn.position.set(0, 3.05, 1.9); k.add(awn);
+    k.position.set(x, 0, z); k.rotation.y = rot; scene.add(k); addCollider(x, z, 1.5, 1.5, -rot, 3);
+    addBoard('place:atm', () => boardTexture('ATM', 'എ ടി എം • 24 മണിക്കൂർ', '#1a4fa0', '#ffffff'), x + fw[0] * 1.56, 2.6, z + fw[1] * 1.56, rot, 2.8, 0.8);
+    const at = { x: x + fw[0] * 2.6, z: z + fw[1] * 2.6 };
+    W.places.push({ id: 'atm' + W.sport.atms.length, x: at.x, z: at.z, en: 'ATM', ml, kind: 'atm', rot }); W.sport.atms.push(at);
+  };
+  { const bank = near('sbi'), sb = town.places.find(p => p.id === 'sbi');
+    if (bank && sb) { const rot = facing(bank.x, bank.z).ang, fw = [Math.sin(rot), Math.cos(rot)], rt = [Math.cos(rot), -Math.sin(rot)];
+      for (const sd of [1, -1]) { const x = bank.x + rt[0] * sd * (sb.size[0] / 2 + 2.6) + fw[0] * (sb.size[1] / 2 - 1.8), z = bank.z + rt[1] * sd * (sb.size[0] / 2 + 2.6) + fw[1] * (sb.size[1] / 2 - 1.8);
+        if (W.roadDist(x, z).d > 3 && !overlaps(x, z, 1.6)) { atmKiosk(x, z, rot, 'എ ടി എം (ബാങ്കിന് അടുത്ത്)'); break; } } } }
+  { const b = bigPlots.find(q => q.p.kind === 'bus'); // front corner of the bus stand yard, facing the road
+    if (b) { const fw = [Math.sin(b.rot), Math.cos(b.rot)], rt = [Math.cos(b.rot), -Math.sin(b.rot)]; const x = b.x + rt[0] * (b.w / 2 - 5) + fw[0] * (b.d / 2 - 4), z = b.z + rt[1] * (b.w / 2 - 5) + fw[1] * (b.d / 2 - 4); atmKiosk(x, z, b.rot, 'എ ടി എം (ബസ് സ്റ്റാൻഡ്)'); } }
+
   // ---- frontage: rows of shops and houses along the roads ----
   // each kind of shop comes in a few board designs, so two neighbouring hotels never look the same
   const ALT = [['#1d3557', '#f1faee'], ['#264653', '#e9c46a'], ['#7f0000', '#ffe8a3'], ['#ffb703', '#023047'], ['#2b9348', '#ffffff'], ['#6a040f', '#ffffff'], ['#3a0ca3', '#ffd60a'], ['#003049', '#fcbf49'], ['#ffffff', '#c1121f'], ['#fefae0', '#283618']];
