@@ -496,7 +496,13 @@ function setupInput() {
   cv.addEventListener('wheel', e => { const k = 1 + e.deltaY * 0.001; if (sky.on) skyZoom(k); else zoomCam(k); }, { passive: true });
   $('minimap').addEventListener('click', () => enterSky());
   // buttons
-  const hold = (el, down, upf) => { el.addEventListener('pointerdown', e => { e.preventDefault(); el.setPointerCapture(e.pointerId); down(); }); const u = () => upf(); el.addEventListener('pointerup', u); el.addEventListener('pointercancel', u); };
+  // a pedal or arrow stays pressed while your thumb is on it, even if it slides a little; it can never get stuck down
+  const holds = [];
+  const hold = (el, down, upf) => { let on = false; el.addEventListener('pointerdown', e => { e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch { } on = true; down(); if (navigator.vibrate) navigator.vibrate(8); }); const u = () => { if (!on) return; on = false; upf(); }; for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(ev, u); el.addEventListener('contextmenu', e => e.preventDefault()); holds.push(u); };
+  const releaseAll = () => { holds.forEach(u => u()); input.keys.clear(); };
+  addEventListener('blur', releaseAll); document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
+  // iPhone: two thumbs on the screen (steering and accelerator) must never zoom the page
+  for (const ev of ['gesturestart', 'gesturechange']) document.addEventListener(ev, e => e.preventDefault(), { passive: false });
   $('bVeh').onclick = vehButton; $('bHorn').onclick = horn;
   hold($('bMic'), micDown, micUp);
   { // run button: tap = run stays on (tap again to walk), hold = run while held
@@ -558,11 +564,14 @@ function setupDrive() {
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 }
 // returns -1..1 (right is positive) and lets the wheel turn back by itself when let go
-function steerInput(dt, kx) {
+function steerInput(dt, kx, spd = 0) {
   if (!drive.held) {
-    let tgt = 0; const bx = (input.sr ? 1 : 0) - (input.sl ? 1 : 0);
-    if (bx) tgt = bx; else if (Math.abs(kx) > 0.1) tgt = kx; else if (steerStyle === 'tilt') tgt = input.tilt;
-    const want = tgt * drive.max; const rate = drive.max * (Math.abs(want) < Math.abs(drive.ang) || Math.sign(want) !== Math.sign(drive.ang) ? 3.8 : 2.4) * dt; // turns in smoothly, comes back faster
+    let tgt = 0; const bx = (input.sr ? 1 : 0) - (input.sl ? 1 : 0); const key = bx || (Math.abs(kx) > 0.1 ? Math.sign(kx) : 0);
+    // ◀ ▶ and keys: a tap turns a little, holding turns more and more (like turning a real wheel hand over hand)
+    if (key) { if (key !== drive.dir) { drive.dir = key; drive.holdT = 0; } drive.holdT = Math.min(1, (drive.holdT || 0) + dt / 0.7); tgt = key * (0.3 + 0.7 * drive.holdT * drive.holdT); }
+    else { drive.dir = 0; drive.holdT = 0; if (steerStyle === 'tilt') tgt = input.tilt; }
+    const want = tgt * drive.max; const back = Math.abs(want) < Math.abs(drive.ang) || Math.sign(want) !== Math.sign(drive.ang);
+    const rate = drive.max * (back ? 4.5 : 2.6 / (1 + spd / 14)) * dt; // turns in slower when fast, comes back to the middle quickly
     drive.ang += clamp(want - drive.ang, -rate, rate);
   }
   return drive.ang / drive.max;
@@ -1362,18 +1371,23 @@ function assistSteer(v, dt, side) {
 const HALFW = { car: 0.95, jeep: 1.0, bus: 1.3, auto: 0.75, bike: 0.45 };
 function keepOnRoad(v, dt) {
   const spec = VEHICLES[v.type], half = HALFW[v.type] || 0.9, L = spec.len || 3;
-  const hx = Math.sin(v.yaw), hz = Math.cos(v.yaw); let scraped = false;
+  const hx = Math.sin(v.yaw), hz = Math.cos(v.yaw); let scraped = 0;
   for (const off of [L * 0.4, 0, -L * 0.4]) {
     const px = v.x + hx * off, pz = v.z + hz * off; const q = W.roadDist(px, pz); if (!q.road) continue;
-    const allowed = Math.max(0.15, q.road.hw - half) - q.road.hw; const over = q.d - allowed; if (over <= 0) continue;
+    const allowed = Math.max(0.15, q.road.hw - half) - q.road.hw + W.junctionFill(px, pz); const over = q.d - allowed; if (over <= 0) continue;
     const dx = px - q.cx, dz = pz - q.cz, D = Math.hypot(dx, dz) || 1;
     if (over < 14) {
-      v.x -= dx / D * over; v.z -= dz / D * over; scraped = true;
-      // turn gently back along the road so you slide along the edge instead of sticking
-      const sg = q.seg; if (sg) { const al = sg.dx * hx + sg.dz * hz; const ty = Math.atan2(sg.dx * Math.sign(al || 1), sg.dz * Math.sign(al || 1)); v.yaw = lerpA(v.yaw, ty, Math.min(1, dt * 3)); }
+      v.x -= dx / D * over; v.z -= dz / D * over;
+      // only when you are heading into the edge: ease the nose back along the road so you slide along it.
+      // Driving along the edge, or turning away from it, is left alone
+      const outward = (hx * dx + hz * dz) / D * Math.sign(v.speed || 1);
+      if (outward > 0.05) {
+        scraped = Math.max(scraped, outward);
+        const sg = q.seg; if (sg) { const al = sg.dx * hx + sg.dz * hz; const ty = Math.atan2(sg.dx * Math.sign(al || 1), sg.dz * Math.sign(al || 1)); v.yaw = lerpA(v.yaw, ty, Math.min(1, dt * (1.5 + 4 * outward))); }
+      }
     } else { const k = Math.min(over, 6 * dt); v.x -= dx / D * k; v.z -= dz / D * k; }
   }
-  if (scraped) { v.speed *= Math.pow(0.55, dt); if (Math.abs(v.speed) > 7 && Math.random() < dt * 6) spark(v.x, 0.3, v.z, 0.2); }
+  if (scraped) { v.speed *= Math.pow(1 - 0.5 * scraped, dt); if (Math.abs(v.speed) > 7 && scraped > 0.3 && Math.random() < dt * 6) { spark(v.x, 0.3, v.z, 0.2); if (!v.scrT || performance.now() - v.scrT > 900) { v.scrT = performance.now(); sfx.scrape?.(Math.min(1, Math.abs(v.speed) / 20)); } } }
 }
 // shops and walls: a bus is checked at several points along its length
 function collideVeh(v, nx, nz, spec) {
@@ -1411,14 +1425,17 @@ function drawDial(v, spec, rev) {
   g.fillStyle = 'rgba(255,255,255,.15)'; g.fillRect(-22, 30, 44, 4); g.fillStyle = (v.rpm || 0) > 0.9 ? '#ef476f' : '#06d6a0'; g.fillRect(-22, 30, 44 * (v.rpm || 0), 4);
   g.restore();
 }
+const LATG = { car: 7, jeep: 6, bus: 3.4, auto: 4.2, bike: 7.5 }; // most sideways pull (m/s²) each vehicle takes in a bend
 const HANDLE = { car: { wb: 2.6, a: 0.62 }, jeep: { wb: 2.5, a: 0.6 }, bus: { wb: 6.2, a: 0.62 }, auto: { wb: 1.9, a: 0.7 }, bike: { wb: 1.35, a: 0.55 } };
 function driveStep(v, inp, dt, ix, iy) {
   const spec = VEHICLES[v.type]; const frozen = me.race?.frozen; const H = HANDLE[v.type] || HANDLE.car;
-  const sUser = steerInput(dt, ix); const userSteering = drive.held || Math.abs(ix) > 0.1 || input.sl || input.sr || (steerStyle === 'tilt' && Math.abs(input.tilt) > 0.08);
+  const sUser = steerInput(dt, ix, Math.abs(v.speed)); const userSteering = drive.held || Math.abs(ix) > 0.1 || input.sl || input.sr || (steerStyle === 'tilt' && Math.abs(input.tilt) > 0.08);
+  // after you let go, the help comes in slowly over most of a second, so the car never jerks out of your hands
+  v.offT = userSteering ? 0 : Math.min(2, (v.offT || 0) + dt); const handsOff = driveMode === 'auto' ? Math.min(1, v.offT / 0.35) : clamp((v.offT - 0.25) / 0.8, 0, 1);
   const as = driveMode !== 'manual' && Math.abs(v.speed) > 1.2 && v.speed > 0 ? assistSteer(v, dt) : null;
   let s = sUser;
-  // lane help: only when your hands are off and you're roughly along the road, so it never fights you
-  if (as && !userSteering && (driveMode === 'auto' || Math.abs(as.err) < 0.7)) { const k = driveMode === 'auto' ? 1 : 0.7; s = as.s * k; drive.ang += (s * drive.max - drive.ang) * Math.min(1, dt * 5); }
+  // lane help: only when your hands are off and you're already going along the road, so it never fights you
+  if (as && handsOff > 0 && (driveMode === 'auto' || Math.abs(as.err) < 0.45)) { const k = driveMode === 'auto' ? 1 : 0.55; s = sUser + (as.s * k - sUser) * handsOff; drive.ang += (s * drive.max - drive.ang) * Math.min(1, dt * 4); }
   // pedals: accelerator goes forward; brake slows you, and once stopped, holding it backs you up (R)
   let gas = iy > 0.1 ? iy : 0, brk = iy < -0.1 ? -iy : 0; if (inp.brake) brk = 1;
   // pull over: steer to the left edge, slow down, stop, then get out
@@ -1461,8 +1478,10 @@ function driveStep(v, inp, dt, ix, iy) {
     else if (gas) v.speed -= Math.sign(v.speed) * drag * 0.35 * dt;
   } else v.speed = 0;
   v.speed = clamp(v.speed, -spec.maxR, maxF); v.accel = (v.speed - v0) / Math.max(dt, 1e-3);
-  // steering like a real vehicle: turns tighter when slow, gentler when fast
-  const ang = s * H.a / (1 + Math.abs(v.speed) / 7.5);
+  // steering like a real vehicle: full lock when slow; when fast the wheels turn only as much as the tyres can hold,
+  // so a tap at 60 km/h changes lane instead of spinning you round
+  const sp2 = v.speed * v.speed; const lockMax = sp2 < 1 ? H.a : Math.min(H.a, Math.atan((LATG[v.type] || 7) * H.wb / sp2));
+  const ang = s * lockMax;
   const yawRate = -v.speed / H.wb * Math.tan(ang);
   v.yawV = (v.yawV || 0) + (yawRate - (v.yawV || 0)) * Math.min(1, dt * (GEARS[v.type] || GEARS.car).weight); v.yaw += v.yawV * dt;
   const nx = v.x + Math.sin(v.yaw) * v.speed * dt, nz = v.z + Math.cos(v.yaw) * v.speed * dt;
@@ -1691,6 +1710,10 @@ function initAudio() {
   sfx.bell = () => { tone(1568, 0.5, 'sine', 0.2); tone(2093, 0.5, 'sine', 0.1, 0.02); };
   sfx.pop = () => tone(700, 0.08, 'sine', 0.12, 0, 300);
   const nbuf = AC.createBuffer(1, AC.sampleRate * 0.6, AC.sampleRate); { const c = nbuf.getChannelData(0); for (let i = 0; i < c.length; i++) c[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / c.length, 2.2); }
+  sfx.scrape = (k = 0.5) => { // side of the vehicle rubbing the kerb: a short gritty rasp
+    const n = AC.createBufferSource(); n.buffer = nbuf; const f = AC.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 1800; const g = AC.createGain(); const t = AC.currentTime;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.08 * k, t + 0.04); g.gain.exponentialRampToValueAtTime(0.001, t + 0.4); n.connect(f); f.connect(g); g.connect(master); n.start(t); n.stop(t + 0.45);
+  };
   sfx.crash = (k = 0.5) => { // a thud, crunching metal and glass
     const n = AC.createBufferSource(); n.buffer = nbuf; const f = AC.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 700 + Math.random() * 900; f.Q.value = 0.7; const g = AC.createGain(); g.gain.value = 0.25 + k * 0.6; n.connect(f); f.connect(g); g.connect(master); n.start();
     tone(85, 0.28, 'sine', 0.35 + k * 0.4, 0, -45); tone(220 + Math.random() * 140, 0.14, 'square', 0.05 + k * 0.08, 0.02, -80);

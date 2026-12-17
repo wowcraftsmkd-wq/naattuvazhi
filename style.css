@@ -1,6 +1,6 @@
 :root { --bg: #0b1530; --card: rgba(13, 24, 52, .92); --line: rgba(255,255,255,.12); --txt: #f3f6ff; --mut: #a9b4d6; --acc: #ffc93c; --pri: #1fb36b; --wa: #25d366; --red: #ef476f; --f: "Anek Malayalam", "Noto Sans Malayalam", system-ui, sans-serif; }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--txt); font-family: var(--f); touch-action: none; user-select: none; -webkit-user-select: none; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--txt); font-family: var(--f); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 #c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 .hidden { display: none !important; }
 button { font-family: var(--f); cursor: pointer; border: 0; color: var(--txt); }

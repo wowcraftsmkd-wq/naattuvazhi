@@ -169,6 +169,15 @@ export async function buildWorld(scene, town, quality) {
     for (const r of W.roads) { if (r === skip) continue; for (const s of r.segs) { const q = distSeg(x, z, s); const d = q.d - r.hw; if (d < best.d) best = { d, road: r, seg: s, cx: q.cx, cz: q.cz }; } }
     return best;
   };
+  // junctions: where one road meets another. The corner between them is drivable too, so turning in
+  // doesn't scrape an invisible edge (real junctions have rounded, wider corners)
+  W.junctions = [];
+  for (const r of W.roads) for (const [x, z] of r.gpts) {
+    const o = W.roadDist(x, z, r); if (!o.road || o.d > 1.5) continue;
+    if (W.junctions.some(j => Math.hypot(j.x - x, j.z - z) < 4)) continue;
+    W.junctions.push({ x, z, r: Math.max(r.hw, o.road.hw) + (r.lane || o.road.lane ? 2.5 : 4.5) });
+  }
+  W.junctionFill = (x, z) => { let f = 0; for (const j of W.junctions) { const d = Math.hypot(j.x - x, j.z - z); if (d < j.r) f = Math.max(f, Math.min(2, (j.r - d) * 0.45)); } return f; };
   for (const r of town.rivers) { const pts = r.pts.map(sc); W.rivers.push({ ...r, gpts: pts, hw: r.w * S / 2, segs: segInfo(pts) }); }
   W.riverDist = (x, z) => { let b = 1e9; for (const r of W.rivers) for (const sg of r.segs) b = Math.min(b, distSeg(x, z, sg).d - r.hw); return b; };
   W.inRiver = (x, z, m = 0) => { for (const r of W.rivers) for (const s of r.segs) if (distSeg(x, z, s).d < r.hw + m) return true; return false; };
