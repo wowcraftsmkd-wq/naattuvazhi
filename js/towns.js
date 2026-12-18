@@ -1,3 +1,5 @@
+import { KTOWNS } from './kerala.js';
+import { genTown } from './gentown.js';
 // നാട്ടുവഴി — town data.
 // Every town is plain data. Coordinates are real-world metres from the town's
 // origin (x = east, z = south), traced from the real street layout. The engine
@@ -7,7 +9,7 @@
 
 export const TOWNS = [
   {
-    id: 'mannarkkad',
+    id: 'mannarkkad', district: 'palakkad', taluk: 'mannarkad',
     ready: true,
     name: 'Mannarkkad',
     ml: 'മണ്ണാർക്കാട്', mlIn: 'മണ്ണാർക്കാട്ടിൽ',
@@ -153,13 +155,9 @@ export const TOWNS = [
     hills: [[-200,-1500,420],[400,-1400,360],[1100,-1350,500],[1800,-900,380],[1600,-200,260],[1350,-120,70],[-1300,-900,300],[-1500,400,250],[900,1300,300],[-400,1400,280]],
   },
 
-  // Coming next — each becomes playable once its streets are traced.
-  { id: 'palakkad', ml: 'പാലക്കാട്', name: 'Palakkad', region: 'കേരളം' },
-  { id: 'perinthalmanna', ml: 'പെരിന്തൽമണ്ണ', name: 'Perinthalmanna', region: 'കേരളം' },
-  { id: 'malappuram', ml: 'മലപ്പുറം', name: 'Malappuram', region: 'കേരളം' },
-  { id: 'kozhikode', ml: 'കോഴിക്കോട്', name: 'Kozhikode', region: 'കേരളം' },
-  { id: 'thrissur', ml: 'തൃശ്ശൂർ', name: 'Thrissur', region: 'കേരളം' },
-  { id: 'kochi', ml: 'കൊച്ചി', name: 'Kochi', region: 'കേരളം' },
+  // The rest of Kerala comes from kerala.js (every taluk town and more), built by gentown.js.
+  ...KTOWNS.filter(t => t.id !== 'mannarkkad').map(t => ({ id: t.id, ml: t.ml, name: t.en, region: 'കേരളം', district: t.d, ready: true, model: true })),
+  // Gulf: coming later
   { id: 'dubai', ml: 'ദുബായ്', name: 'Dubai', region: 'ഗൾഫ്' },
   { id: 'abudhabi', ml: 'അബുദാബി', name: 'Abu Dhabi', region: 'ഗൾഫ്' },
   { id: 'doha', ml: 'ദോഹ', name: 'Doha', region: 'ഗൾഫ്' },
@@ -167,4 +165,11 @@ export const TOWNS = [
   { id: 'muscat', ml: 'മസ്കറ്റ്', name: 'Muscat', region: 'ഗൾഫ്' },
 ];
 
-export const townById = id => TOWNS.find(t => t.id === id);
+// old home ids from before all of Kerala was added
+const OLD = { kochi: 'ernakulam' };
+const built = new Map();
+export const townById = id => {
+  id = OLD[id] || id; const t = TOWNS.find(x => x.id === id); if (!t || !t.model) return t;
+  if (!built.has(id)) { const g = genTown(id); g.fillers = TOWNS[0].fillers; built.set(id, g); } return built.get(id);
+};
+export const fixHome = id => OLD[id] || id;

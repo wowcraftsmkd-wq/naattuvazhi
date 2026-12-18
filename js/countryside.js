@@ -108,7 +108,8 @@ export function buildCountryside(scene, W, { R, overlaps, occ, bigPlots, quality
   // fields closest to town first, so players find them on a short walk or drive
   const gd = g => Math.hypot(g[0][0] * CELL - centre[0], g[0][1] * CELL - centre[1]);
   groups.sort((a, b) => gd(a) - gd(b));
-  const CAP = low ? 48 : 96; let used = 0; const cellMap = new Map();
+  // how much paddy a place has: plenty in Kuttanad and the Palakkad plains, none up in the high range
+  const CAP = Math.round((low ? 48 : 96) * (W.paddyFactor ?? 1)); let used = 0; const cellMap = new Map();
   const STAGES = ['green', 'green', 'young', 'gold', 'green', 'young'];
   for (const g of groups) {
     if (used >= CAP) break; const cells = g.slice(0, CAP - used); used += cells.length;
@@ -126,6 +127,54 @@ export function buildCountryside(scene, W, { R, overlaps, occ, bigPlots, quality
       const cell = { i, j, x: i * CELL, z: j * CELL, plots, field: f }; f.cells.push(cell); out.cells.push(cell); cellMap.set(i + ',' + j, cell);
       occ.push([cell.x + CELL / 2, cell.z + CELL / 2, CELL * 0.71]); // nothing else grows or gets built here
     }
+  }
+  // ================= ESTATES: tea in the high range, rubber in the midland hills =================
+  if (W.tea || W.rubber) {
+    const ECAP = low ? 36 : 80; const ecells = [];
+    for (const g of groups) for (const [i, j] of g) { if (ecells.length >= ECAP) break; if (!cellMap.has(i + ',' + j)) ecells.push([i, j]); }
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc3 = new THREE.Vector3(), cc = new THREE.Color();
+    if (W.tea) {
+      // tea bushes clipped flat on top, in rows that follow the slope, with silver oaks for shade
+      const bushGeo = new THREE.SphereGeometry(0.62, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2); bushGeo.scale(1.35, 0.8, 0.95);
+      const per = low ? 120 : 260; const N = ecells.length * per;
+      const bushes = new THREE.InstancedMesh(bushGeo, new THREE.MeshLambertMaterial({ color: '#ffffff' }), N); bushes.count = 0;
+      const oaks = [];
+      for (const [i, j] of ecells) {
+        const x0 = i * CELL, z0 = j * CELL; const tilt = R() * 0.6 - 0.3; const rowGap = low ? 2.0 : 1.6, step = low ? 1.25 : 1.0;
+        for (let rz = 0.8; rz < CELL - 0.6; rz += rowGap) for (let rx = 0.6; rx < CELL - 0.6; rx += step) {
+          if (bushes.count >= N) break; const x = x0 + rx + Math.sin(rz * 0.4) * 0.3, z = z0 + rz + rx * tilt * 0.1;
+          if (W.roadDist(x, z).d < 1.5) continue;
+          v.set(x, 0, z); e.set(0, R() * 6.28, 0); q.setFromEuler(e); const s = 0.85 + R() * 0.3; sc3.set(s, s * (0.9 + R() * 0.25), s);
+          m4.compose(v, q, sc3); bushes.setMatrixAt(bushes.count, m4); cc.set('#2f6b2a').offsetHSL((R() - 0.5) * 0.03, 0, (R() - 0.5) * 0.08); bushes.setColorAt(bushes.count, cc); bushes.count++;
+        }
+        if (R() < 0.5) oaks.push([x0 + 4 + R() * (CELL - 8), z0 + 4 + R() * (CELL - 8)]);
+        occ.push([x0 + CELL / 2, z0 + CELL / 2, CELL * 0.71]);
+      }
+      bushes.instanceMatrix.needsUpdate = true; if (bushes.instanceColor) bushes.instanceColor.needsUpdate = true; bushes.receiveShadow = true; scene.add(bushes);
+      const trunk = new THREE.MeshLambertMaterial({ color: '#8b8378' }), crown = new THREE.MeshLambertMaterial({ color: '#4f6b3a' });
+      for (const [x, z] of oaks) { const t = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.25, 11, 6), trunk); t.position.set(x, 5.5, z); scene.add(t); for (let k = 0; k < 3; k++) { const c = new THREE.Mesh(new THREE.IcosahedronGeometry(1.4 + R(), 0), crown); c.position.set(x + (R() - 0.5) * 1.6, 7 + k * 1.8, z + (R() - 0.5) * 1.6); c.scale.y = 0.6; scene.add(c); } }
+    } else {
+      // rubber: straight rows of slim grey trunks, each with its tapping cut and coconut-shell cup
+      const per = low ? 10 : 20; const N = ecells.length * per;
+      const tGeo = new THREE.CylinderGeometry(0.16, 0.22, 7, 6); tGeo.translate(0, 3.5, 0);
+      const cGeo = new THREE.IcosahedronGeometry(2.2, 0); cGeo.scale(1, 0.7, 1);
+      const trunks = new THREE.InstancedMesh(tGeo, new THREE.MeshLambertMaterial({ color: '#7d7468' }), N); trunks.count = 0;
+      const crowns = new THREE.InstancedMesh(cGeo, new THREE.MeshLambertMaterial({ color: '#ffffff' }), N * 2); crowns.count = 0;
+      const cups = new THREE.InstancedMesh(new THREE.SphereGeometry(0.11, 6, 4, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#5a3b22' }), N); cups.count = 0;
+      for (const [i, j] of ecells) {
+        const x0 = i * CELL, z0 = j * CELL;
+        for (let rx = 2.5; rx < CELL; rx += 5) for (let rz = 2.5; rz < CELL; rz += 5) {
+          if (trunks.count >= N) break; const x = x0 + rx, z = z0 + rz; if (W.roadDist(x, z).d < 2) continue;
+          const lean = (R() - 0.5) * 0.08; v.set(x, 0, z); e.set(lean, 0, lean); q.setFromEuler(e); sc3.set(1, 0.9 + R() * 0.3, 1); m4.compose(v, q, sc3); trunks.setMatrixAt(trunks.count, m4);
+          v.set(x + 0.2, 1.2, z); sc3.set(1, 1, 1); m4.compose(v, new THREE.Quaternion(), sc3); cups.setMatrixAt(cups.count++, m4);
+          for (let k = 0; k < 2; k++) { v.set(x + (R() - 0.5) * 1.5, 7 + k * 1.3 + R(), z + (R() - 0.5) * 1.5); e.set(0, R() * 6, 0); q.setFromEuler(e); const s = 0.8 + R() * 0.4; sc3.set(s, s, s); m4.compose(v, q, sc3); crowns.setMatrixAt(crowns.count, m4); cc.set('#3b6b2c').offsetHSL(0, 0, (R() - 0.5) * 0.1); crowns.setColorAt(crowns.count++, cc); }
+          trunks.count++;
+        }
+        occ.push([x0 + CELL / 2, z0 + CELL / 2, CELL * 0.71]);
+      }
+      for (const m of [trunks, crowns, cups]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; m.castShadow = !low && m === crowns; scene.add(m); }
+    }
+    out.estates = ecells.length; out.estateCells = ecells.map(([i, j]) => [i * CELL + CELL / 2, j * CELL + CELL / 2]);
   }
   const inField = (x, z) => cellMap.get(Math.floor(x / CELL) + ',' + Math.floor(z / CELL));
   const plotAt = (x, z) => {

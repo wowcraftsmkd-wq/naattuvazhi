@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { TOWNS, townById } from './towns.js';
+import { TOWNS, townById, fixHome } from './towns.js';
+import { DISTRICTS, KTOWNS } from './kerala.js';
+import { openKeralaMap, closeKeralaMap, keralaMapOpen } from './keralamap.js';
 import { buildWorld, makeVehicle, VEHICLES, STEER, makeBus, boardTexture } from './world.js';
 import { SKIN, TOPS, BOTTOMS, FEET, HAIR, HAIR_W, AGES, AGES_W, topsFor, botsFor, fitsLook, normLook, lookKey, decodeLook, faceTexture, makeCharacter, animateCharacter, setGear, holdFood, showHead } from './character.js';
 import { buildRoom } from './interior.js';
@@ -40,7 +42,7 @@ function defaultAvatar(name, color = '#2a6f97') {
 }
 
 const avatarOf = p => p?.photo || defaultAvatar(p?.n, TOPS[(p?.look?.top ?? p?.top ?? 0) % TOPS.length].c);
-const homeName = id => (townById(id)?.ml) || id || '';
+const homeName = id => (TOWNS.find(t => t.id === fixHome(id))?.ml) || id || '';
 
 // faces made from a player's own photo
 const faceCache = new Map();
@@ -102,9 +104,10 @@ function drawLook() {
 function setupHome() {
   $('loading').classList.add('hidden'); $('home').classList.remove('hidden');
   const sel = $('cHome'); sel.innerHTML = '';
-  const gulf = TOWNS.filter(t => t.region === 'ഗൾഫ്'); const kerala = TOWNS.filter(t => !gulf.includes(t));
-  for (const [label, list] of [['കേരളം', kerala], ['ഗൾഫ്', gulf]]) { const og = document.createElement('optgroup'); og.label = label; list.forEach(t => { const o = document.createElement('option'); o.value = t.id; o.textContent = t.ml; og.appendChild(o); }); sel.appendChild(og); }
-  sel.value = 'mannarkkad';
+  const gulf = TOWNS.filter(t => t.region === 'ഗൾഫ്');
+  const groups = DISTRICTS.map(d => [d.ml + ' ജില്ല', TOWNS.filter(t => t.district === d.id).sort((a, b) => a.ml.localeCompare(b.ml, 'ml'))]);
+  for (const [label, list] of [...groups, ['ഗൾഫ് (ഉടൻ)', gulf]]) { const og = document.createElement('optgroup'); og.label = label; list.forEach(t => { const o = document.createElement('option'); o.value = t.id; o.textContent = t.ml; og.appendChild(o); }); sel.appendChild(og); }
+  sel.value = fixHome(profile?.home) && townById(profile?.home) ? fixHome(profile.home) : 'mannarkkad';
   setupCrop();
   $('cGo').onclick = async () => {
     const n = $('cName').value.trim().replace(/\s+/g, ' ');
@@ -131,16 +134,21 @@ function setupHome() {
     $('create').classList.remove('hidden'); $('me').classList.add('hidden'); $('cGo').textContent = 'സേവ് ചെയ്യാം'; $('cRestore').classList.add('hidden');
   };
   $('invite').href = waLink();
-  $('play').onclick = () => safeStart('mannarkkad');
+  $('play').onclick = () => safeStart(homeId());
   if (profile) showMe(); else { $('create').classList.remove('hidden'); drawLook(); }
   loadLeaderboard();
 }
+const homeId = () => { const h = fixHome(profile?.home); const t = h && townById(h); return t && t.ready ? h : 'mannarkkad'; };
 function showPhoto(src) { if (src) { $('cAvatar').src = src; $('cAvatarHint').style.display = 'none'; } else { $('cAvatar').removeAttribute('src'); $('cAvatarHint').style.display = ''; } }
 function showMe() {
   $('create').classList.add('hidden'); $('me').classList.remove('hidden');
   $('meAvatar').src = avatarOf(profile); $('meName').textContent = profile.n; $('meHome').textContent = 'നാട്: ' + homeName(profile.home); $('meCoins').textContent = Wallet.get();
   const tw = $('towns'); tw.innerHTML = '';
-  TOWNS.forEach(t => { const d = document.createElement('div'); d.innerHTML = esc(t.ml) + (t.ready ? '' : '<small>ഉടൻ വരുന്നു</small>'); if (t.ready) d.classList.add('on'); else d.onclick = () => toast(t.ml + ' ഉടൻ വരുന്നു'); tw.appendChild(d); });
+  const h = homeId(), hk = KTOWNS.find(t => t.id === h);
+  const list = [h, ...(hk ? hk.near : []), ...(h !== 'mannarkkad' ? ['mannarkkad'] : [])].filter((v, i, a) => a.indexOf(v) === i).slice(0, 5);
+  list.forEach((id, i) => { const t = townById(id); if (!t) return; const d = document.createElement('div'); d.innerHTML = esc(t.ml) + (i === 0 ? '<small>എന്റെ നാട്</small>' : ''); if (i === 0) d.classList.add('on'); d.onclick = () => safeStart(id); tw.appendChild(d); });
+  const m = document.createElement('div'); m.className = 'map'; m.innerHTML = '🗺️ കേരളം<small>' + KTOWNS.length + ' ടൗണുകൾ</small>'; m.onclick = () => openKeralaMap({ current: null, home: h, esc, onPick: id => safeStart(id) }); tw.appendChild(m);
+  const ht = townById(h); $('play').textContent = 'കയറാം: ' + (ht ? ht.ml : 'മണ്ണാർക്കാട്');
 }
 function setupCrop() {
   const cv = $('cropCv'), g = cv.getContext('2d'); let img = null, zoom = 1, ox = 0, oy = 0, drag = null;
@@ -282,7 +290,8 @@ async function startGame(townId) {
   setBar(100);
   $('loading').classList.add('hidden'); $('hud').classList.remove('hidden');
   const bonus = Wallet.daily(); if (bonus) toast(`ഇന്നത്തെ സമ്മാനം: +${bonus} കോയിൻ 🎁`);
-  toast(town.ml + 'ലേക്ക് സ്വാഗതം!');
+  toast(town.id === 'mannarkkad' ? 'മണ്ണാർക്കാട്ടേക്ക് സ്വാഗതം!' : 'സ്വാഗതം • ' + town.ml);
+  if (town.model && !localStorage.getItem('nv_model_' + town.id)) { localStorage.setItem('nv_model_' + town.id, '1'); setTimeout(() => openPanel(`<h2>🗺️ ${esc(town.ml)}</h2><p>ഇത് ${esc(town.ml)} ടൗണിന്റെ മാതൃകാ രൂപമാണ്.</p><p class="muted">കേരളത്തിൽ ഈ ടൗൺ ഇരിക്കുന്ന സ്ഥലം, അടുത്തുള്ള ടൗണുകളിലേക്കുള്ള ദിശ, കടലോ കായലോ മലയോ, ചുറ്റുമുള്ള നാടിന്റെ തരം: ഇതെല്ലാം യഥാർത്ഥം. റോഡുകളും കടകളും ഇതുവരെ മാപ്പിൽ നിന്ന് വരച്ചിട്ടില്ല; അത് ഉടൻ വരും.</p><p class="muted">ബസ് സ്റ്റാൻഡിലെ ബോർഡുകളും വഴിയിലെ പച്ച ബോർഡുകളും യഥാർത്ഥ അയൽ ടൗണുകളിലേക്കാണ്.</p><button class="primary" onclick="document.getElementById('panel').classList.add('hidden')">ശരി</button>`), 2600); }
   connectNet();
   Net.fetchRatings(town.id).then(r => ratings = r);
   addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
@@ -325,6 +334,7 @@ function npcLook(i) {
 function makeTraffic() {
   const nh = W.paths.find(p => p.main); if (!nh) return;
   const liveries = [[['#0077b6', '#ffffff'], 'പാലക്കാട്'], [['#b3001b', '#ffe27a'], 'KSRTC'], [['#f72585', '#ffffff'], 'പെരിന്തൽമണ്ണ'], [['#2a9d8f', '#ffffff'], 'കോഴിക്കോട്'], [['#ff8800', '#ffffff'], 'അട്ടപ്പാടി'], [['#b3001b', '#ffe27a'], 'KSRTC']];
+  if (town.busRoutes) { let k = 0; for (const lv of liveries) if (lv[1] !== 'KSRTC') lv[1] = town.busRoutes[k++ % town.busRoutes.length]; }
   liveries.forEach(([l, r], i) => { const m = makeBus(l, r); const d = makeCharacter(npcLook(i * 7 + 1)); d.position.set(-0.75, 1.25 - 0.95, 4.35); d.userData.grip = 'wheel'; animateCharacter(d, 0, 0, true); m.add(d); scene.add(m); npcs.push({ kind: 'bus', mesh: m, path: nh, speed: 9 + (i % 3), off: i / liveries.length, name: r, r: 2.6, pos: new THREE.Vector3(), dir: new THREE.Vector3(), stop: i % 2 }); });
   const side = W.paths.filter(p => !p.main && !p.lane);
   for (let i = 0; i < 12; i++) {
@@ -683,7 +693,7 @@ const shopCat = shop => CATS[catOf(shop)];
 // what the shop sells, without clothes that don't fit you (women's clothes for women, and so on)
 function shopItems(shop) {
   const cat = shopCat(shop), sx = profile.look.sx;
-  return cat.items.filter(it => { if (it[2] !== 'wear') return true; const m = /^([tb]):(\d+)$/.exec(it[3]); return !m || fitsLook(m[1], +m[2], sx); });
+  return cat.items.filter(it => { if (it[2] === 'ride') return !W || W.places.some(p => p.id === it[3]); if (it[2] !== 'wear') return true; const m = /^([tb]):(\d+)$/.exec(it[3]); return !m || fitsLook(m[1], +m[2], sx); });
 }
 function starsHtml(shop) {
   const r = ratings.shops[shop.id]; const mineKey = ACC.pk + ':' + shop.id;
@@ -874,6 +884,7 @@ function setupSky() {
   const add = (p, cls) => { const d = document.createElement('div'); d.className = 'stag ' + cls; d.textContent = p.ml; d.onclick = e => { e.stopPropagation(); skyGo(p.x, p.z, p.ml); }; box.appendChild(d); sky.tags.push({ el: d, p, pri: cls === 'town' ? 3 : p.pri || 1 }); };
   const main = { bus: 3, depot: 2, cinema: 1, view: 2, civic: 2, big: 2, arch: 2, green: 1 };
   W.places.forEach(p => { if (main[p.kind]) add({ ml: p.ml.split('•')[0].trim(), x: p.x, z: p.z, id: p.id, pri: main[p.kind] }, 'big'); });
+  $('skyKerala').onclick = () => openKeralaMap({ current: town.id, home: homeId(), esc, onPick: id => { location.href = location.pathname + '?town=' + id + '&go=1'; } });
   $('skyClose').onclick = exitSky; $('skyMe').onclick = () => { const p = myXZ(); sky.x = p.x; sky.z = p.z; };
 }
 const myXZ = () => me.veh ? { x: me.veh.x, z: me.veh.z } : me.pos;
@@ -1059,7 +1070,8 @@ const EVENTS = [
   { k: 'race', ml: 'നഗരം ചുറ്റി റേസ്', icon: '🏁' }, { k: 'bus', ml: 'ബസ് സ്റ്റാൻഡിൽ കൂട്ടം കൂടൽ', icon: '🚌', at: 'busstand' },
   { k: 'tea', ml: 'ചായക്കടയിൽ ഒരു ചായ', icon: '☕' }, { k: 'view', ml: 'നോട്ടമല വ്യൂ പോയിന്റിൽ സൂര്യാസ്തമയം', icon: '⛰️', at: 'viewpoint' }, { k: 'cinema', ml: 'ശിവശക്തിയിൽ സിനിമ', icon: '🎬', at: 'shivasakthi' },
 ];
-const evOf = slot => EVENTS[((slot % EVENTS.length) + EVENTS.length) % EVENTS.length];
+const evPool = () => EVENTS.filter(e => !e.at || !W || W.places.some(p => p.id === e.at));
+const evOf = slot => { const L = evPool(); return L[((slot % L.length) + L.length) % L.length]; };
 const evTime = slot => new Date(slot * EV_MS).toLocaleTimeString('ml-IN', { hour: 'numeric', minute: '2-digit' });
 function evPlace(ev) {
   if (ev.at) return W.places.find(p => p.id === ev.at);
@@ -1250,7 +1262,7 @@ function shopOffersHtml(shop) {
 // ---- Mannarkkad programmes: festivals, sales, sevens matches, meetings ----
 function evList() {
   const today = ymd();
-  return TOWN_EVENTS.map(e => ({ ...e, date: e.date === 'today' ? today : e.date, at: placeAt(e.place) })).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
+  return TOWN_EVENTS.filter(e => (e.town || 'mannarkkad') === (town?.id || 'mannarkkad')).map(e => ({ ...e, date: e.date === 'today' ? today : e.date, at: placeAt(e.place) })).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
 }
 const upcomingEvents = () => { const t = ymd(); return evList().filter(e => e.date >= t); };
 const todaysEvents = () => { const t = ymd(); return evList().filter(e => e.date === t); };
@@ -1362,7 +1374,7 @@ async function shareCard() {
   const gr = g.createLinearGradient(0, 700, 0, 1350); gr.addColorStop(0, 'rgba(11,21,48,0)'); gr.addColorStop(1, 'rgba(11,21,48,.95)'); g.fillStyle = gr; g.fillRect(0, 0, 1080, 1350);
   const gt = g.createLinearGradient(0, 0, 0, 260); gt.addColorStop(0, 'rgba(11,21,48,.85)'); gt.addColorStop(1, 'rgba(11,21,48,0)'); g.fillStyle = gt; g.fillRect(0, 0, 1080, 260);
   g.fillStyle = '#fff'; g.font = '800 96px "Anek Malayalam"'; g.textAlign = 'left'; g.fillText('നാട്ടുവഴി', 60, 130);
-  g.font = '500 40px "Anek Malayalam"'; g.fillStyle = '#ffd46b'; g.fillText((town.mlIn || town.ml + ' ൽ') + ' ഞാനുണ്ട്. നീയും വാ!', 60, 190);
+  g.font = '500 40px "Anek Malayalam"'; g.fillStyle = '#ffd46b'; g.fillText((town.mlIn ? town.mlIn + ' ഞാനുണ്ട്. നീയും വാ!' : town.ml + ' • ഞാനുണ്ട്. നീയും വാ!'), 60, 190);
   const av = await new Promise(r => { const i = new Image(); i.onload = () => r(i); i.src = avatarOf(profile); });
   g.save(); g.beginPath(); g.arc(150, 1090, 90, 0, 7); g.clip(); g.drawImage(av, 60, 1000, 180, 180); g.restore(); g.strokeStyle = '#ffc93c'; g.lineWidth = 8; g.beginPath(); g.arc(150, 1090, 92, 0, 7); g.stroke();
   g.fillStyle = '#fff'; g.font = '700 64px "Anek Malayalam"'; g.fillText(profile.n, 270, 1080); g.font = '500 38px "Anek Malayalam"'; g.fillStyle = '#c9d3f5'; g.fillText('നാട്: ' + homeName(profile.home), 270, 1135);
@@ -2179,4 +2191,4 @@ function tickSlow() {
 // ================= BOOT =================
 const params = new URLSearchParams(location.search);
 setupHome();
-if (profile && params.get('town') === 'mannarkkad' && params.get('go') === '1') safeStart('mannarkkad');
+{ const pt = fixHome(params.get('town')); if (profile && pt && townById(pt)?.ready && params.get('go') === '1') safeStart(pt); }

@@ -194,7 +194,8 @@ export async function buildWorld(scene, town, quality) {
   const waterMat = new THREE.MeshPhongMaterial({ color: town.palette.water, shininess: 90, specular: 0x88bbdd, transparent: true, opacity: 0.92 });
   W.waterMat = waterMat;
   for (const r of W.rivers) {
-    scene.add(ribbon(r.gpts, r.hw * 2 + 8, 0.02, '#8a6a3f'));
+    if (r.sea) { scene.add(ribbon(r.gpts, r.hw * 2 + 120, 0.015, '#e2cf9e')); scene.add(ribbon(r.gpts, r.hw * 2 + 30, 0.025, '#cdb98a')); }
+    else scene.add(ribbon(r.gpts, r.hw * 2 + (r.lake ? 14 : 8), 0.02, r.lake ? '#7a6a44' : '#8a6a3f'));
     const wm = ribbon(r.gpts, r.hw * 2, 0.04, null, { material: waterMat }); scene.add(wm);
   }
 
@@ -369,7 +370,7 @@ export async function buildWorld(scene, town, quality) {
     const n = p.kind === 'bus' ? 4 : 5;
     for (let i = 0; i < n; i++) {
       const livery = p.kind === 'depot' ? ['#b3001b', '#ffe27a'] : [['#0077b6', '#ffffff'], ['#f72585', '#ffffff'], ['#2a9d8f', '#ffffff'], ['#ff8800', '#ffffff']][i % 4];
-      const route = p.kind === 'depot' ? 'KSRTC' : ['പാലക്കാട്', 'പെരിന്തൽമണ്ണ', 'അട്ടപ്പാടി', 'കോഴിക്കോട്'][i % 4];
+      const route = p.kind === 'depot' ? 'KSRTC' : (town.busRoutes || ['പാലക്കാട്', 'പെരിന്തൽമണ്ണ', 'അട്ടപ്പാടി', 'കോഴിക്കോട്'])[i % (town.busRoutes || [0,0,0,0]).length];
       const bus = makeBus(livery, route);
       const off = (i - (n - 1) / 2) * 7;
       bus.position.set(x + right[0] * off + fwd[0] * 2, 0, z + right[1] * off + fwd[1] * 2); bus.rotation.y = rot + Math.PI / 2 + Math.PI / 2; scene.add(bus);
@@ -659,7 +660,33 @@ export async function buildWorld(scene, town, quality) {
 
   // ---- the countryside: paddy fields and village ponds on the open land around town ----
   const bsP = W.places.find(p => p.id === 'busstand'); const centre = bsP ? [bsP.x, bsP.z] : [town.spawn[0] * S, town.spawn[1] * S];
+  // ---- boats: fishing vallams pulled up on the beach, kettuvallam houseboats on the backwater ----
+  W.boats = [];
+  { const wood = new THREE.MeshLambertMaterial({ color: '#5a3a1e' }), thatch = new THREE.MeshLambertMaterial({ color: '#c9a15a', side: THREE.DoubleSide }), rib = new THREE.MeshLambertMaterial({ color: '#7a5530' });
+    const paints = ['#1d5fa8', '#c1272d', '#118a7e', '#f2b134'].map(c => new THREE.MeshLambertMaterial({ color: c }));
+    const edge = (rv, x, z) => { let b = null; for (const sg of rv.segs) { const q = distSeg(x, z, sg); if (!b || q.d < b.d) b = { ...q, sg }; } const dx = x - b.cx, dz = z - b.cz, L = Math.hypot(dx, dz) || 1; return { ex: b.cx + dx / L * rv.hw, ez: b.cz + dz / L * rv.hw, nx: dx / L, nz: dz / L, tx: b.sg.dx, tz: b.sg.dz }; };
+    const hull = (len, wid, h, mat) => { const g = new THREE.Group(); const b = new THREE.Mesh(new THREE.BoxGeometry(wid, h, len * 0.7), mat); b.position.y = h / 2; g.add(b);
+      for (const k of [-1, 1]) { const tip = new THREE.Mesh(new THREE.ConeGeometry(wid / 2, len * 0.15, 4, 1), mat); tip.rotation.x = k * Math.PI / 2; tip.rotation.y = Math.PI / 4; tip.scale.set(1, 1, h / wid * 1.4); tip.position.set(0, h / 2, k * (len * 0.35 + len * 0.075)); g.add(tip);
+        const prow = new THREE.Mesh(new THREE.BoxGeometry(0.12, h * 1.6, 0.12), mat); prow.position.set(0, h * 1.1, k * len * 0.48); prow.rotation.x = -k * 0.5; g.add(prow); }
+      return g; };
+    for (const rv of W.rivers) {
+      if (rv.sea) { const bp = W.places.find(p => p.id === 'beach') || { x: 0, z: 0 };
+        for (let i = 0; i < 6; i++) { const e = edge(rv, bp.x, bp.z); const along = (i - 2.5) * 14 + (R() - 0.5) * 5, up = 12 + R() * 22;
+          const g = hull(9, 1.5, 0.75, paints[i % paints.length]); const x = e.ex + e.tx * along + e.nx * up, z = e.ez + e.tz * along + e.nz * up; g.position.set(x, 0.02, z); g.rotation.y = Math.atan2(e.nx, e.nz) + (R() - 0.5) * 0.4; g.rotation.z = (R() - 0.5) * 0.12; scene.add(g); addCollider(x, z, 0.8, 4.4, -g.rotation.y, 1); } }
+      if (rv.lake) { const jp = W.places.find(p => p.id === 'jetty'); const e = jp ? edge(rv, jp.x, jp.z) : null;
+        if (e) { const deck = new THREE.Mesh(new THREE.BoxGeometry(4, 0.25, 22), new THREE.MeshLambertMaterial({ color: '#8b6b45' })); const a = Math.atan2(e.nx, e.nz); deck.position.set(e.ex - e.nx * 9, 0.55, e.ez - e.nz * 9); deck.rotation.y = a; scene.add(deck);
+          for (let k = 0; k < 6; k++) { const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 1.6, 6), wood); post.position.set(e.ex - e.nx * (k * 4 - 1) + e.tx * 2 * (k % 2 ? 1 : -1), 0.1, e.ez - e.nz * (k * 4 - 1) + e.tz * 2 * (k % 2 ? 1 : -1)); scene.add(post); } }
+        // kettuvallams: long hulls with curved thatch roofs, drifting slowly along the kayal
+        for (let i = 0; i < 4; i++) { const sg = rv.segs[Math.min(rv.segs.length - 1, 1 + (i % (rv.segs.length - 1)))]; const t = sg.L * (0.2 + R() * 0.6), off = (R() - 0.5) * rv.hw;
+          const g = hull(20, 3.6, 1.1, wood); const roof = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.1, 12, 10, 1, true, -Math.PI / 2, Math.PI), thatch); roof.rotation.x = Math.PI / 2; roof.rotation.z = Math.PI / 2; roof.rotation.order = 'ZXY'; roof.position.y = 1.5; roof.scale.set(1, 1, 0.85); g.add(roof);
+          for (let k = -2; k <= 2; k++) { const r2 = new THREE.Mesh(new THREE.TorusGeometry(2.12, 0.06, 4, 10, Math.PI), rib); r2.position.set(0, 1.5, k * 2.8); g.add(r2); }
+          const x = sg.ax + sg.dx * t - sg.dz * off, z = sg.az + sg.dz * t + sg.dx * off; g.position.set(x, 0.1, z); g.rotation.y = Math.atan2(sg.dx, sg.dz); scene.add(g);
+          W.boats.push({ g, x0: x, z0: z, dx: sg.dx, dz: sg.dz, ph: R() * 6.28, sp: 0.6 + R() * 0.6, span: Math.min(sg.L * 0.3, 120) }); } }
+    }
+  }
+  W.paddyFactor = town.paddy ?? 1; W.tea = !!town.tea; W.rubber = !!town.rubber;
   const CS = buildCountryside(scene, W, { R, overlaps, occ, bigPlots, quality, centre }); W.country = CS;
+  if (W.boats.length) { const up0 = CS.update; CS.update = (dt, t, ...a) => { up0(dt, t, ...a); for (const b of W.boats) { const u = Math.sin(t * 0.02 * b.sp + b.ph) * b.span; b.g.position.set(b.x0 + b.dx * u, 0.1 + Math.sin(t * 1.3 + b.ph) * 0.06, b.z0 + b.dz * u); b.g.rotation.z = Math.sin(t * 0.9 + b.ph) * 0.02; } }; }
   { const inRiv = W.inRiver; W.inRiver = (x, z, m = 0) => inRiv(x, z, m) || CS.inPond(x, z, m); }
 
   // ---- trees: coconut palms everywhere, mango/jack trees, banana groves ----
@@ -673,7 +700,7 @@ export async function buildWorld(scene, town, quality) {
     if (k < 0.62) palms.push([x, z, R() * 6.28, 0.8 + R() * 0.5]); else if (k < 0.85) trees.push([x, z, R() * 6.28, 0.7 + R() * 0.6]); else bananas.push([x, z, R() * 6.28, 0.8 + R() * 0.4]);
   }
   // river banks are lined with palms
-  for (const rv of W.rivers) for (const s of rv.segs) for (let t = 0; t < s.L; t += 7) for (const side of [-1, 1]) { const x = s.ax + s.dx * t - s.dz * side * (rv.hw + 4 + R() * 4), z = s.az + s.dz * t + s.dx * side * (rv.hw + 4 + R() * 4); if (tryPlace(x, z, 3)) palms.push([x, z, R() * 6.28, 0.9 + R() * 0.4]); }
+  for (const rv of W.rivers) for (const s of rv.segs) for (let t = 0; t < s.L; t += rv.sea ? 11 : 7) for (const side of [-1, 1]) { if (rv.sea) { const cx = s.ax + s.dx * t, cz = s.az + s.dz * t, px = cx - s.dz * side * (rv.hw + 30), pz = cz + s.dx * side * (rv.hw + 30); if (Math.hypot(px, pz) > Math.hypot(cx, cz) || Math.hypot(px, pz) > 2200) continue; } const off = rv.hw + (rv.sea ? 45 + R() * 30 : 4 + R() * 4); const x = s.ax + s.dx * t - s.dz * side * off, z = s.az + s.dz * t + s.dx * side * off; if (tryPlace(x, z, 3)) palms.push([x, z, R() * 6.28, 0.9 + R() * 0.4]); }
   palms.push(...CS.palms);
   const vcMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   const placeTrees = (list, geo) => inst(list, geo, vcMat, (t, o) => { o.position.set(t[0], 0, t[1]); o.rotation.set(0, t[2], 0); o.scale.setScalar(t[3]); });
