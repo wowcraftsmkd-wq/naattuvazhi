@@ -66,8 +66,7 @@ export function openKeralaMap({ current, home, traced = ['mannarkkad'], onPick, 
   function pick(t) {
     const d = DISTRICTS.find(x => x.id === t.d), tk = TALUKS.find(x => x.id === t.taluk), here = t.id === current;
     const dist = curT && !here ? `<small>ഇവിടെ നിന്ന് നേർരേഖയിൽ ഏകദേശം ${Math.round(km(curT, t))} കി.മീ</small>` : '';
-    const kind = traced.includes(t.id) ? 'റോഡുകളും കടകളും യഥാർത്ഥ മാപ്പിൽ നിന്ന്' : 'മാതൃകാ രൂപം: സ്ഥലവും ദിശകളും യഥാർത്ഥം';
-    pop.innerHTML = `<b>${esc(t.ml)}</b><small>${esc(tk ? tk.ml + ' താലൂക്ക്' : '')} • ${esc(d ? d.ml + ' ജില്ല' : '')}</small><small class="kmKind">${kind}</small>${dist}
+    pop.innerHTML = `<b>${esc(t.ml)}</b><small>${esc(tk ? tk.ml + ' താലൂക്ക്' : '')} • ${esc(d ? d.ml + ' ജില്ല' : '')}</small>${dist}
       <div>${here ? '<button class="kmGo" disabled>നിങ്ങൾ ഇവിടെയുണ്ട്</button>' : '<button class="kmGo">ഇവിടേക്ക് പോകാം 🚌</button>'}<button class="kmNo">✕</button></div>`;
     pop.classList.remove('hidden');
     pop.querySelector('.kmNo').onclick = () => pop.classList.add('hidden');

@@ -10,6 +10,11 @@ import { CATS, catOf, Wallet, QUIZ, todaysMissions } from './shops.js';
 import { openLobby } from './arena.js';
 import { openATM } from './atm.js';
 import { PINS, LISTINGS, ADDED, OFFERS, TOWN_EVENTS, ADMIN_PK, REMOVED } from './listings.js';
+// iPhone ignores "no zoom" in the page settings, so stop the page zoom here: pinching anywhere never zooms the page or the buttons,
+// a pinch on the game itself zooms only the game camera (handled on the canvas)
+for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, e => e.preventDefault(), { passive: false });
+document.addEventListener('touchmove', e => { if (e.touches.length > 1 || (e.scale && e.scale !== 1)) e.preventDefault(); }, { passive: false });
+document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
 
 const $ = id => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches;
@@ -291,14 +296,13 @@ async function startGame(townId) {
   $('loading').classList.add('hidden'); $('hud').classList.remove('hidden');
   const bonus = Wallet.daily(); if (bonus) toast(`ഇന്നത്തെ സമ്മാനം: +${bonus} കോയിൻ 🎁`);
   toast(town.id === 'mannarkkad' ? 'മണ്ണാർക്കാട്ടേക്ക് സ്വാഗതം!' : 'സ്വാഗതം • ' + town.ml);
-  if (town.model && !localStorage.getItem('nv_model_' + town.id)) { localStorage.setItem('nv_model_' + town.id, '1'); setTimeout(() => openPanel(`<h2>🗺️ ${esc(town.ml)}</h2><p>ഇത് ${esc(town.ml)} ടൗണിന്റെ മാതൃകാ രൂപമാണ്.</p><p class="muted">കേരളത്തിൽ ഈ ടൗൺ ഇരിക്കുന്ന സ്ഥലം, അടുത്തുള്ള ടൗണുകളിലേക്കുള്ള ദിശ, കടലോ കായലോ മലയോ, ചുറ്റുമുള്ള നാടിന്റെ തരം: ഇതെല്ലാം യഥാർത്ഥം. റോഡുകളും കടകളും ഇതുവരെ മാപ്പിൽ നിന്ന് വരച്ചിട്ടില്ല; അത് ഉടൻ വരും.</p><p class="muted">ബസ് സ്റ്റാൻഡിലെ ബോർഡുകളും വഴിയിലെ പച്ച ബോർഡുകളും യഥാർത്ഥ അയൽ ടൗണുകളിലേക്കാണ്.</p><button class="primary" onclick="document.getElementById('panel').classList.add('hidden')">ശരി</button>`), 2600); }
   connectNet();
   Net.fetchRatings(town.id).then(r => ratings = r);
   addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
-  window.__nv = { slapT: { pid: () => ACC.pid, onRemoteSlap, doSlap, slapTarget, addRemote, myState, updateSlap }, useATM, playArena, inGround, updatePrompt, me, W, vehicles, npcs, remotes, cam, sky, enterShop, leaveShop, buy, openSky: () => enterSky(), skyGo, setWaypoint, startJob, joinEvent, eatBite, drive, lp: (x, y) => longPressAt(x, y), offers: () => liveOffers, shopPanel, myShopHere, ownerPanel, input, decs: () => DECS, owned: () => myOwned(), netOffers: () => loadNetOffers() };
+  window.__nv = { ctl: { skyPick, startAuto, stopAuto, landAt, edgeTown, neigh: () => NEIGH, edge: () => edgeR, input, drive, steerInput, setSteerStyle }, slapT: { pid: () => ACC.pid, onRemoteSlap, doSlap, slapTarget, addRemote, myState, updateSlap }, useATM, playArena, inGround, updatePrompt, me, W, vehicles, npcs, remotes, cam, sky, enterShop, leaveShop, buy, openSky: () => enterSky(), skyGo, setWaypoint, startJob, joinEvent, eatBite, drive, lp: (x, y) => longPressAt(x, y), offers: () => liveOffers, shopPanel, myShopHere, ownerPanel, input, decs: () => DECS, owned: () => myOwned(), netOffers: () => loadNetOffers() };
   renderer.setAnimationLoop(frame);
   setInterval(tickSlow, 1000);
-  handleEventLink(); handlePlayLink();
+  setupNeighbours(); handleArrive(); handleEventLink(); handlePlayLink();
 }
 
 // ---------- my character ----------
@@ -491,12 +495,18 @@ function setupInput() {
   });
   addEventListener('keyup', e => { input.keys.delete(e.code); if (e.code === 'KeyV') micUp(); });
   // joystick (walking)
-  const joy = $('joy'), knob = $('joyKnob'); let jid = null, jc = [0, 0];
-  joy.addEventListener('pointerdown', e => { jid = e.pointerId; joy.setPointerCapture(jid); const r = joy.getBoundingClientRect(); jc = [r.left + r.width / 2, r.top + r.height / 2]; move(e); });
-  const move = e => { if (e.pointerId !== jid) return; let dx = e.clientX - jc[0], dy = e.clientY - jc[1]; const L = Math.hypot(dx, dy), m = 60; input.joyFull = L > m * 1.15; if (L > m) { dx *= m / L; dy *= m / L; } knob.style.transform = `translate(${dx}px,${dy}px)`; knob.classList.toggle('run', input.joyFull); input.x = dx / m; input.y = -dy / m; };
-  joy.addEventListener('pointermove', move);
-  const up = e => { if (e.pointerId !== jid) return; jid = null; knob.style.transform = ''; knob.classList.remove('run'); input.joyFull = false; input.x = input.y = 0; };
-  joy.addEventListener('pointerup', up); joy.addEventListener('pointercancel', up);
+  // floating joystick, as in the big mobile games: put your left thumb down anywhere in the lower-left and the stick appears under it.
+  // A small dead zone stops drifting; speed follows how far you push; pushing past the ring runs
+  const joy = $('joy'), knob = $('joyKnob'), zone = $('joyZone'); let jid = null, jc = [0, 0];
+  const joyHome = () => { joy.style.left = joy.style.top = joy.style.bottom = ''; };
+  const start = e => { if (jid !== null) return; jid = e.pointerId; try { e.currentTarget.setPointerCapture(jid); } catch { } resumeAudio();
+    if (e.currentTarget === zone) { const r = joy.getBoundingClientRect(), hw = r.width / 2; const x = clamp(e.clientX, hw + 6, innerWidth * 0.5), y = clamp(e.clientY, hw + 60, innerHeight - hw - 6); joy.style.left = (x - hw) + 'px'; joy.style.top = (y - hw) + 'px'; joy.style.bottom = 'auto'; jc = [x, y]; }
+    else { const r = joy.getBoundingClientRect(); jc = [r.left + r.width / 2, r.top + r.height / 2]; }
+    joy.classList.add('on'); stopAuto(); move(e); };
+  const move = e => { if (e.pointerId !== jid) return; let dx = e.clientX - jc[0], dy = e.clientY - jc[1]; const L = Math.hypot(dx, dy), m = 56; input.joyFull = L > m * 1.3; if (L > m) { dx *= m / L; dy *= m / L; } knob.style.transform = `translate(${dx}px,${dy}px)`; knob.classList.toggle('run', input.joyFull);
+    const l = Math.min(1, L / m), dz = 0.14, k = l < dz ? 0 : Math.pow((l - dz) / (1 - dz), 1.25) / (l || 1); input.x = dx / m * k; input.y = -dy / m * k; };
+  const up = e => { if (e.pointerId !== jid) return; jid = null; knob.style.transform = ''; knob.classList.remove('run'); joy.classList.remove('on'); joyHome(); input.joyFull = false; input.x = input.y = 0; };
+  for (const el of [zone, joy]) { el.addEventListener('pointerdown', start); el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); }
   // camera drag / pinch / wheel on the canvas; in the sky view the same touches pan and zoom the map
   const cv = $('c'); const pts = new Map(); let downAt = null, moved = 0;
   let lpT = 0; const lpClear = () => { clearTimeout(lpT); lpT = 0; };
@@ -511,7 +521,7 @@ function setupInput() {
     }
     const dx = e.clientX - p[0], dy = e.clientY - p[1]; moved += Math.abs(dx) + Math.abs(dy);
     if (sky.on) skyPan(dx, dy);
-    else { cam.yaw -= dx * 0.006; cam.pitch = clamp(cam.pitch + dy * 0.004, me.room ? 0.05 : 0.08, 1.3); cam.lastDrag = performance.now(); }
+    else { const ks = 2.6 / Math.max(320, Math.min(innerWidth, innerHeight)); cam.yaw -= dx * ks; cam.pitch = clamp(cam.pitch + dy * ks * 0.7, me.room ? 0.05 : 0.08, 1.25); cam.lastDrag = performance.now(); }
     pts.set(e.pointerId, [e.clientX, e.clientY]);
   });
   const cup = e => { lpClear(); pts.delete(e.pointerId); if (sky.on && downAt && moved < 12 && performance.now() - downAt[2] < 600 && !pts.size) skyTap(e.clientX, e.clientY); downAt = null; };
@@ -551,7 +561,8 @@ function setupInput() {
   $('c').addEventListener('pointerdown', () => { document.body.classList.remove('drawer'); if (!$('chatBar').classList.contains('hidden') && !$('chatInput').value.trim()) closeChat(); });
   $('bSky').onclick = () => enterSky(); $('bRain').onclick = rainPanel; $('bEvent').onclick = eventPanel; $('bOffer').onclick = () => offerPanel(); $('bMission').onclick = missionPanel; $('bJob').onclick = jobPanel;
   $('bEat').onclick = eatBite; $('bAddShop').onclick = () => myShopHere();
-  $('wpX').onclick = () => { if (me.job) { endJob(); toast('ജോലി നിർത്തി'); } else clearWaypoint(); };
+  $('autoX').onclick = () => stopAuto();
+  $('wpX').onclick = () => { stopAuto(); if (me.job) { endJob(); toast('ജോലി നിർത്തി'); } else clearWaypoint(); };
   $('panel').addEventListener('pointerdown', e => { if (e.target === $('panel')) closePanel(); });
   $('chatSend').onclick = sendChat;
 }
@@ -579,7 +590,7 @@ function setupDrive() {
   cv.addEventListener('pointerdown', e => { e.preventDefault(); if (steerStyle !== 'wheel') { horn(); return; } downT = performance.now(); downXY = [e.clientX, e.clientY]; pid = e.pointerId; cv.setPointerCapture(pid); drive.held = true; const [cx, cy] = center(); last = Math.atan2(e.clientX - cx, -(e.clientY - cy)); startX = e.clientX; base = drive.ang; resumeAudio(); });
   cv.addEventListener('pointermove', e => {
     if (e.pointerId !== pid) return;
-    if (drive.grip === 'wheel') { const [cx, cy] = center(); const a = Math.atan2(e.clientX - cx, -(e.clientY - cy)); let d = a - last; if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; last = a; drive.ang = clamp(drive.ang + d, -drive.max, drive.max); }
+    if (drive.grip === 'wheel') { const [cx, cy] = center(); const a = Math.atan2(e.clientX - cx, -(e.clientY - cy)); if (Math.hypot(e.clientX - cx, e.clientY - cy) < cv.getBoundingClientRect().width * 0.16) { last = a; return; } let d = a - last; if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; last = a; drive.ang = clamp(drive.ang + d, -drive.max, drive.max); }
     else drive.ang = clamp(base + (e.clientX - startX) / 90 * drive.max, -drive.max, drive.max);
   });
   const up = e => { if (e.pointerId !== pid) return; pid = null; drive.held = false;
@@ -593,10 +604,10 @@ function steerInput(dt, kx, spd = 0) {
   if (!drive.held) {
     let tgt = 0; const bx = (input.sr ? 1 : 0) - (input.sl ? 1 : 0); const key = bx || (Math.abs(kx) > 0.1 ? Math.sign(kx) : 0);
     // ◀ ▶ and keys: a tap turns a little, holding turns more and more (like turning a real wheel hand over hand)
-    if (key) { if (key !== drive.dir) { drive.dir = key; drive.holdT = 0; } drive.holdT = Math.min(1, (drive.holdT || 0) + dt / 0.7); tgt = key * (0.3 + 0.7 * drive.holdT * drive.holdT); }
+    if (key) { if (key !== drive.dir) { drive.dir = key; drive.holdT = 0; } drive.holdT = Math.min(1, (drive.holdT || 0) + dt / 0.5); tgt = key * (0.42 + 0.58 * Math.pow(drive.holdT, 1.4)); }
     else { drive.dir = 0; drive.holdT = 0; if (steerStyle === 'tilt') tgt = input.tilt; }
     const want = tgt * drive.max; const back = Math.abs(want) < Math.abs(drive.ang) || Math.sign(want) !== Math.sign(drive.ang);
-    const rate = drive.max * (back ? 4.5 : 2.6 / (1 + spd / 14)) * dt; // turns in slower when fast, comes back to the middle quickly
+    const rate = drive.max * (back ? 6 : 3.8 / (1 + spd / 28)) * dt; // turns in slower when fast, comes back to the middle quickly
     drive.ang += clamp(want - drive.ang, -rate, rate);
   }
   return drive.ang / drive.max;
@@ -875,15 +886,48 @@ function sitDown(s) { me.sit = s; me.pos.set(s.x, 0, s.z); me.yaw = s.yaw; }
 function standUp() { if (!me.sit) return; const s = me.sit; me.sit = null; me.pos.x -= Math.sin(s.yaw) * 0.7; me.pos.z -= Math.cos(s.yaw) * 0.7; }
 
 
+// ================= NEIGHBOURING TOWNS: walk, drive or take the bus on to the next town =================
+let NEIGH = [], edgeR = 1e9;
+function setupNeighbours() {
+  const T = KTOWNS.find(k => k.id === town.id); NEIGH = [];
+  if (T) for (const id of T.near) { const o = KTOWNS.find(k => k.id === id); if (!o) continue; const c = Math.cos(T.at[1] * Math.PI / 180); const dx = (o.at[0] - T.at[0]) * 111320 * c, dz = -(o.at[1] - T.at[1]) * 110540; NEIGH.push({ id, ml: o.ml, ang: Math.atan2(dx, dz), km: Math.max(1, Math.round(Math.hypot(dx, dz) / 1000)) }); }
+  let m = 0; for (const r of W.roads) for (const [x, z] of r.gpts) m = Math.max(m, Math.hypot(x, z)); edgeR = Math.max(250, m * 0.72);
+  // each way out of town has its own edge: the far end of the roads that lead towards that town
+  for (const n of NEIGH) { let rm = 0; for (const r of W.roads) for (const [x, z] of r.gpts) { const a = Math.atan2(x, z); if (Math.abs(Math.atan2(Math.sin(a - n.ang), Math.cos(a - n.ang))) < 0.55) rm = Math.max(rm, Math.hypot(x, z)); } n.edge = Math.max(220, (rm || m) * 0.8); }
+  // the next towns show at the edge of the map view, in their real direction
+  if (sky.tags) for (const n of NEIGH) { const R = edgeR * 1.12; const p = { ml: '➜ ' + n.ml, x: Math.sin(n.ang) * R, z: Math.cos(n.ang) * R, town: n.id, km: n.km, pri: 2.5 }; const d = document.createElement('div'); d.className = 'stag next'; d.textContent = p.ml; d.onclick = e => { e.stopPropagation(); skyPick({ ...p, ml: n.ml }); }; $('skyTags').appendChild(d); sky.tags.push({ el: d, p, pri: 2.5 }); }
+}
+// at the edge of town, on the way to a neighbouring town: a small chip offers to go on there
+function edgeTown() {
+  const p = myXZ(), r = Math.hypot(p.x, p.z); if (!NEIGH.length) return null;
+  const a = Math.atan2(p.x, p.z); let best = null, bd = 0.6; for (const n of NEIGH) { const d = Math.abs(Math.atan2(Math.sin(a - n.ang), Math.cos(a - n.ang))); if (d < bd && r > n.edge) { bd = d; best = n; } }
+  return best;
+}
+function goTown(id) {
+  const n = KTOWNS.find(k => k.id === id); if (!n) return; const vt = me.veh ? me.veh.type : '';
+  if (sky.on) exitSky(); fade((vt ? '🛣️ ' : '🚌 ') + n.ml + '…', 1100, () => { location.href = location.pathname + '?town=' + id + '&go=1&from=' + town.id + (vt ? '&veh=' + vt : ''); });
+}
+// arriving from the town next door: you come in on its side of town, in the same vehicle you left in
+function handleArrive() {
+  const from = params.get('from'), vt = params.get('veh'); if (!from) return;
+  try { history.replaceState(null, '', location.pathname + '?town=' + town.id); } catch { }
+  const n = NEIGH.find(x => x.id === from); if (n) { const R = (n.edge || edgeR) * 0.95; const q = W.roadDist(Math.sin(n.ang) * R, Math.cos(n.ang) * R); if (q.road) { me.pos.set(q.cx, 0, q.cz); me.yaw = Math.atan2(-q.cx, -q.cz); collide(me.pos, 0.4); me.char?.position.copy(me.pos); cam.yaw = me.yaw + Math.PI; } }
+  if (vt && VEHICLES[vt]) setTimeout(() => spawnOwnVehicle(vt), 300);
+  if (n) setTimeout(() => toast(`${KTOWNS.find(k => k.id === from)?.ml || ''} ഭാഗത്ത് നിന്ന് എത്തി`), 900);
+}
+
 // ================= SKY VIEW: zoom out over the town, tap a place to go there =================
 const sky = { on: false, x: 0, z: 0, h: 520, fly: null, sel: null, tags: [] };
 function setupSky() {
   const box = $('skyTags'); box.innerHTML = '';
   // only the main places (bus stand, junctions, bridges, hospital, cinema, view point…), never shop names:
   // tap one and you fly straight down into it
-  const add = (p, cls) => { const d = document.createElement('div'); d.className = 'stag ' + cls; d.textContent = p.ml; d.onclick = e => { e.stopPropagation(); skyGo(p.x, p.z, p.ml); }; box.appendChild(d); sky.tags.push({ el: d, p, pri: cls === 'town' ? 3 : p.pri || 1 }); };
+  const add = (p, cls) => { const d = document.createElement('div'); d.className = 'stag ' + cls; d.textContent = p.ml; d.onclick = e => { e.stopPropagation(); skyPick(p); }; box.appendChild(d); sky.tags.push({ el: d, p, pri: cls === 'town' ? 3 : p.pri || 1 }); };
   const main = { bus: 3, depot: 2, cinema: 1, view: 2, civic: 2, big: 2, arch: 2, green: 1 };
   W.places.forEach(p => { if (main[p.kind]) add({ ml: p.ml.split('•')[0].trim(), x: p.x, z: p.z, id: p.id, pri: main[p.kind] }, 'big'); });
+  // ponds and paddy fields too, so you can pick one and go straight there
+  (W.country?.ponds || []).forEach(p => add({ ml: '🏞️ കുളം', x: p.x, z: p.z, free: 'pond', pri: 0.6 }, 'pond'));
+  (W.country?.fields || []).filter(f => f.c).slice(0, 8).forEach(f => add({ ml: '🌾 പാടം', x: f.c[0], z: f.c[1], free: 'field', pri: 0.5 }, 'field'));
   $('skyKerala').onclick = () => openKeralaMap({ current: town.id, home: homeId(), esc, onPick: id => { location.href = location.pathname + '?town=' + id + '&go=1'; } });
   $('skyClose').onclick = exitSky; $('skyMe').onclick = () => { const p = myXZ(); sky.x = p.x; sky.z = p.z; };
 }
@@ -904,24 +948,43 @@ const _ray = new THREE.Raycaster(), _ndc = new THREE.Vector2(), _plane = new THR
 function skyTap(cx, cy) {
   _ndc.set(cx / innerWidth * 2 - 1, -(cy / innerHeight) * 2 + 1); _ray.setFromCamera(_ndc, camera); if (!_ray.ray.intersectPlane(_plane, _hit)) return;
   let best = null, bd = sky.h * 0.06; for (const t of sky.tags) { const d = Math.hypot(t.p.x - _hit.x, t.p.z - _hit.z); if (d < bd) { bd = d; best = t.p; } }
-  skyPick(best || { ml: W.roadDist(_hit.x, _hit.z).road?.ml || 'ഈ സ്ഥലം', x: _hit.x, z: _hit.z });
+  if (best) { skyPick(best); return; }
+  const C = W.country, x = _hit.x, z = _hit.z;
+  const pond = C?.inPond?.(x, z, 14), field = !pond && C?.plotAt?.(x, z);
+  skyPick({ ml: pond ? '🏞️ കുളം' : field ? '🌾 പാടം' : W.inRiver(x, z) ? '🌊 ' + (W.rivers.find(r => r.segs.some(sg => { const k = clamp((x - sg.ax) * sg.dx + (z - sg.az) * sg.dz, 0, sg.L); return Math.hypot(sg.ax + sg.dx * k - x, sg.az + sg.dz * k - z) < r.hw; }))?.ml || 'പുഴയോരം') : W.roadDist(x, z).road?.ml || 'ഈ സ്ഥലം', x, z, free: pond ? 'pond' : field ? 'field' : 'spot' });
 }
 function skyPick(p) {
   sky.sel = p; const pop = $('skyPop'); const d = Math.hypot(p.x - myXZ().x, p.z - myXZ().z);
-  pop.innerHTML = `<b>${esc(p.ml)}</b><small>${fmtD(d)} ദൂരം</small><div><button id="spGo">ഇവിടെ ഇറങ്ങാം ⬇️</button><button id="spWay">വഴി കാണിക്കൂ 🧭</button>${p.id ? '' : '<button id="spMine">ഇവിടെ എന്റെ കട 🏪</button>'}</div>`;
+  if (p.town) { pop.innerHTML = `<b>➜ ${esc(p.ml)}</b><small>${p.km} കി.മീ അകലെ • അടുത്ത ടൗൺ</small><div><button id="spTown">അങ്ങോട്ട് പോകാം 🚌</button></div>`; pop.classList.remove('hidden'); $('spTown').onclick = () => goTown(p.town); return; }
+  const walk = !me.veh && !me.bus && d < 1500;
+  pop.innerHTML = `<b>${esc(p.ml)}</b><small>${fmtD(d)} ദൂരം</small><div><button id="spGo">ഇവിടെ എത്താം ⬇️</button>${walk ? '<button id="spWalk">നടന്ന് പോകാം 🚶</button>' : ''}<button id="spWay">വഴി കാണിക്കൂ 🧭</button>${p.id || p.free === 'pond' || p.free === 'field' ? '' : '<button id="spMine">ഇവിടെ എന്റെ കട 🏪</button>'}</div>`;
   pop.classList.remove('hidden');
-  $('spGo').onclick = () => skyGo(p.x, p.z, p.ml); $('spWay').onclick = () => { setWaypoint(p.x, p.z, p.ml); exitSky(); };
+  $('spGo').onclick = () => skyGo(p.x, p.z, p.ml, !p.id); $('spWay').onclick = () => { setWaypoint(p.x, p.z, p.ml); exitSky(); };
+  const sw = $('spWalk'); if (sw) sw.onclick = () => { $('skyPop').classList.add('hidden'); exitSky(); startAuto(p.x, p.z, p.ml); };
   const sm = $('spMine'); if (sm) sm.onclick = () => myShopHere(p.x, p.z);
 }
+// walk by yourself to a spot picked on the map; touching the joystick (or ✕) stops it. If the way is blocked it hops you there
+function startAuto(x, z, name) { me.auto = { x, z, name, t: 0, best: 1e9, stuck: 0 }; setWaypoint(x, z, name); $('autoHud').classList.remove('hidden'); cam.lastDrag = 0; }
+function stopAuto() { if (!me.auto) return; me.auto = null; $('autoHud').classList.add('hidden'); clearWaypoint(); }
+// put you exactly on a spot you picked (next to the pond, in the field…), never in the water or inside a wall
+function landAt(x, z, name) {
+  if (me.room) dropRoom(); if (me.bus) leaveBus();
+  if (me.veh) { const rp = roadPlace(x, z, me.veh.yaw) || { x, z, yaw: me.veh.yaw }; Object.assign(me.veh, { x: rp.x, z: rp.z, yaw: rp.yaw, speed: 0 }); placeVeh(me.veh); cam.yaw = rp.yaw + Math.PI; return; }
+  const q = W.roadDist(x, z); let px = x, pz = z; const wet = (a, b) => blockedByWater(a, b) || W.country?.inPond?.(a, b, 0.6);
+  if (wet(px, pz)) { const dx = q.cx - px, dz = q.cz - pz, L = Math.hypot(dx, dz) || 1; for (let k = 0; k < 400 && wet(px, pz); k++) { px += dx / L * 0.8; pz += dz / L * 0.8; } }
+  me.pos.set(px, 0, pz); collide(me.pos, 0.4); const fx = x - me.pos.x, fz = z - me.pos.z; me.yaw = Math.hypot(fx, fz) > 0.5 ? Math.atan2(fx, fz) : me.yaw; cam.yaw = me.yaw + Math.PI; me.char?.position.copy(me.pos);
+  if (name) toast(name + ' എത്തി');
+}
 // fly down to the place, then stand by the road in front of it (or park your vehicle there)
-function skyGo(x, z, name) {
-  $('skyPop').classList.add('hidden'); sky.fly = { t: 0, x0: sky.x, z0: sky.z, h0: sky.h, x, z, name };
+function skyGo(x, z, name, exact) {
+  $('skyPop').classList.add('hidden'); sky.fly = { t: 0, x0: sky.x, z0: sky.z, h0: sky.h, x, z, name, exact };
 }
 function skyFlyStep(dt) {
   const f = sky.fly; f.t = Math.min(1, f.t + dt / 1.6); const e = f.t * f.t * (3 - 2 * f.t);
   sky.x = f.x0 + (f.x - f.x0) * e; sky.z = f.z0 + (f.z - f.z0) * e; sky.h = f.h0 + (30 - f.h0) * e;
   if (f.t >= 1) {
     sky.fly = null; exitSky();
+    if (f.exact && !me.veh) { landAt(f.x, f.z, f.name); return; }
     if (me.veh) { const rp = roadPlace(f.x, f.z, me.veh.yaw) || { x: f.x, z: f.z, yaw: me.veh.yaw }; Object.assign(me.veh, { x: rp.x, z: rp.z, yaw: rp.yaw, speed: 0 }); placeVeh(me.veh); cam.yaw = rp.yaw + Math.PI; }
     else if (me.bus) { leaveBus(); }
     if (!me.veh) { const q = W.roadDist(f.x, f.z); const dx = f.x - q.cx, dz = f.z - q.cz, L = Math.hypot(dx, dz) || 1; const k = q.road ? Math.min(L, q.road.hw + 2.5) : 0; me.pos.set(q.cx + dx / L * k, 0, q.cz + dz / L * k); collide(me.pos, 0.4); me.yaw = Math.atan2(dx, dz); cam.yaw = me.yaw + Math.PI; }
@@ -1313,6 +1376,8 @@ function busPanel() {
   const dests = [['busstand', 'മണ്ണാർക്കാട് ബസ് സ്റ്റാൻഡ്'], ['ksrtc', 'കെഎസ്ആർടിസി ഡിപ്പോ'], ['shivasakthi', 'ശിവശക്തി സിനിമാസ്'], ['capital', 'കോടതിപ്പടി'], ['kfc', 'കുന്തിപ്പുഴ പാലം'], ['mes', 'എം ഇ എസ് കല്ലടി കോളേജ്'], ['gmart', 'നന്ദിലത്ത് ജി-മാർട്ട്'], ['viewpoint', 'നോട്ടമല വ്യൂ പോയിന്റ്']].filter(([id]) => W.places.some(p => p.id === id));
   openPanel(`<h2>🚌 ബസ് യാത്ര</h2><p class="muted">റോഡിലൂടെ പോകുന്ന ബസ്സിന്റെ അടുത്ത് ചെന്നാൽ നേരിട്ട് കയറാം (10 കോയിൻ). അല്ലെങ്കിൽ ടിക്കറ്റ് എടുത്ത് നേരെ എത്താം:</p><div class="list">${dests.map(([id, n]) => `<button data-d="${id}"><span>${n}</span><b style="color:var(--acc)">25</b></button>`).join('')}</div>`);
   $('panelBody').querySelectorAll('[data-d]').forEach(b => b.onclick = () => { if (!payCash(25)) return; updateCoins(); closePanel(); travelTo(b.dataset.d); });
+  if (NEIGH.length) { const h = document.createElement('div'); h.innerHTML = `<h3>🛣️ അടുത്ത ടൗണുകളിലേക്ക്</h3><div class="list">${NEIGH.map(n => `<button data-t="${n.id}"><span>${esc(n.ml)} <small class="muted">${n.km} കി.മീ</small></span><b style="color:var(--acc)">40</b></button>`).join('')}</div>`; $('panelBody').appendChild(h);
+    h.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { if (!payCash(40)) return; updateCoins(); closePanel(); goTown(b.dataset.t); }); }
 }
 function vehButton() {
   if (me.bus) { leaveBus(); return; }
@@ -1330,7 +1395,7 @@ function vehButton() {
 let ring = null, arrow = null;
 function racePanel() {
   if (me.race) { endRace(false); toast('റേസ് നിർത്തി'); return; }
-  openPanel(`<h2>🏁 റേസ്</h2><p class="muted">യഥാർത്ഥ റോഡുകളിലൂടെ. ജയിച്ചാൽ കോയിനും നാടിന് പോയിന്റും.</p><div class="list">${town.races.map(r => { const b = +localStorage.getItem('nv_best_' + r.id) || 0; return `<button data-r="${r.id}"><span>${esc(r.ml)}</span><small class="muted">${b ? 'മികച്ചത് ' + b.toFixed(1) + 's' : 'പുതിയത്'}</small></button>`; }).join('')}</div>`);
+  openPanel(`<h2>🏁 റേസ്</h2><p class="muted">ടൗണിലെ റോഡുകളിലൂടെ. ജയിച്ചാൽ കോയിനും നാടിന് പോയിന്റും.</p><div class="list">${town.races.map(r => { const b = +localStorage.getItem('nv_best_' + r.id) || 0; return `<button data-r="${r.id}"><span>${esc(r.ml)}</span><small class="muted">${b ? 'മികച്ചത് ' + b.toFixed(1) + 's' : 'പുതിയത്'}</small></button>`; }).join('')}</div>`);
   $('panelBody').querySelectorAll('[data-r]').forEach(b => b.onclick = () => { closePanel(); startRace(town.races.find(r => r.id === b.dataset.r)); });
 }
 function startRace(r) {
@@ -1482,7 +1547,7 @@ function drawDial(v, spec, rev) {
   g.fillStyle = 'rgba(255,255,255,.15)'; g.fillRect(-22, 30, 44, 4); g.fillStyle = (v.rpm || 0) > 0.9 ? '#ef476f' : '#06d6a0'; g.fillRect(-22, 30, 44 * (v.rpm || 0), 4);
   g.restore();
 }
-const LATG = { car: 7, jeep: 6, bus: 3.4, auto: 4.2, bike: 7.5 }; // most sideways pull (m/s²) each vehicle takes in a bend
+const LATG = { car: 10, jeep: 9, bus: 5, auto: 6, bike: 10.5 }; // most sideways pull (m/s²) each vehicle takes in a bend
 const HANDLE = { car: { wb: 2.6, a: 0.62 }, jeep: { wb: 2.5, a: 0.6 }, bus: { wb: 6.2, a: 0.62 }, auto: { wb: 1.9, a: 0.7 }, bike: { wb: 1.35, a: 0.55 } };
 // D/R gear: switch only when (nearly) stopped, like a real vehicle. Keyboard: R
 function toggleGear() {
@@ -1495,11 +1560,11 @@ function driveStep(v, inp, dt, ix, iy) {
   const spec = VEHICLES[v.type]; const frozen = me.race?.frozen; const H = HANDLE[v.type] || HANDLE.car;
   const sUser = steerInput(dt, ix, Math.abs(v.speed)); const userSteering = drive.held || Math.abs(ix) > 0.1 || input.sl || input.sr || (steerStyle === 'tilt' && Math.abs(input.tilt) > 0.08);
   // after you let go, the help comes in slowly over most of a second, so the car never jerks out of your hands
-  v.offT = userSteering ? 0 : Math.min(2, (v.offT || 0) + dt); const handsOff = driveMode === 'auto' ? Math.min(1, v.offT / 0.35) : clamp((v.offT - 0.25) / 0.8, 0, 1);
+  v.offT = userSteering ? 0 : Math.min(2, (v.offT || 0) + dt); const handsOff = driveMode === 'auto' ? Math.min(1, v.offT / 0.35) : clamp((v.offT - 0.8) / 0.9, 0, 1);
   const as = driveMode !== 'manual' && Math.abs(v.speed) > 1.2 && v.speed > 0 ? assistSteer(v, dt) : null;
   let s = sUser;
   // lane help: only when your hands are off and you're already going along the road, so it never fights you
-  if (as && handsOff > 0 && (driveMode === 'auto' || Math.abs(as.err) < 0.45)) { const k = driveMode === 'auto' ? 1 : 0.55; s = sUser + (as.s * k - sUser) * handsOff; drive.ang += (s * drive.max - drive.ang) * Math.min(1, dt * 4); }
+  if (as && handsOff > 0 && (driveMode === 'auto' || Math.abs(as.err) < 0.3)) { const k = driveMode === 'auto' ? 1 : 0.55; s = sUser + (as.s * k - sUser) * handsOff; drive.ang += (s * drive.max - drive.ang) * Math.min(1, dt * 4); }
   // pedals: brake always brings you to a stop and holds you there; the D/R gear decides which way the accelerator drives
   let gas = iy > 0.1 ? iy : 0, brk = iy < -0.1 ? -iy : 0; if (inp.brake) brk = 1; const R = v.dir === -1;
   // pull over: steer to the left edge, slow down, stop, then get out
@@ -1966,11 +2031,20 @@ function frame() {
       else { me.char.position.set(me.sit.x, me.sit.y ?? 0, me.sit.z); me.char.rotation.y = me.sit.yaw; animateCharacter(me.char, 0, 0, true, t); }
     }
     if (!me.sit) {
-      const len = Math.min(1, Math.hypot(ix, iy));
+      let len = Math.min(1, Math.hypot(ix, iy)); me.walkLen = len; me.walkFwd = len > 0.05 ? iy / len : 0;
+      if (me.auto && (len > 0.15 || R)) stopAuto();
+      let autoDir = null;
+      if (me.auto && len <= 0.15) { // walking by itself to the spot you picked on the map
+        const a = me.auto, dx = a.x - me.pos.x, dz = a.z - me.pos.z, D = Math.hypot(dx, dz);
+        if (D < 2.2) { const nm = a.name; stopAuto(); toast((nm || 'സ്ഥലം') + ' എത്തി'); }
+        else { autoDir = new THREE.Vector3(dx / D, 0, dz / D); len = 1; me.walkLen = 1; me.walkFwd = 1; a.t += dt; if (a.t > 1.2) { if (a.best - D < 1) { a.stuck += a.t; } else { a.stuck = 0; a.best = D; } a.t = 0; }
+          $('autoTxt').textContent = `🚶 ${a.name || ''} • ${fmtD(D)}`;
+          if (a.stuck > 2.4) { const nm = a.name, tx = a.x, tz = a.z; stopAuto(); fade('🚶 ' + (nm || ''), 700, () => landAt(tx, tz, nm)); } }
+      }
       if (len > 0.05) {
         const camF = new THREE.Vector3(-Math.sin(cam.yaw), 0, -Math.cos(cam.yaw)), camR = new THREE.Vector3(-camF.z, 0, camF.x);
-        const dir = camF.multiplyScalar(iy).add(camR.multiplyScalar(ix)).normalize();
-        const run = inp.run && !R; spd = (run ? (me.energy > 1 ? 9.5 : 6.8) : R ? 2.2 : 4.6) * len; if (run) me.energy = Math.max(0, me.energy - dt * 3); if (!R && W.country?.plotAt(me.pos.x, me.pos.z)) spd *= 0.65; // wading through the paddy is slower than the bund
+        const dir = autoDir || camF.multiplyScalar(iy).add(camR.multiplyScalar(ix)).normalize();
+        const run = (inp.run || autoDir) && !R; spd = (run ? (me.energy > 1 || autoDir ? 9.5 : 6.8) : R ? 2.2 : 4.6) * len; if (autoDir) me.energy = Math.min(100, me.energy + dt * 3); if (run) me.energy = Math.max(0, me.energy - dt * 3); if (!R && W.country?.plotAt(me.pos.x, me.pos.z)) spd *= 0.65; // wading through the paddy is slower than the bund
         const nx = me.pos.x + dir.x * spd * dt, nz = me.pos.z + dir.z * spd * dt;
         if (R || !blockedByWater(nx, nz)) { me.pos.x = nx; me.pos.z = nz; }
         me.yaw = lerpA(me.yaw, Math.atan2(dir.x, dir.z), Math.min(1, dt * 12));
@@ -2008,7 +2082,14 @@ function frame() {
     const target = me.veh ? me.veh.mesh.position : me.bus ? me.bus.pos : me.pos;
     // chase camera: swings round behind you a moment after a bend, pulls back a little as you speed up
     const vsp = me.veh ? Math.abs(me.veh.speed) : 0;
-    if ((me.veh || me.bus) && now - cam.lastDrag > 1500) { const behind = (me.veh ? me.veh.yaw + (me.veh.speed < -0.5 ? Math.PI : 0) : me.yaw) + Math.PI; cam.yaw = lerpA(cam.yaw, behind, Math.min(1, dt * (me.veh ? 2.6 + vsp * 0.04 : 2.2))); }
+    // after you look around with a finger, the camera eases back behind you by itself
+    const sinceDrag = now - cam.lastDrag;
+    if ((me.veh || me.bus) && sinceDrag > 900) { const moving = !me.veh || Math.abs(me.veh.speed) > 0.6; const behind = (me.veh ? me.veh.yaw + (me.veh.speed < -0.5 ? Math.PI : 0) : me.yaw) + Math.PI; const ease = Math.min(1, (sinceDrag - 900) / 800);
+      if (moving) cam.yaw = lerpA(cam.yaw, behind, Math.min(1, dt * ease * (me.veh ? 3.2 + vsp * 0.08 : 2.2))); }
+    else if (!me.veh && !me.bus && !me.room && !me.sit && sinceDrag > 1200 && me.walkLen > 0.2 && me.walkFwd > -0.35) {
+      // walking: like the big third-person games, the camera slowly swings round behind the way you are walking (never while you walk towards it)
+      cam.yaw = lerpA(cam.yaw, me.yaw + Math.PI, Math.min(1, dt * 1.1 * me.walkLen * clamp(me.walkFwd + 0.15, 0, 1) * Math.min(1, (sinceDrag - 1200) / 1000)));
+    }
     const dist = me.room ? cam.dist : me.bus ? Math.max(cam.dist, 16) : me.veh ? Math.max(cam.dist, me.veh.type === 'bus' ? 17 : 8) + vsp * 0.1 : cam.dist;
     const fovT = me.veh ? 60 + Math.min(14, vsp * 0.4) : 60; if (Math.abs(camera.fov - fovT) > 0.2) { camera.fov += (fovT - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix(); }
     const eye = me.room ? 1.45 : 1.6; const pitch = me.room ? Math.min(cam.pitch, 0.6) : cam.pitch;
@@ -2126,7 +2207,7 @@ function updateSlap(dt, t) {
 function updatePrompt() {
   const pb = $('promptBtn'); let show = null;
   if (sky.on) { $('prompt').classList.add('hidden'); return; }
-  if (me.bus) show = ['ബസ്സിൽ നിന്ന് ഇറങ്ങാം', leaveBus];
+  if (me.bus) show = ['🚏 ഇറങ്ങാം', leaveBus];
   else if (me.room) {
     const R = me.room.room, p = me.pos; let best = null, bd = 1e9;
     { // walking back out through the doorway leaves the shop (once you have been inside, so you don't bounce straight out)
@@ -2134,11 +2215,11 @@ function updatePrompt() {
     }
     for (const s of R.spots) { const d = Math.hypot(s.x - p.x, s.z - p.z); if (d < s.r && d < bd) { bd = d; best = s; } }
     let seat = null; if (!best && !me.sit) for (const s of R.seats) if (Math.hypot(s.x - p.x, s.z - p.z) < 0.9) { seat = s; break; }
-    if (me.sit) show = ['എഴുന്നേൽക്കാം', standUp];
-    else if (best?.kind === 'door') show = ['പുറത്തിറങ്ങാം 🚪', leaveShop];
-    else if (best?.kind === 'counter') show = [`കൗണ്ടർ: ${me.room.shop.ml}`, () => shopPanel(me.room.shop)];
-    else if (best?.kind === 'item') { const it = best.item; show = [`${it[0]} • ${it[1] ? it[1] + ' കോയിൻ' : 'ഫ്രീ'}`, () => buy(me.room.shop, it)]; }
-    else if (seat) show = ['ഇരിക്കാം 🪑', () => sitDown(seat)];
+    if (me.sit) show = ['🧍 എഴുന്നേൽക്കാം', standUp];
+    else if (best?.kind === 'door') show = ['🚪 പുറത്തേക്ക്', leaveShop];
+    else if (best?.kind === 'counter') show = ['🛎️ കൗണ്ടർ', () => shopPanel(me.room.shop)];
+    else if (best?.kind === 'item') { const it = best.item; show = [`${it[0]} • ${it[1] ? '🪙' + it[1] : 'ഫ്രീ'}`, () => buy(me.room.shop, it)]; }
+    else if (seat) show = ['🪑 ഇരിക്കാം', () => sitDown(seat)];
   } else if (!me.veh) {
     let best = null, bd = 4.5; for (const s of W.shops) { const d = Math.hypot(s.x - me.pos.x, s.z - me.pos.z); if (d < bd) { bd = d; best = s; } }
     nearShop = best;
@@ -2147,15 +2228,17 @@ function updatePrompt() {
     const sp = W.sport || {}; const at = (sp.atms || []).some(a => Math.hypot(a.x - me.pos.x, a.z - me.pos.z) < 3.2);
     const cl = sp.club && Math.hypot(sp.club.x - me.pos.x, sp.club.z - me.pos.z) < 6.5;
     const gr = sp.ground && inGround(me.pos, 6);
-    if (at) show = ['🏧 ATM: ക്യാഷ് എടുക്കാം', useATM];
-    else if (cl) show = ['🎯 ക്യാരംസ് കളിക്കാം (2 / 4 പേർ)', () => playArena('carrom')];
-    else if (gr) show = ['⚽ ഫുട്ബോൾ കളിക്കാം (5s / 7s / 11s)', () => playArena('football')];
-    else if (best) show = [CATS[catOf(best)].room ? `ഉള്ളിൽ കയറാം: ${best.ml} 🚪` : best.ml, () => CATS[catOf(best)].room ? enterShop(best) : shopPanel(best)];
-    else if (stand) show = [`🎫 ${stand.ml}: ടിക്കറ്റ് എടുക്കാം`, busPanel];
-    else if (v) show = [`${({auto:'ഓട്ടോയിൽ',car:'കാറിൽ',bike:'ബൈക്കിൽ',jeep:'ജീപ്പിൽ',bus:'ബസ്സിൽ'})[v.type] || VEHICLES[v.type].ml} കയറാം`, () => enterVehicle(v)];
-    else if (bus) show = [`${bus.name} ബസ്സിൽ കയറാം (10)`, () => boardBus(bus)];
+    if (at) show = ['🏧 ATM', useATM];
+    else if (cl) show = ['🎯 ക്യാരംസ്', () => playArena('carrom')];
+    else if (gr) show = ['⚽ ഫുട്ബോൾ', () => playArena('football')];
+    else if (best) show = [CATS[catOf(best)].room ? `🚪 ${best.ml}` : `🏪 ${best.ml}`, () => CATS[catOf(best)].room ? enterShop(best) : shopPanel(best)];
+    else if (stand) show = ['🎫 ബസ് ടിക്കറ്റ്', busPanel];
+    else if (v) show = [`${({auto:'🛺',car:'🚗',bike:'🏍️',jeep:'🚙',bus:'🚌'})[v.type] || '🚗'} കയറാം`, () => enterVehicle(v)];
+    else if (bus) show = ['🚌 ബസ്സിൽ കയറാം',  () => boardBus(bus)];
     const vp = W.places.find(pl => pl.id === 'viewpoint'); if (vp && Math.hypot(vp.x - me.pos.x, vp.z - me.pos.z) < 40) mission('view');
   }
+  let goChip = false; if (!show && !me.room && !me.bus) { const nt = edgeTown(); if (nt) { show = [`➜ ${nt.ml} • ${nt.km} കി.മീ`, () => goTown(nt.id)]; goChip = true; } }
+  $('prompt').classList.toggle('go', goChip);
   if (show) { pb.textContent = show[0]; pb.onclick = show[1]; $('prompt').classList.remove('hidden'); } else $('prompt').classList.add('hidden');
   const p = myXZ(); let place = null, pd = 45; for (const pl of W.places) { const d = Math.hypot(pl.x - p.x, pl.z - p.z); if (d < pd) { pd = d; place = pl; } }
   const q = me.room ? null : W.roadDist(p.x, p.z); $('hPlace').textContent = me.room ? me.room.shop.ml : place ? place.ml : (q.d < 8 && q.road ? q.road.ml : town.ml);

@@ -2,7 +2,7 @@
 <html lang="ml">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,minimum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0b1530">
 <title>നാട്ടുവഴി — നമ്മുടെ നാട്, നമ്മുടെ ഗെയിം</title>
 <meta name="claude:search" content="A 3D low-poly browser game set in a Kerala town, Mannarkkad. You walk, drive cars, autos and bikes, ride buses, race through town checkpoints, enter local shops to buy with in-game coins and give 1 to 5 stars. Malayalam interface, works on phone and computer. Open-world town driving game.">
@@ -72,7 +72,7 @@
         <li>🎤 അമർത്തിപ്പിടിച്ചാൽ അടുത്തുള്ളവർ നിങ്ങളെ കേൾക്കും.</li>
         <li>🏁 റേസ്, 🚌 ബസ് യാത്ര, 💬 ചാറ്റ്.</li>
       </ul>
-      <div class="muted small credit">യഥാർത്ഥ മണ്ണാർക്കാടിന്റെ റോഡുകളും സ്ഥലങ്ങളും ആധാരമാക്കി. ഗെയിമിലെ കോയിൻ ഗെയിമിനുള്ളിൽ മാത്രം. <span class="am">ക്രിയേറ്റർ കേരള</span></div>
+      <div class="muted small credit">ഗെയിമിലെ കോയിൻ ഗെയിമിനുള്ളിൽ മാത്രം. <span class="am">ക്രിയേറ്റർ കേരള</span></div>
     </section>
   </div>
 </div>
@@ -106,6 +106,7 @@
   <div id="prompt" class="hidden"><button id="promptBtn"></button></div>
   <div id="chatLog"></div>
   <div id="chatBar" class="hidden"><div id="quick" class="chips"></div><div class="chatIn"><input id="chatInput" maxlength="120" placeholder="എന്തെങ്കിലും പറയൂ…"><button id="chatSend">അയക്കുക</button></div></div>
+  <div id="joyZone"></div>
   <div id="joy"><div id="joyKnob"></div></div>
   <div id="drive">
     <div class="dtop"><button id="bSteer" class="mode">◀▶ ബട്ടൺ</button><button id="bMode" class="mode">🅰️ സഹായം</button></div>
@@ -123,6 +124,7 @@
   <button id="bSlap" class="hidden">👋 തമാശ അടി</button>
   <button id="bExitRoom" aria-label="കടയിൽ നിന്ന് പുറത്തിറങ്ങാം">🚪 പുറത്തിറങ്ങാം</button>
   <div id="offerToast" class="hidden"></div>
+  <div id="autoHud" class="hidden"><span id="autoTxt"></span><button id="autoX">നിർത്തൂ ✕</button></div>
   <div id="wpHud" class="hidden"><span id="wpTxt"></span><button id="wpX">✕</button></div>
   <div id="jobHud" class="hidden"></div>
   <div id="rbtns">

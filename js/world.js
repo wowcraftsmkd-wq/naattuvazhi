@@ -788,7 +788,7 @@ export const VEHICLES = {
   bus: { ml: 'ബസ്', maxF: 21, maxR: 4, acc: 4.5, brake: 13, turn: 0.95, r: 1.5, seat: [-0.75, 1.25, 4.35], len: 11, sound: 'bus', long: [-4.2, -1.4, 1.4, 4.2] },
 };
 // how each vehicle is steered: a steering wheel (car, jeep, bus) or a handlebar (auto, bike)
-export const STEER = { car: { grip: 'wheel', max: 2.6 }, jeep: { grip: 'wheel', max: 2.6 }, bus: { grip: 'wheel', max: 3.6 }, auto: { grip: 'bar', max: 0.6 }, bike: { grip: 'bar', max: 0.55 } };
+export const STEER = { car: { grip: 'wheel', max: 1.9 }, jeep: { grip: 'wheel', max: 1.9 }, bus: { grip: 'wheel', max: 2.6 }, auto: { grip: 'bar', max: 0.6 }, bike: { grip: 'bar', max: 0.55 } };
 export function makeVehicle(type, color) {
   if (type === 'bus') {
     const g = makeBus([color || '#0077b6', '#ffffff'], 'മണ്ണാർക്കാട്'); g.userData.wheels = []; g.userData.front = [];

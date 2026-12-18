@@ -329,3 +329,20 @@ body.inroom #bMore, body.inroom #bVeh, body.inroom #bHorn { display: none !impor
 #kmap .kmPop div { display: flex; gap: 8px; margin-top: 8px; } #kmap .kmGo { flex: 1; background: var(--acc); color: #1a1300; border-radius: 12px; padding: 12px; font-size: 16px; font-weight: 700; } #kmap .kmGo:disabled { opacity: .6; }
 #kmap .kmNo { background: rgba(255,255,255,.1); border-radius: 12px; padding: 12px 16px; }
 .towns div.map { border-style: dashed; border-color: #7ee0a3; color: #b9f0cf; }
+
+/* nothing on the page zooms: only the game camera does */
+:where(button, a, input, select, label, #hud div, #hud span, #hud b, #panel div, #panel p) { touch-action: pan-x pan-y; }
+#joyZone { position: absolute; left: 0; bottom: 0; width: 46vw; height: 52vh; pointer-events: auto; touch-action: none; }
+body.driving #joyZone, body.inArena #joyZone, body.sky #joyZone { display: none; }
+#joy { pointer-events: none; transition: opacity .25s; opacity: .55; }
+#joy.on { opacity: 1; transition: none; }
+@media (hover: hover) and (pointer: fine) { #joyZone { display: none; } }
+/* nearby action: a small one-line chip, never a big banner */
+#prompt { bottom: calc(150px + env(safe-area-inset-bottom)); max-width: 62vw; }
+#promptBtn { font-size: 14px; font-weight: 700; padding: 6px 14px 5px; max-width: 62vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 3px 10px rgba(0,0,0,.3); animation: chipIn .25s ease-out; }
+@keyframes chipIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+body.driving #prompt.go { display: block !important; bottom: auto; top: calc(64px + env(safe-area-inset-top)); }
+.stag.pond { background: rgba(20,90,140,.85); cursor: pointer; } .stag.field { background: rgba(60,110,30,.85); cursor: pointer; }
+.stag.next { background: #ffc93c; color: #1a1a1a; font-weight: 800; font-size: 13px; padding: 3px 10px; cursor: pointer; }
+#autoHud { position: absolute; left: 50%; top: calc(64px + env(safe-area-inset-top)); transform: translateX(-50%); background: rgba(8,14,32,.8); border-radius: 99px; padding: 4px 6px 4px 12px; font-size: 13px; display: flex; gap: 8px; align-items: center; pointer-events: auto; }
+#autoHud button { background: rgba(255,255,255,.15); border-radius: 99px; padding: 3px 9px; font-size: 13px; }

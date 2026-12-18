@@ -115,6 +115,7 @@ export function buildCountryside(scene, W, { R, overlaps, occ, bigPlots, quality
     if (used >= CAP) break; const cells = g.slice(0, CAP - used); used += cells.length;
     const stage = STAGES[out.fields.length % STAGES.length];
     const f = { stage, cells: [], birds: [] }; out.fields.push(f);
+    f.c = [cells.reduce((a, c) => a + c[0], 0) / cells.length * CELL + CELL / 2, cells.reduce((a, c) => a + c[1], 0) / cells.length * CELL + CELL / 2];
     for (const [i, j] of cells) {
       const plots = [];
       for (let p = 0; p < 9; p++) {
