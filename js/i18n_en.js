@@ -1139,4 +1139,6 @@ export const EN = {
   "{0} കോയിൻ": "{0} coins",
   "പോയിന്റ്": "points",
   "കോയിൻ": "coins",
+  "🎤 10 മീറ്ററിനുള്ളിൽ ആരുമില്ല. അടുത്ത് ചെന്ന് സംസാരിക്കൂ": "🎤 No one within 10 metres. Go closer to talk",
+  "🎤 അമർത്തിപ്പിടിച്ചാൽ 10 മീറ്ററിനുള്ളിലുള്ളവർ നിങ്ങളെ കേൾക്കും.": "🎤 Hold it and players within 10 metres hear you.",
 };

@@ -304,7 +304,7 @@ async function startGame(townId) {
   connectNet();
   Net.fetchRatings(town.id).then(r => ratings = r);
   addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
-  window.__nv = { ctl: { skyPick, startAuto, stopAuto, landAt, edgeTown, neigh: () => NEIGH, edge: () => edgeR, input, drive, steerInput, setSteerStyle }, slapT: { pid: () => ACC.pid, onRemoteSlap, doSlap, slapTarget, addRemote, myState, updateSlap }, useATM, playArena, inGround, updatePrompt, me, W, vehicles, npcs, remotes, cam, sky, enterShop, leaveShop, buy, openSky: () => enterSky(), skyGo, setWaypoint, startJob, joinEvent, eatBite, drive, lp: (x, y) => longPressAt(x, y), offers: () => liveOffers, shopPanel, myShopHere, ownerPanel, input, decs: () => DECS, owned: () => myOwned(), netOffers: () => loadNetOffers() };
+  window.__nv = { voiceT: { voices, voiceNearby, nearCount, setNet: n => { net = n; } }, ctl: { skyPick, startAuto, stopAuto, landAt, edgeTown, neigh: () => NEIGH, edge: () => edgeR, input, drive, steerInput, setSteerStyle }, slapT: { pid: () => ACC.pid, onRemoteSlap, doSlap, slapTarget, addRemote, myState, updateSlap }, useATM, playArena, inGround, updatePrompt, me, W, vehicles, npcs, remotes, cam, sky, enterShop, leaveShop, buy, openSky: () => enterSky(), skyGo, setWaypoint, startJob, joinEvent, eatBite, drive, lp: (x, y) => longPressAt(x, y), offers: () => liveOffers, shopPanel, myShopHere, ownerPanel, input, decs: () => DECS, owned: () => myOwned(), netOffers: () => loadNetOffers() };
   renderer.setAnimationLoop(frame);
   setInterval(tickSlow, 1000);
   for (const x of [...W.shops, ...W.places]) learn(x.ml, x.en);
@@ -1799,7 +1799,7 @@ async function connectNet() {
     onProfile(p) { const r = remotes.get(p.pid); if (r && p.photo) setRemotePhoto(r, p.photo); },
     onProfileRequest(send) { send(myProfileMsg()); },
     onLeave(pid) { const r = remotes.get(pid); if (r && r.via === 'p2p') r.seen = performance.now() - 4000; },
-    onStream(stream, getPid) { const a = new Audio(); a.srcObject = stream; a.autoplay = true; a.playsInline = true; a.play().catch(() => { }); voices.push({ a, getPid }); },
+    onStream(stream, getPid) { const old = voices.find(v => v.id === stream.id); if (old) { old.a.srcObject = stream; old.a.play().catch(() => { }); return; } const a = new Audio(); a.srcObject = stream; a.autoplay = true; a.playsInline = true; a.volume = 0; a.play().catch(() => { }); voices.push({ a, getPid, id: stream.id }); },
   }, mySec);
   setInterval(() => net.state(myState()), 100);
   setTimeout(() => net.profile(myProfileMsg()), 3000);
@@ -1809,6 +1809,11 @@ function setRemotePhoto(r, photo) {
   if (r.look?.face) withFace(photo, () => { r.lookKey = ''; });
 }
 const voices = [];
+const HEAR = 10; // metres: how far a voice carries
+// every second: link my microphone only to the players near me (a little further than 10 m, so a voice is ready as they walk up)
+let voiceT = 0;
+function voiceNearby() { if (!net?.voiceNear) return; const mp = myXZ(), myRoom = me.room?.shop.id || 0, s = new Set(); for (const [pid, r] of remotes) { if ((r.room || 0) !== myRoom) continue; const d = Math.hypot(r.group.position.x - mp.x, r.group.position.z - mp.z); if (d < (r.vlink ? 30 : 22)) { s.add(pid); r.vlink = true; } else r.vlink = false; } net.voiceNear(s); }
+const nearCount = () => { const mp = myXZ(), myRoom = me.room?.shop.id || 0; let n = 0; for (const r of remotes.values()) if ((r.room || 0) === myRoom && Math.hypot(r.group.position.x - mp.x, r.group.position.z - mp.z) < HEAR) n++; return n; };
 function addRemote(d) {
   const group = new THREE.Group(); scene.add(group);
   const tag = document.createElement('div'); tag.className = 'tag'; tag.innerHTML = '<div class="bub hidden"></div><img><div class="nm"></div>'; $('tags').appendChild(tag);
@@ -1846,9 +1851,11 @@ async function micDown() {
     catch { toast('മൈക്ക് അനുവദിച്ചില്ല. ബ്രൗസർ സെറ്റിംഗ്സിൽ മൈക്ക് ഓൺ ചെയ്യൂ'); return; }
   }
   if (!micHeld) return; // let go while the phone was still asking for the mic: don't leave it on
-  micStream.getAudioTracks().forEach(t => t.enabled = true); me.talking = true; $('bMic').classList.add('on');
+  micStream.getAudioTracks().forEach(t => t.enabled = true); me.talking = true; $('bMic').classList.add('on'); voiceNearby();
+  const n = nearCount(); $('bMic').dataset.n = n; const now = performance.now();
+  if (!n && now - (micDown.warn || -1e9) > 20000) { micDown.warn = now; toast('🎤 10 മീറ്ററിനുള്ളിൽ ആരുമില്ല. അടുത്ത് ചെന്ന് സംസാരിക്കൂ'); }
 }
-function micUp() { micHeld = false; if (micStream) micStream.getAudioTracks().forEach(t => t.enabled = false); me.talking = false; $('bMic').classList.remove('on'); }
+function micUp() { micHeld = false; if (micStream) micStream.getAudioTracks().forEach(t => t.enabled = false); me.talking = false; $('bMic').classList.remove('on'); delete $('bMic').dataset.n; }
 // ================= AUDIO =================
 let AC = null, eng = null, rainGain = null;
 const sfx = { door() { }, coin() { }, horn() { }, beep() { }, win() { }, bell() { }, pop() { }, crash() { } };
@@ -2077,7 +2084,9 @@ function frame() {
     if (r.char && !r.veh) { r.phase += dt * (3 + r.a * 14); animateCharacter(r.char, r.phase, Math.min(1, r.a * 2), r.sit, t); slapPose(r.char, r, dt, t); }
     if (r.veh) { r.veh.userData.wheels?.forEach(w => w.rotation.x += dt * 8); applySteer(r.veh, r.vehType, r.steer || 0); if (r.char) animateCharacter(r.char, 0, 0, true, t); }
   }
-  for (const v of voices) { const pid = v.getPid(); const r = pid && remotes.get(pid); v.a.volume = r ? clamp(1.15 - r.group.position.distanceTo(me.pos) / 60, 0, 1) : 0.6; }
+  // voices: only players within 10 m are heard, full when close, fading smoothly to silence at 10 m
+  { const mp = myXZ(); for (const v of voices) { const pid = v.getPid(); const r = pid && remotes.get(pid); const d = r && (r.room || 0) === myRoom ? Math.hypot(r.group.position.x - mp.x, r.group.position.z - mp.z) : 1e9; r && (r.dist = d);
+    const k = d >= HEAR ? 0 : d <= 2.5 ? 1 : (HEAR - d) / (HEAR - 2.5); const vol = k * k * (3 - 2 * k); v.a.volume = vol; v.a.muted = vol < 0.01; } }
   // camera
   if (sky.on) { if (sky.fly) skyFlyStep(dt); skyCam(); updateSkyTags(); }
   else if (me.veh && cam.first) {
@@ -2263,7 +2272,7 @@ function updateTags() {
   };
   for (const r of remotes.values()) {
     if (!r.group.visible) { r.tag.style.display = 'none'; continue; }
-    place(r.tag, r.group.position, r.veh ? 3.2 : 2.6); r.tag.classList.toggle('talk', r.talk);
+    place(r.tag, r.group.position, r.veh ? 3.2 : 2.6); r.tag.classList.toggle('talk', r.talk && (r.dist ?? 1e9) < HEAR);
     const b = r.bubble && performance.now() < r.bubble.until ? r.bubble.t : ''; r.bub.textContent = b; r.bub.classList.toggle('hidden', !b);
   }
   if (!myTag) { myTag = document.createElement('div'); myTag.className = 'tag me'; myTag.innerHTML = '<div class="bub hidden"></div><img><div class="nm"></div>'; myTag.querySelector('img').src = avatarOf(profile); myTag.querySelector('.nm').textContent = profile.n; $('tags').appendChild(myTag); }
@@ -2273,6 +2282,7 @@ function updateTags() {
 }
 let playSec = 0;
 function tickSlow() {
+  voiceNearby(); if (me.talking) $('bMic').dataset.n = nearCount();
   playSec++; if (playSec % 60 === 0) { addPoints(1); Wallet.add(5); updateCoins(); }
   saveScoreSoon(playSec === 20);
   updateCoins();

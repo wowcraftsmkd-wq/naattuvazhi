@@ -150,6 +150,16 @@ export function joinTown(town, acc, h, sec = 1) {
   let room = null, sendState = null, sendChat = null, sendProf = null, myStream = null;
   let lastRelayState = 0, closed = false; const seen = new Set();
   const status = { p2p: 0, relay: false };
+  // voice goes only to players close by: my microphone is linked to a phone only while that player is near me
+  const sentTo = new Set(); let nearPids = new Set();
+  const syncVoice = () => {
+    if (!room || !myStream) return;
+    for (const [peerId, pid] of peers) {
+      const want = nearPids.has(pid);
+      if (want && !sentTo.has(peerId)) { sentTo.add(peerId); room.addStream(myStream, { target: peerId }).catch(() => sentTo.delete(peerId)); }
+      else if (!want && sentTo.has(peerId)) { sentTo.delete(peerId); try { room.removeStream(myStream, peerId); } catch { } }
+    }
+  };
 
   try {
     room = joinRoom({ appId: APP, relayConfig: { urls: RELAYS } }, roomId);
@@ -159,8 +169,8 @@ export function joinTown(town, acc, h, sec = 1) {
     ch.onMessage((d) => { if (d && d.mid && !seen.has(d.mid)) { seen.add(d.mid); h.onChat(d); } });
     const pf = room.makeAction('pf'); sendProf = (d, target) => pf.send(d, target ? { target } : undefined).catch(() => { });
     pf.onMessage((d) => { if (d && d.pid) h.onProfile(d); });
-    room.onPeerJoin(({ peerId }) => { status.p2p++; h.onProfileRequest?.((p) => sendProf(p, peerId)); if (myStream) room.addStream(myStream, { target: peerId }).catch(() => { }); });
-    room.onPeerLeave(({ peerId }) => { status.p2p = Math.max(0, status.p2p - 1); const pid = peers.get(peerId); peers.delete(peerId); if (pid) h.onLeave(pid); });
+    room.onPeerJoin(({ peerId }) => { status.p2p++; h.onProfileRequest?.((p) => sendProf(p, peerId)); syncVoice(); });
+    room.onPeerLeave(({ peerId }) => { status.p2p = Math.max(0, status.p2p - 1); const pid = peers.get(peerId); peers.delete(peerId); sentTo.delete(peerId); if (pid) h.onLeave(pid); });
     room.onPeerStream((stream, { peerId }) => { h.onStream(stream, () => peers.get(peerId)); });
     room.onError?.((e) => console.warn('room', e));
   } catch (e) { console.warn('p2p unavailable', e); }
@@ -194,7 +204,9 @@ export function joinTown(town, acc, h, sec = 1) {
       const ev = sign(acc, K_CHAT, [['t', tag]], JSON.stringify(c)); try { getPool().publish(RELAYS, ev).forEach(p => p.catch(() => { })); } catch { }
     },
     profile(p) { if (sendProf) try { sendProf(p); } catch { } },
-    async voice(stream) { myStream = stream; if (room) room.addStream(stream).catch(e => console.warn(e)); },
+    async voice(stream) { myStream = stream; sentTo.clear(); syncVoice(); },
+    voiceNear(pids) { nearPids = pids; syncVoice(); },
+    voiceLinks: () => sentTo.size,
     leave() { closed = true; try { room?.leave(); } catch { } try { sub?.close(); } catch { } },
   };
 }

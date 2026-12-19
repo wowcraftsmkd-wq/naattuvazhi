@@ -356,3 +356,9 @@ html[lang=en] #bExitRoom { font-family: "Anek Latin", "Anek Malayalam", sans-ser
 .langSw button.on { background: var(--acc); color: #1a1a1a; }
 .list .langRow { display: flex; align-items: center; justify-content: space-between; }
 .list .langRow .langSw { margin: 0; }
+
+/* who is talking near you: a small sound sign over their head (only players within 10 m, the ones you can hear) */
+.tag.talk::before { content: '🔊'; position: absolute; left: 50%; top: -22px; transform: translateX(-50%); font-size: 16px; animation: talkPulse .7s ease-in-out infinite alternate; filter: drop-shadow(0 1px 2px rgba(0,0,0,.6)); }
+@keyframes talkPulse { from { transform: translateX(-50%) scale(.85); opacity: .7; } to { transform: translateX(-50%) scale(1.15); opacity: 1; } }
+#bMic { position: relative; }
+#bMic.on[data-n]::after { content: attr(data-n) '👂'; position: absolute; top: -8px; right: -10px; background: #06d6a0; color: #0b1530; font: 800 11px var(--f); border-radius: 99px; padding: 2px 5px; }
