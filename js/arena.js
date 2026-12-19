@@ -3,6 +3,7 @@
 // Football (5s, 7s, 11s) and carroms (2 or 4). Phones link straight to each other (WebRTC via Trystero).
 import { joinRoom } from '../vendor/netlibs.js';
 import { RELAYS } from './net.js';
+import { tr } from './i18n.js';
 
 const APP = 'naattuvazhi-v1';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -84,7 +85,7 @@ export function openLobby(ctx) {
     $('arSolo').onclick = () => begin({ mid: ctx.me.pid + '-' + Date.now(), mode, ps: [{ pid: ctx.me.pid, n: ctx.me.n }], solo: 1 });
     $('arBack').onclick = () => close(true);
     const waTxt = ctx.game === 'football' ? `⚽ ${ctx.townMl} ഗ്രൗണ്ടിൽ ${G.modes.find(m => m.id === mode).ml} കളിക്കാൻ ${n - w.length} പേർ കൂടി വേണം! വാ:` : `🎯 ക്യാരംസ് കളിക്കാൻ ${n - w.length} പേർ കൂടി വേണം! വാ:`;
-    $('arWa').href = 'https://wa.me/?text=' + encodeURIComponent(waTxt + '\n' + ctx.invite(mode));
+    $('arWa').href = 'https://wa.me/?text=' + encodeURIComponent(tr(waTxt) + '\n' + ctx.invite(mode));
     }
     if (full) { const iAmFirst = w[0].pid === ctx.me.pid; if (iAmFirst && !cdTimer) { cdEnd = Date.now() + 3000; cdTimer = setTimeout(() => { cdTimer = null; const w2 = waiting(); if (w2.length >= need() && !started) sendStart(w2.slice(0, need())); }, 3000); } }
     else if (cdTimer) { clearTimeout(cdTimer); cdTimer = null; }
@@ -488,7 +489,7 @@ function carrom(m) {
     const now = performance.now();
     for (let k = 0; k < n; k++) { const side = (boardSide(k) - view + 4) % 4; const pos = [[w / 2, h - 30 * devicePixelRatio], [w - 12 * devicePixelRatio, h / 2], [w / 2, 70 * devicePixelRatio], [12 * devicePixelRatio, h / 2]][side];
       g.font = `600 ${14 * devicePixelRatio}px "Anek Malayalam", sans-serif`; g.textAlign = side === 1 ? 'right' : side === 3 ? 'left' : 'center'; g.fillStyle = st.turn === k ? '#ffd400' : '#fff';
-      g.fillText(`${teamOfSeat(k, n) === 'w' ? '⚪' : '⚫'} ${seats[k].n}${k === mySeat ? ' (നിങ്ങൾ)' : ''}`, pos[0], pos[1]); if (ems[k] && ems[k].until > now) { g.font = `${26 * devicePixelRatio}px sans-serif`; g.fillText(ems[k].e, pos[0], pos[1] - 22 * devicePixelRatio); } }
+      g.fillText(`${teamOfSeat(k, n) === 'w' ? '⚪' : '⚫'} ${seats[k].n}${k === mySeat ? ' ' + tr('(നിങ്ങൾ)') : ''}`, pos[0], pos[1]); if (ems[k] && ems[k].until > now) { g.font = `${26 * devicePixelRatio}px sans-serif`; g.fillText(ems[k].e, pos[0], pos[1] - 22 * devicePixelRatio); } }
   }
   let raf = 0, alive = true, last = performance.now(), hitI = 0;
   function loop(t) {

@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#0b1530">
 <title>നാട്ടുവഴി • ക്രിയേറ്റർ കേരള ഡാഷ്ബോർഡ്</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Anek+Malayalam:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Anek+Latin:wght@400;500;600;700;800&family=Anek+Malayalam:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
   :root { --bg: #0b1224; --card: #121c38; --line: #2c3a63; --txt: #eef2ff; --mut: #9fb0d6; --acc: #2ec4b6; --ok: #7be495; --no: #ff6b6b; --warn: #ffd166; }
   * { box-sizing: border-box; }
@@ -36,10 +36,14 @@
   .hidden { display: none !important; }
   .empty { text-align: center; color: var(--mut); padding: 18px 8px; }
   #toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: #1f2b52; color: #fff; padding: 10px 16px; border-radius: 12px; font-size: 15px; box-shadow: 0 8px 24px rgba(0,0,0,.4); max-width: 92vw; z-index: 9; }
+  html[lang=en] body { font-family: "Anek Latin", "Anek Malayalam", sans-serif; }
+  .langSw button { background: rgba(255,255,255,.08); color: inherit; border: 1px solid rgba(255,255,255,.2); border-radius: 99px; padding: 4px 12px; font: 700 14px "Anek Malayalam", sans-serif; }
+  .langSw button.on { background: #ffc93c; color: #111; }
 </style>
 </head>
 <body>
 <main>
+  <div class="langSw" data-notr style="display:flex;justify-content:flex-end;gap:4px;margin:8px 0"><button data-lang="ml">മലയാളം</button><button data-lang="en">English</button></div>
   <header><div class="logo">🏪</div><div><h1>ക്രിയേറ്റർ കേരള ഡാഷ്ബോർഡ്</h1><small>നാട്ടുവഴി ഗെയിം • കട ചേർക്കാനുള്ള അപേക്ഷകൾ</small></div></header>
 
   <!-- 1. no key on this phone yet -->
@@ -88,6 +92,7 @@
   <div id="toast" class="hidden"></div>
 </main>
 <script type="module">
+import { initLang } from './js/i18n.js'; initLang();
 import * as Net from './js/net.js';
 import { ADMIN_PK } from './js/listings.js';
 

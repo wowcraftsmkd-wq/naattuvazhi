@@ -1,6 +1,7 @@
 // നാട്ടുവഴി — the map of Kerala: 14 districts and their taluks drawn from the real boundaries,
 // every town in the game on it. Tap a town to go there.
 import { DISTRICTS, TALUKS, KTOWNS, COAST } from './kerala.js';
+import { tr, nm, LANG } from './i18n.js';
 
 const TINT = ['#2f6f4f', '#3b7a52', '#356b45', '#40805a', '#2c6648', '#46845c', '#376f4c'];
 let box = null;
@@ -44,9 +45,9 @@ export function openKeralaMap({ current, home, traced = ['mannarkkad'], onPick, 
     const zoom = s / ((H - 120) / (maxLat - minLat));
     if (zoom < 3.2) DISTRICTS.forEach(d => {
       const r = d.poly.reduce((a, b) => b.length > a.length ? b : a); let cx = 0, cy = 0; r.forEach(([lon, lat]) => { cx += lon; cy += lat; }); const [x, y] = P(cx / r.length, cy / r.length);
-      g.font = `700 ${Math.round(12 + zoom * 2)}px "Anek Malayalam", sans-serif`; g.fillStyle = 'rgba(255,255,255,.28)'; g.fillText(d.ml, x, y);
+      g.font = `700 ${Math.round(12 + zoom * 2)}px "Anek Malayalam", sans-serif`; g.fillStyle = 'rgba(255,255,255,.28)'; g.fillText(nm(d), x, y);
     });
-    g.save(); g.translate(...P(75.05, 10.3)); g.rotate(-1.2); g.font = '600 16px "Anek Malayalam", sans-serif'; g.fillStyle = 'rgba(180,220,255,.35)'; g.fillText('അറബിക്കടൽ', 0, 0); g.restore();
+    g.save(); g.translate(...P(75.05, 10.3)); g.rotate(-1.2); g.font = '600 16px "Anek Malayalam", sans-serif'; g.fillStyle = 'rgba(180,220,255,.35)'; g.fillText(LANG === 'en' ? 'Arabian Sea' : 'അറബിക്കടൽ', 0, 0); g.restore();
     // towns: taluk headquarters always labelled when there's room, others when zoomed in
     const placed = []; const order = KTOWNS.slice().sort((a, b) => (b.id === current) - (a.id === current) || (b.id === home) - (a.id === home) || b.hq - a.hq);
     const vis = order.map(t => { const [x, y] = P(...t.at); return { t, x, y, me: t.id === current, hm: t.id === home }; }).filter(o => o.x > -20 && o.y > -20 && o.x < W + 20 && o.y < H + 20);
@@ -54,12 +55,12 @@ export function openKeralaMap({ current, home, traced = ['mannarkkad'], onPick, 
     g.textAlign = 'left';
     for (const o of vis) {
       const { t, x, y, me, hm } = o; if (!t.hq && zoom < 1.8 && !me && !hm) continue;
-      g.font = `${me || hm ? 800 : t.hq ? 700 : 600} ${me || hm ? 15 : 13}px "Anek Malayalam", sans-serif`; const w = g.measureText(t.ml).width + 6, bh = 18;
+      g.font = `${me || hm ? 800 : t.hq ? 700 : 600} ${me || hm ? 15 : 13}px "Anek Malayalam", sans-serif`; const w = g.measureText(nm(t)).width + 6, bh = 18;
       // try the right of the dot, then the left, then above, then below
       const spots = [[x + 7, y - 9], [x - 7 - w, y - 9], [x - w / 2, y - 24], [x - w / 2, y + 6]];
       const free = spots.find(([bx, by]) => !placed.some(q => bx < q[0] + q[2] && bx + w > q[0] && by < q[1] + q[3] && by + bh > q[1]));
       if (!free) continue; const [bx, by] = free; placed.push([bx, by, w, bh]); const ty = by + 9;
-      g.lineWidth = 3; g.strokeStyle = 'rgba(8,14,32,.85)'; g.strokeText(t.ml, bx + 3, ty); g.fillStyle = me ? '#ffd23c' : hm ? '#ffc2d4' : '#ffffff'; g.fillText(t.ml, bx + 3, ty);
+      g.lineWidth = 3; g.strokeStyle = 'rgba(8,14,32,.85)'; g.strokeText(nm(t), bx + 3, ty); g.fillStyle = me ? '#ffd23c' : hm ? '#ffc2d4' : '#ffffff'; g.fillText(nm(t), bx + 3, ty);
     }
     g.textAlign = 'center';
   }

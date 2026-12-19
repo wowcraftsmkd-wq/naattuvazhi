@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { TOWNS, townById, fixHome } from './towns.js';
-import { DISTRICTS, KTOWNS } from './kerala.js';
+import { DISTRICTS, KTOWNS, TALUKS } from './kerala.js';
 import { openKeralaMap, closeKeralaMap, keralaMapOpen } from './keralamap.js';
 import { buildWorld, makeVehicle, VEHICLES, STEER, makeBus, boardTexture } from './world.js';
 import { SKIN, TOPS, BOTTOMS, FEET, HAIR, HAIR_W, AGES, AGES_W, topsFor, botsFor, fitsLook, normLook, lookKey, decodeLook, faceTexture, makeCharacter, animateCharacter, setGear, holdFood, showHead } from './character.js';
@@ -10,6 +10,9 @@ import { CATS, catOf, Wallet, QUIZ, todaysMissions } from './shops.js';
 import { openLobby } from './arena.js';
 import { openATM } from './atm.js';
 import { PINS, LISTINGS, ADDED, OFFERS, TOWN_EVENTS, ADMIN_PK, REMOVED } from './listings.js';
+import { initLang, tr, nm, learn, LANG, onLang } from './i18n.js';
+initLang();
+for (const t of [...KTOWNS, ...DISTRICTS, ...TALUKS]) learn(t.ml, t.en);
 // iPhone ignores "no zoom" in the page settings, so stop the page zoom here: pinching anywhere never zooms the page or the buttons,
 // a pinch on the game itself zooms only the game camera (handled on the canvas)
 for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, e => e.preventDefault(), { passive: false });
@@ -173,7 +176,9 @@ async function loadLeaderboard() {
   lb.innerHTML = towns.slice(0, 8).map(([t, p], i) => `<div class="t"><b>${i + 1}</b><span>${esc(homeName(t))}</span><i><u style="width:${Math.max(4, p / max * 100)}%"></u></i><small>${p}</small></div>`).join('') + (r.players.length ? `<div class="muted small" style="margin-top:8px">മുന്നിൽ: ${r.players.slice(0, 3).map(p => esc(p.n) + ' (' + esc(homeName(p.home)) + ')').join(', ')}</div>` : '');
 }
 function waLink() {
-  const txt = `ഞാൻ നാട്ടുവഴിയിൽ മണ്ണാർക്കാട്ടിലുണ്ട് 🚗🛺 നീയും വാ, ഒരുമിച്ച് വണ്ടി ഓടിക്കാം, റേസ് ചെയ്യാം, സംസാരിക്കാം! ഇൻസ്റ്റാൾ വേണ്ട, ലിങ്ക് തുറന്നാൽ മതി:\n${GAME_URL}${inviteQ()}`;
+  const T = TOWNS.find(t => t.id === homeId()) || TOWNS[0];
+  const txt = LANG === 'en' ? `I'm in ${T.name || tr(T.ml)} on Naattuvazhi 🚗🛺 Come join, let's drive, race and talk together! No install, just open the link: ${GAME_URL}${inviteQ()}`
+    : `ഞാൻ നാട്ടുവഴിയിൽ ${T.mlIn || T.ml + ' ടൗണിൽ'} ഉണ്ട് 🚗🛺 നീയും വാ, ഒരുമിച്ച് വണ്ടി ഓടിക്കാം, റേസ് ചെയ്യാം, സംസാരിക്കാം! ഇൻസ്റ്റാൾ വേണ്ട, ലിങ്ക് തുറന്നാൽ മതി: ${GAME_URL}${inviteQ()}`;
   return 'https://wa.me/?text=' + encodeURIComponent(txt);
 }
 
@@ -302,6 +307,7 @@ async function startGame(townId) {
   window.__nv = { ctl: { skyPick, startAuto, stopAuto, landAt, edgeTown, neigh: () => NEIGH, edge: () => edgeR, input, drive, steerInput, setSteerStyle }, slapT: { pid: () => ACC.pid, onRemoteSlap, doSlap, slapTarget, addRemote, myState, updateSlap }, useATM, playArena, inGround, updatePrompt, me, W, vehicles, npcs, remotes, cam, sky, enterShop, leaveShop, buy, openSky: () => enterSky(), skyGo, setWaypoint, startJob, joinEvent, eatBite, drive, lp: (x, y) => longPressAt(x, y), offers: () => liveOffers, shopPanel, myShopHere, ownerPanel, input, decs: () => DECS, owned: () => myOwned(), netOffers: () => loadNetOffers() };
   renderer.setAnimationLoop(frame);
   setInterval(tickSlow, 1000);
+  for (const x of [...W.shops, ...W.places]) learn(x.ml, x.en);
   setupNeighbours(); handleArrive(); handleEventLink(); handlePlayLink();
 }
 
@@ -1144,7 +1150,7 @@ function evPlace(ev) {
 function eventPanel() {
   const now = Math.floor(Date.now() / EV_MS); const rows = [now, now + 1, now + 2].map(s => { const e = evOf(s); return `<button data-ev="${s}"><span>${e.icon} ${esc(e.ml)}</span><small class="muted">${s === now ? 'ഇപ്പോൾ' : evTime(s)}</small></button>`; }).join('');
   openPanel(`${townEventsHtml()}<h2>📅 ടൗൺ ഇവന്റുകൾ</h2><p class="muted">ഓരോ 20 മിനിറ്റിലും ഒന്ന്. ചേർന്നാൽ +50 കോയിൻ. കൂട്ടുകാർക്ക് ലിങ്ക് അയച്ചാൽ അവർ നേരെ ഇവന്റിലെത്തും.</p><div class="list">${rows}</div><div class="list"><a id="evWa" class="lrow" target="_blank" rel="noopener"><span>ഇപ്പോഴത്തെ ഇവന്റിലേക്ക് വിളിക്കാം</span><b>💬</b></a></div>`);
-  const e = evOf(now); $('evWa').href = 'https://wa.me/?text=' + encodeURIComponent(`${e.icon} ${e.ml}: നാട്ടുവഴിയിൽ ഇപ്പോൾ. വാ! ${GAME_URL}${inviteQ()}&ev=${now}&go=1`);
+  const e = evOf(now); $('evWa').href = 'https://wa.me/?text=' + encodeURIComponent(tr(`${e.icon} ${e.ml}: നാട്ടുവഴിയിൽ ഇപ്പോൾ. വാ! ${GAME_URL}${inviteQ()}&ev=${now}&go=1`));
   bindTownEvents();
   $('panelBody').querySelectorAll('[data-ev]').forEach(b => b.onclick = () => { const s = +b.dataset.ev; if (s !== now) { toast(`തുടങ്ങുന്നത്: ${evTime(s)}`); return; } closePanel(); joinEvent(s); });
 }
@@ -1438,13 +1444,13 @@ async function shareCard() {
   const s = Math.max(1080 / img.width, 1350 / img.height); g.drawImage(img, (1080 - img.width * s) / 2, (1350 - img.height * s) / 2, img.width * s, img.height * s);
   const gr = g.createLinearGradient(0, 700, 0, 1350); gr.addColorStop(0, 'rgba(11,21,48,0)'); gr.addColorStop(1, 'rgba(11,21,48,.95)'); g.fillStyle = gr; g.fillRect(0, 0, 1080, 1350);
   const gt = g.createLinearGradient(0, 0, 0, 260); gt.addColorStop(0, 'rgba(11,21,48,.85)'); gt.addColorStop(1, 'rgba(11,21,48,0)'); g.fillStyle = gt; g.fillRect(0, 0, 1080, 260);
-  g.fillStyle = '#fff'; g.font = '800 96px "Anek Malayalam"'; g.textAlign = 'left'; g.fillText('നാട്ടുവഴി', 60, 130);
-  g.font = '500 40px "Anek Malayalam"'; g.fillStyle = '#ffd46b'; g.fillText((town.mlIn ? town.mlIn + ' ഞാനുണ്ട്. നീയും വാ!' : town.ml + ' • ഞാനുണ്ട്. നീയും വാ!'), 60, 190);
+  g.fillStyle = '#fff'; g.font = '800 96px "Anek Malayalam"'; g.textAlign = 'left'; g.fillText(tr('നാട്ടുവഴി'), 60, 130);
+  g.font = '500 40px "Anek Malayalam"'; g.fillStyle = '#ffd46b'; g.fillText(LANG === 'en' ? `I'm in ${town.name || tr(town.ml)}. You come too!` : (town.mlIn ? town.mlIn + ' ഞാനുണ്ട്. നീയും വാ!' : town.ml + ' • ഞാനുണ്ട്. നീയും വാ!'), 60, 190);
   const av = await new Promise(r => { const i = new Image(); i.onload = () => r(i); i.src = avatarOf(profile); });
   g.save(); g.beginPath(); g.arc(150, 1090, 90, 0, 7); g.clip(); g.drawImage(av, 60, 1000, 180, 180); g.restore(); g.strokeStyle = '#ffc93c'; g.lineWidth = 8; g.beginPath(); g.arc(150, 1090, 92, 0, 7); g.stroke();
-  g.fillStyle = '#fff'; g.font = '700 64px "Anek Malayalam"'; g.fillText(profile.n, 270, 1080); g.font = '500 38px "Anek Malayalam"'; g.fillStyle = '#c9d3f5'; g.fillText('നാട്: ' + homeName(profile.home), 270, 1135);
+  g.fillStyle = '#fff'; g.font = '700 64px "Anek Malayalam"'; g.fillText(profile.n, 270, 1080); g.font = '500 38px "Anek Malayalam"'; g.fillStyle = '#c9d3f5'; g.fillText(tr('നാട്: ' + homeName(profile.home)), 270, 1135);
   const best = town.races.map(r => [r.ml, +localStorage.getItem('nv_best_' + r.id)]).filter(x => x[1]);
-  if (best.length) { g.fillStyle = '#ffc93c'; g.font = '600 36px "Anek Malayalam"'; g.fillText('🏁 ' + best[0][0] + ': ' + best[0][1].toFixed(1) + 's', 270, 1185); }
+  if (best.length) { g.fillStyle = '#ffc93c'; g.font = '600 36px "Anek Malayalam"'; g.fillText('🏁 ' + tr(best[0][0]) + ': ' + best[0][1].toFixed(1) + 's', 270, 1185); }
   g.fillStyle = '#fff'; g.font = '500 32px "Anek Malayalam"'; g.fillText(GAME_URL.replace(/^https?:\/\//, ''), 60, 1290);
   const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9)); const file = new File([blob], 'naattuvazhi.jpg', { type: 'image/jpeg' });
   if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], text: 'നാട്ടുവഴിയിൽ വാ! ' + GAME_URL + inviteQ() }); return; } catch { } }
@@ -1739,6 +1745,7 @@ function menuPanel() {
   <h3>ബാഗ്</h3><div class="muted">${bag.length ? bag.map(([k, n]) => esc(k) + ' ×' + n).join(' • ') : 'ഒന്നുമില്ല. കടകളിൽ കയറി വാങ്ങൂ.'}</div>
   <h3>അക്കൗണ്ട് കോഡ്</h3><div class="muted small">പുതിയ ഫോണിലേക്ക് മാറുമ്പോൾ ഈ കോഡ് വേണം. ആർക്കും കൊടുക്കരുത്.</div><div class="list"><button id="mCode"><span>കോഡ് കോപ്പി ചെയ്യാം</span><b>🔑</b></button></div>
   <h3>സഹായം</h3><div class="muted small">നടക്കാൻ: ഇടത് വട്ടം / WASD • ക്യാമറ: സ്ക്രീൻ വലിക്കൂ • പിഞ്ച് ചെയ്ത് സൂം ഔട്ട് ചെയ്താൽ മാപ്പ് • 🚗 വണ്ടി (E) • വണ്ടിയിൽ: സ്റ്റിയറിംഗ് വിരൽ കൊണ്ട് തിരിക്കൂ, വലത് പെഡൽ ഓടാൻ • 👁 ഡ്രൈവർ കാഴ്ച (C) • 📯 ഹോൺ (H) • 🎤 സംസാരിക്കാൻ അമർത്തിപ്പിടിക്കൂ (V) • 💬 ചാറ്റ് (T) • 🏁 റേസ് (R) • 🗺️ മാപ്പ് (M)</div>
+  <h3>🌐 ഭാഷ / Language</h3><div class="langSw" data-notr><button data-lang="ml" class="${LANG === 'ml' ? 'on' : ''}">മലയാളം</button><button data-lang="en" class="${LANG === 'en' ? 'on' : ''}">English</button></div>
   <div class="list" style="margin-top:12px"><button id="mHome"><span>ഹോം സ്ക്രീനിലേക്ക്</span><b>🏠</b></button></div>`);
   $('mLook').onclick = () => { location.href = location.pathname; };
   $('mSky').onclick = () => enterSky(); $('mMine').onclick = () => myShopHere(); $('mOwner').onclick = () => ownerPanel(); $('mDrive').onclick = () => { nextDriveMode(); menuPanel(); };
@@ -2202,7 +2209,7 @@ function updateSlap(dt, t) {
   if (me.dizzy > 0) { me.dizzy -= dt; if (me.char) { me.char.rotation.y = me.yaw + Math.sin(t * 9) * 0.6 * Math.min(1, me.dizzy); me.char.rotation.z = Math.sin(t * 14) * 0.15 * Math.min(1, me.dizzy); } if (me.dizzy <= 0) { $('dizzy')?.classList.remove('on'); if (me.char) me.char.rotation.z = 0; } }
   if (me.char) slapPose(me.char, me, dt, t);
   for (let i = starFx.length - 1; i >= 0; i--) { const f = starFx[i]; f.life -= dt; f.g.children.forEach(m => { const a = m.userData.a + t * 5; m.position.set(Math.cos(a) * 0.35, Math.sin(t * 7 + m.userData.a) * 0.05, Math.sin(a) * 0.35); m.rotation.y += dt * 6; }); if (f.life <= 0) { f.g.parent?.remove(f.g); f.g.children.forEach(m => { m.geometry.dispose(); m.material.dispose(); }); starFx.splice(i, 1); } }
-  const b = $('bSlap'); if (b) { const tg = slapTarget(); b.classList.toggle('hidden', !tg); if (tg) { b.classList.toggle('cool', slapCool > 0); const txt = `👋 ${String(tg.n || '').slice(0, 10)}-ന് തമാശ അടി`; if (b.textContent !== txt) b.textContent = txt; } }
+  const b = $('bSlap'); if (b) { const tg = slapTarget(); b.classList.toggle('hidden', !tg); if (tg) { b.classList.toggle('cool', slapCool > 0); const txt = `👋 ${String(tg.n || '').slice(0, 10)}-ന് തമാശ അടി`; if (b.__src !== txt) { b.__src = txt; b.textContent = txt; } } }
 }
 function updatePrompt() {
   const pb = $('promptBtn'); let show = null;
