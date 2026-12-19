@@ -11,8 +11,10 @@ import { openLobby } from './arena.js';
 import { openATM } from './atm.js';
 import { PINS, LISTINGS, ADDED, OFFERS, TOWN_EVENTS, ADMIN_PK, REMOVED } from './listings.js';
 import { initLang, tr, nm, learn, LANG, onLang } from './i18n.js';
+import { SPOTS, SPOT_ICON, SPOT_KIND } from './tourism.js';
 initLang();
-for (const t of [...KTOWNS, ...DISTRICTS, ...TALUKS]) learn(t.ml, t.en);
+for (const t of [...KTOWNS, ...DISTRICTS, ...TALUKS, ...SPOTS]) learn(t.ml, t.en);
+for (const [ml, en] of Object.values(SPOT_KIND)) learn(ml, en);
 // iPhone ignores "no zoom" in the page settings, so stop the page zoom here: pinching anywhere never zooms the page or the buttons,
 // a pinch on the game itself zooms only the game camera (handled on the canvas)
 for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, e => e.preventDefault(), { passive: false });
@@ -155,7 +157,7 @@ function showMe() {
   const h = homeId(), hk = KTOWNS.find(t => t.id === h);
   const list = [h, ...(hk ? hk.near : []), ...(h !== 'mannarkkad' ? ['mannarkkad'] : [])].filter((v, i, a) => a.indexOf(v) === i).slice(0, 5);
   list.forEach((id, i) => { const t = townById(id); if (!t) return; const d = document.createElement('div'); d.innerHTML = esc(t.ml) + (i === 0 ? '<small>എന്റെ നാട്</small>' : ''); if (i === 0) d.classList.add('on'); d.onclick = () => safeStart(id); tw.appendChild(d); });
-  const m = document.createElement('div'); m.className = 'map'; m.innerHTML = '🗺️ കേരളം<small>' + KTOWNS.length + ' ടൗണുകൾ</small>'; m.onclick = () => openKeralaMap({ current: null, home: h, esc, onPick: id => safeStart(id) }); tw.appendChild(m);
+  const m = document.createElement('div'); m.className = 'map'; m.innerHTML = '🗺️ കേരളം<small>' + KTOWNS.length + ' ടൗണുകൾ</small>'; m.onclick = () => openKeralaMap({ spots: SPOTS, current: null, home: h, esc, onPick: id => safeStart(id) }); tw.appendChild(m);
   const ht = townById(h); $('play').textContent = 'കയറാം: ' + (ht ? ht.ml : 'മണ്ണാർക്കാട്');
 }
 function setupCrop() {
@@ -304,11 +306,12 @@ async function startGame(townId) {
   connectNet();
   Net.fetchRatings(town.id).then(r => ratings = r);
   addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
-  window.__nv = { voiceT: { voices, voiceNearby, nearCount, setNet: n => { net = n; } }, ctl: { skyPick, startAuto, stopAuto, landAt, edgeTown, neigh: () => NEIGH, edge: () => edgeR, input, drive, steerInput, setSteerStyle }, slapT: { pid: () => ACC.pid, onRemoteSlap, doSlap, slapTarget, addRemote, myState, updateSlap }, useATM, playArena, inGround, updatePrompt, me, W, vehicles, npcs, remotes, cam, sky, enterShop, leaveShop, buy, openSky: () => enterSky(), skyGo, setWaypoint, startJob, joinEvent, eatBite, drive, lp: (x, y) => longPressAt(x, y), offers: () => liveOffers, shopPanel, myShopHere, ownerPanel, input, decs: () => DECS, owned: () => myOwned(), netOffers: () => loadNetOffers() };
+  window.__nv = { town: () => town, voiceT: { voices, voiceNearby, nearCount, setNet: n => { net = n; } }, ctl: { spotDV: () => town.spot, skyPick, startAuto, stopAuto, landAt, edgeTown, neigh: () => NEIGH, edge: () => edgeR, input, drive, steerInput, setSteerStyle }, slapT: { pid: () => ACC.pid, onRemoteSlap, doSlap, slapTarget, addRemote, myState, updateSlap }, useATM, playArena, inGround, updatePrompt, me, W, vehicles, npcs, remotes, cam, sky, enterShop, leaveShop, buy, openSky: () => enterSky(), skyGo, setWaypoint, startJob, joinEvent, eatBite, drive, lp: (x, y) => longPressAt(x, y), offers: () => liveOffers, shopPanel, myShopHere, ownerPanel, input, decs: () => DECS, owned: () => myOwned(), netOffers: () => loadNetOffers() };
   renderer.setAnimationLoop(frame);
   setInterval(tickSlow, 1000);
   for (const x of [...W.shops, ...W.places]) learn(x.ml, x.en);
-  setupNeighbours(); handleArrive(); handleEventLink(); handlePlayLink();
+  setupNeighbours(); handleArrive();
+  if (town.spotOf) setTimeout(spotCard, 1400); handleEventLink(); handlePlayLink();
 }
 
 // ---------- my character ----------
@@ -894,13 +897,20 @@ function standUp() { if (!me.sit) return; const s = me.sit; me.sit = null; me.po
 
 // ================= NEIGHBOURING TOWNS: walk, drive or take the bus on to the next town =================
 let NEIGH = [], edgeR = 1e9;
+const placeById = id => KTOWNS.find(k => k.id === id) || SPOTS.find(k => k.id === id);
+const kmBetween = (a, b) => Math.hypot((b[0] - a[0]) * 111320 * Math.cos(a[1] * Math.PI / 180), (b[1] - a[1]) * 110570) / 1000;
+const hereAt = () => (town.spotOf || KTOWNS.find(k => k.id === town.id))?.at;
+// tourist places within reach of where you are, nearest first
+const spotsNear = (maxKm = 45, n = 6) => { const at = hereAt(); if (!at) return []; return SPOTS.filter(s => s.id !== town.id).map(s => ({ s, km: kmBetween(at, s.at) })).filter(x => x.km <= maxKm).sort((a, b) => a.km - b.km).slice(0, n); };
 function setupNeighbours() {
-  const T = KTOWNS.find(k => k.id === town.id); NEIGH = [];
+  const T = town.spotOf ? { at: town.spotOf.at, near: town.near.map(n => n.id) } : KTOWNS.find(k => k.id === town.id); NEIGH = [];
   if (T) for (const id of T.near) { const o = KTOWNS.find(k => k.id === id); if (!o) continue; const c = Math.cos(T.at[1] * Math.PI / 180); const dx = (o.at[0] - T.at[0]) * 111320 * c, dz = -(o.at[1] - T.at[1]) * 110540; NEIGH.push({ id, ml: o.ml, ang: Math.atan2(dx, dz), km: Math.max(1, Math.round(Math.hypot(dx, dz) / 1000)) }); }
   let m = 0; for (const r of W.roads) for (const [x, z] of r.gpts) m = Math.max(m, Math.hypot(x, z)); edgeR = Math.max(250, m * 0.72);
   // each way out of town has its own edge: the far end of the roads that lead towards that town
   for (const n of NEIGH) { let rm = 0; for (const r of W.roads) for (const [x, z] of r.gpts) { const a = Math.atan2(x, z); if (Math.abs(Math.atan2(Math.sin(a - n.ang), Math.cos(a - n.ang))) < 0.55) rm = Math.max(rm, Math.hypot(x, z)); } n.edge = Math.max(220, (rm || m) * 0.8); }
   // the next towns show at the edge of the map view, in their real direction
+  if (sky.tags) for (const { s: sp, km } of spotsNear(30, 5)) { const T0 = hereAt(); const c = Math.cos(T0[1] * Math.PI / 180); const dx = (sp.at[0] - T0[0]) * 111320 * c, dz = -(sp.at[1] - T0[1]) * 110540; const a = Math.atan2(dx, dz), R = edgeR * 1.3;
+    const p = { ml: (SPOT_ICON[sp.type] || '📍') + ' ' + sp.ml, x: Math.sin(a) * R, z: Math.cos(a) * R, town: sp.id, km: Math.max(1, Math.round(km)) }; const d = document.createElement('div'); d.className = 'stag next spot'; d.textContent = p.ml; d.onclick = e => { e.stopPropagation(); skyPick({ ...p, ml: sp.ml }); }; $('skyTags').appendChild(d); sky.tags.push({ el: d, p, pri: 2 }); }
   if (sky.tags) for (const n of NEIGH) { const R = edgeR * 1.12; const p = { ml: '➜ ' + n.ml, x: Math.sin(n.ang) * R, z: Math.cos(n.ang) * R, town: n.id, km: n.km, pri: 2.5 }; const d = document.createElement('div'); d.className = 'stag next'; d.textContent = p.ml; d.onclick = e => { e.stopPropagation(); skyPick({ ...p, ml: n.ml }); }; $('skyTags').appendChild(d); sky.tags.push({ el: d, p, pri: 2.5 }); }
 }
 // at the edge of town, on the way to a neighbouring town: a small chip offers to go on there
@@ -910,8 +920,16 @@ function edgeTown() {
   return best;
 }
 function goTown(id) {
-  const n = KTOWNS.find(k => k.id === id); if (!n) return; const vt = me.veh ? me.veh.type : '';
+  const n = placeById(id); if (!n) return; const vt = me.veh ? me.veh.type : '';
   if (sky.on) exitSky(); fade((vt ? '🛣️ ' : '🚌 ') + n.ml + '…', 1100, () => { location.href = location.pathname + '?town=' + id + '&go=1&from=' + town.id + (vt ? '&veh=' + vt : ''); });
+}
+// a tourist place: a short card about it, with the towns nearby
+function spotCard() {
+  const S = town.spotOf; if (!S) return; const k = SPOT_KIND[S.type] || ['', ''];
+  const D = DISTRICTS.find(d => d.id === S.d);
+  openPanel(`<h2>${SPOT_ICON[S.type] || '📍'} ${esc(S.ml)}</h2><p class="muted small">${esc(k[0])} • ${esc(D ? D.ml + ' ജില്ല' : '')}</p><p data-notr>${esc(LANG === 'en' ? S.info.en : S.info.ml)}</p>
+    <h3>🛣️ അടുത്ത ടൗണുകൾ</h3><div class="list">${town.near.slice(0, 3).map(n => `<button data-t="${n.id}"><span>${esc(n.ml)} <small class="muted">${n.km} കി.മീ</small></span><b>➜</b></button>`).join('')}</div>`);
+  $('panelBody').querySelectorAll('[data-t]').forEach(b => b.onclick = () => { closePanel(); goTown(b.dataset.t); });
 }
 // arriving from the town next door: you come in on its side of town, in the same vehicle you left in
 function handleArrive() {
@@ -934,7 +952,7 @@ function setupSky() {
   // ponds and paddy fields too, so you can pick one and go straight there
   (W.country?.ponds || []).forEach(p => add({ ml: '🏞️ കുളം', x: p.x, z: p.z, free: 'pond', pri: 0.6 }, 'pond'));
   (W.country?.fields || []).filter(f => f.c).slice(0, 8).forEach(f => add({ ml: '🌾 പാടം', x: f.c[0], z: f.c[1], free: 'field', pri: 0.5 }, 'field'));
-  $('skyKerala').onclick = () => openKeralaMap({ current: town.id, home: homeId(), esc, onPick: id => { location.href = location.pathname + '?town=' + id + '&go=1'; } });
+  $('skyKerala').onclick = () => openKeralaMap({ current: town.id, home: homeId(), esc, spots: SPOTS, onPick: id => { location.href = location.pathname + '?town=' + id + '&go=1'; } });
   $('skyClose').onclick = exitSky; $('skyMe').onclick = () => { const p = myXZ(); sky.x = p.x; sky.z = p.z; };
 }
 const myXZ = () => me.veh ? { x: me.veh.x, z: me.veh.z } : me.pos;
@@ -1382,6 +1400,8 @@ function busPanel() {
   const dests = [['busstand', 'മണ്ണാർക്കാട് ബസ് സ്റ്റാൻഡ്'], ['ksrtc', 'കെഎസ്ആർടിസി ഡിപ്പോ'], ['shivasakthi', 'ശിവശക്തി സിനിമാസ്'], ['capital', 'കോടതിപ്പടി'], ['kfc', 'കുന്തിപ്പുഴ പാലം'], ['mes', 'എം ഇ എസ് കല്ലടി കോളേജ്'], ['gmart', 'നന്ദിലത്ത് ജി-മാർട്ട്'], ['viewpoint', 'നോട്ടമല വ്യൂ പോയിന്റ്']].filter(([id]) => W.places.some(p => p.id === id));
   openPanel(`<h2>🚌 ബസ് യാത്ര</h2><p class="muted">റോഡിലൂടെ പോകുന്ന ബസ്സിന്റെ അടുത്ത് ചെന്നാൽ നേരിട്ട് കയറാം (10 കോയിൻ). അല്ലെങ്കിൽ ടിക്കറ്റ് എടുത്ത് നേരെ എത്താം:</p><div class="list">${dests.map(([id, n]) => `<button data-d="${id}"><span>${n}</span><b style="color:var(--acc)">25</b></button>`).join('')}</div>`);
   $('panelBody').querySelectorAll('[data-d]').forEach(b => b.onclick = () => { if (!payCash(25)) return; updateCoins(); closePanel(); travelTo(b.dataset.d); });
+  { const ns = spotsNear(45, 6); if (ns.length) { const h = document.createElement('div'); h.innerHTML = `<h3>🏞️ അടുത്തുള്ള ടൂറിസ്റ്റ് കേന്ദ്രങ്ങൾ</h3><div class="list">${ns.map(({ s: sp, km }) => `<button data-t="${sp.id}"><span>${SPOT_ICON[sp.type] || '📍'} ${esc(sp.ml)} <small class="muted">${Math.max(1, Math.round(km))} കി.മീ</small></span><b style="color:var(--acc)">40</b></button>`).join('')}</div>`; $('panelBody').appendChild(h);
+    h.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { if (!payCash(40)) return; updateCoins(); closePanel(); goTown(b.dataset.t); }); } }
   if (NEIGH.length) { const h = document.createElement('div'); h.innerHTML = `<h3>🛣️ അടുത്ത ടൗണുകളിലേക്ക്</h3><div class="list">${NEIGH.map(n => `<button data-t="${n.id}"><span>${esc(n.ml)} <small class="muted">${n.km} കി.മീ</small></span><b style="color:var(--acc)">40</b></button>`).join('')}</div>`; $('panelBody').appendChild(h);
     h.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { if (!payCash(40)) return; updateCoins(); closePanel(); goTown(b.dataset.t); }); }
 }

@@ -1,6 +1,7 @@
 // Builds a town's 3D world from its data in towns.js.
 import * as THREE from 'three';
 import { buildCountryside } from './countryside.js';
+import { buildSpot } from './spots.js';
 
 const FONT = '"Anek Malayalam", "Noto Sans Malayalam", sans-serif';
 
@@ -403,7 +404,7 @@ export async function buildWorld(scene, town, quality) {
   const reserve = (x, z, w, d, rot) => { const rt = [Math.cos(rot), -Math.sin(rot)], fw = [Math.sin(rot), Math.cos(rot)]; const r = Math.min(w, d) / 2 + 1; const n = Math.ceil(Math.max(w, d) / Math.min(w, d)); for (let i = 0; i < n; i++) { const t = n === 1 ? 0 : (i / (n - 1) - 0.5) * (Math.max(w, d) - Math.min(w, d)); occ.push(w >= d ? [x + rt[0] * t, z + rt[1] * t, r] : [x + fw[0] * t, z + fw[1] * t, r]); } };
   const near = id => W.places.find(p => p.id === id);
   W.sport = {};
-  { // football ground (sevens size, 62 × 40 m) near the high school
+  if (!town.spot) { // football ground (sevens size, 62 × 40 m) near the high school
     const sch = near('ktm') || near('busstand') || { x: 0, z: 0 };
     const gw = 62, gd = 40; const spot = findPlot(sch.x, sch.z, gw, gd + 8, 5);
     if (spot) {
@@ -440,7 +441,7 @@ export async function buildWorld(scene, town, quality) {
       W.sport.ground = { x, z, rot, w: gw, d: gd };
     }
   }
-  { // arts & sports club near the bus stand: an open-front shed with a carrom board and a club flag
+  if (!town.spot) { // arts & sports club near the bus stand: an open-front shed with a carrom board and a club flag
     const bs = near('busstand') || { x: 0, z: 0 };
     const cw = 9, cd = 7; const spot = findPlot(bs.x + 40, bs.z + 60, cw, cd, 3.4);
     if (spot) {
@@ -511,6 +512,7 @@ export async function buildWorld(scene, town, quality) {
   const addAwning = (f, x, z, w, d, rot) => { if (hsh(x, z, 3) % 10 >= (FOODY.has(f.en) ? 8 : 3)) return; const fw = [Math.sin(rot), Math.cos(rot)]; awnings.push([x + fw[0] * (d / 2 + 0.75), z + fw[1] * (d / 2 + 0.75), w * 0.92, rot, AWN[hsh(x, z, 4) % AWN.length]]); };
   let fillIdx = 0; const laneWalls = [];
   for (const r of W.roads) {
+    if (r.bare) continue; // the road in to a tourist place: no shops along it
     for (const s of r.segs) {
       let t = 3;
       while (t < s.L - 3) {
@@ -684,8 +686,10 @@ export async function buildWorld(scene, town, quality) {
           W.boats.push({ g, x0: x, z0: z, dx: sg.dx, dz: sg.dz, ph: R() * 6.28, sp: 0.6 + R() * 0.6, span: Math.min(sg.L * 0.3, 120) }); } }
     }
   }
+  const SP = buildSpot(town, W, scene, { occ, R }); W.spotScene = SP;
   W.paddyFactor = town.paddy ?? 1; W.tea = !!town.tea; W.rubber = !!town.rubber;
   const CS = buildCountryside(scene, W, { R, overlaps, occ, bigPlots, quality, centre }); W.country = CS;
+  if (SP) { const up1 = CS.update; CS.update = (dt, t, ...a) => { up1(dt, t, ...a); SP.update(dt, t); }; }
   if (W.boats.length) { const up0 = CS.update; CS.update = (dt, t, ...a) => { up0(dt, t, ...a); for (const b of W.boats) { const u = Math.sin(t * 0.02 * b.sp + b.ph) * b.span; b.g.position.set(b.x0 + b.dx * u, 0.1 + Math.sin(t * 1.3 + b.ph) * 0.06, b.z0 + b.dz * u); b.g.rotation.z = Math.sin(t * 0.9 + b.ph) * 0.02; } }; }
   { const inRiv = W.inRiver; W.inRiver = (x, z, m = 0) => inRiv(x, z, m) || CS.inPond(x, z, m); }
 

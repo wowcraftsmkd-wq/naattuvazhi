@@ -1,3 +1,4 @@
+import { genSpot } from './genspot.js';
 import { KTOWNS } from './kerala.js';
 import { genTown } from './gentown.js';
 // നാട്ടുവഴി — town data.
@@ -169,7 +170,8 @@ export const TOWNS = [
 const OLD = { kochi: 'ernakulam' };
 const built = new Map();
 export const townById = id => {
-  id = OLD[id] || id; const t = TOWNS.find(x => x.id === id); if (!t || !t.model) return t;
+  id = OLD[id] || id;
+  if (typeof id === 'string' && id.startsWith('sp-')) { if (!built.has(id)) { const g = genSpot(id); if (!g) return null; g.fillers = TOWNS[0].fillers; built.set(id, g); } return built.get(id); } const t = TOWNS.find(x => x.id === id); if (!t || !t.model) return t;
   if (!built.has(id)) { const g = genTown(id); g.fillers = TOWNS[0].fillers; built.set(id, g); } return built.get(id);
 };
 export const fixHome = id => OLD[id] || id;

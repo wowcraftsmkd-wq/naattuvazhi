@@ -2,15 +2,16 @@
 // every town in the game on it. Tap a town to go there.
 import { DISTRICTS, TALUKS, KTOWNS, COAST } from './kerala.js';
 import { tr, nm, LANG } from './i18n.js';
+import { SPOT_ICON, SPOT_KIND } from './tourism.js';
 
 const TINT = ['#2f6f4f', '#3b7a52', '#356b45', '#40805a', '#2c6648', '#46845c', '#376f4c'];
 let box = null;
 
-export function openKeralaMap({ current, home, traced = ['mannarkkad'], onPick, esc = s => s }) {
+export function openKeralaMap({ current, home, traced = ['mannarkkad'], onPick, esc = s => s, spots = [] }) {
   closeKeralaMap();
   box = document.createElement('div'); box.id = 'kmap';
   box.innerHTML = `<canvas></canvas><div class="kmTop"><b>കേരളം</b><span>14 ജില്ലകൾ • ${KTOWNS.length} ടൗണുകൾ</span><button class="kmX" aria-label="അടയ്ക്കുക">✕</button></div>
-  <div class="kmPop hidden"></div><div class="kmHint">പിഞ്ച് ചെയ്ത് സൂം • വലിച്ച് നീക്കൂ • ടൗണിൽ തൊടൂ</div>`;
+  <div class="kmPop hidden"></div><div class="kmHint">പിഞ്ച് ചെയ്ത് സൂം • വലിച്ച് നീക്കൂ • ടൗണിൽ തൊടൂ</div>${spots.length ? `<div class="kmLegend"><span><i class="dt"></i>ടൗൺ</span><span><i class="dm"></i>ടൂറിസ്റ്റ് കേന്ദ്രം (${spots.length})</span></div>` : ''}`;
   document.body.appendChild(box);
   const cv = box.querySelector('canvas'); let g = null; const pop = box.querySelector('.kmPop');
   box.querySelector('.kmX').onclick = closeKeralaMap;
@@ -24,11 +25,11 @@ export function openKeralaMap({ current, home, traced = ['mannarkkad'], onPick, 
   function fit() {
     W = innerWidth; H = innerHeight; cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px'; g = cv.getContext('2d');
     s = Math.min((W - 30) / ((maxLon - minLon) * K), (H - 120) / (maxLat - minLat));
-    const cur = KTOWNS.find(t => t.id === current) || KTOWNS.find(t => t.id === home);
+    const cur = KTOWNS.find(t => t.id === current) || spots.find(t => t.id === current) || KTOWNS.find(t => t.id === home);
     ox = (W - (maxLon - minLon) * K * s) / 2; oy = 64;
     if (cur) { const z = 2.2; const [cx, cy] = P(...cur.at); ox = W / 2 - (cx - ox) * z; oy = H / 2 - (cy - oy) * z; s *= z; }
   }
-  const curT = KTOWNS.find(t => t.id === current);
+  const curT = KTOWNS.find(t => t.id === current) || spots.find(t => t.id === current);
   const km = (a, b) => Math.hypot((a.at[0] - b.at[0]) * 111.32 * K, (a.at[1] - b.at[1]) * 110.57);
   function ring(r) { r.forEach(([lon, lat], i) => { const [x, y] = P(lon, lat); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.closePath(); }
   function draw() {
@@ -52,7 +53,14 @@ export function openKeralaMap({ current, home, traced = ['mannarkkad'], onPick, 
     const placed = []; const order = KTOWNS.slice().sort((a, b) => (b.id === current) - (a.id === current) || (b.id === home) - (a.id === home) || b.hq - a.hq);
     const vis = order.map(t => { const [x, y] = P(...t.at); return { t, x, y, me: t.id === current, hm: t.id === home }; }).filter(o => o.x > -20 && o.y > -20 && o.x < W + 20 && o.y < H + 20);
     for (const o of vis.slice().reverse()) { const r = o.me ? 7 : o.hm ? 6 : o.t.hq ? 4.2 : 3.2; g.beginPath(); g.arc(o.x, o.y, r, 0, 7); g.fillStyle = o.me ? '#ffd23c' : o.hm ? '#ff8fb1' : traced.includes(o.t.id) ? '#7ee0a3' : '#ffffff'; g.fill(); g.lineWidth = 1.5; g.strokeStyle = '#0b1530'; g.stroke(); placed.push([o.x - r, o.y - r, r * 2, r * 2]); }
+    // tourist places: an orange diamond, its icon when zoomed in a little, its name when zoomed in more
+    const svis = spots.map(t => { const [x, y] = P(...t.at); return { t, x, y, me: t.id === current }; }).filter(o => o.x > -20 && o.y > -20 && o.x < W + 20 && o.y < H + 20);
+    for (const o of svis) { const r = o.me ? 7 : 4.6; g.save(); g.translate(o.x, o.y); g.rotate(Math.PI / 4); g.fillStyle = o.me ? '#ffd23c' : '#ff9f1c'; g.fillRect(-r, -r, r * 2, r * 2); g.lineWidth = 1.5; g.strokeStyle = '#0b1530'; g.strokeRect(-r, -r, r * 2, r * 2); g.restore();
+      if (zoom >= 1.6) { g.font = `${zoom >= 2.6 ? 15 : 12}px sans-serif`; g.fillText(SPOT_ICON[o.t.type] || '📍', o.x, o.y - 13); } }
     g.textAlign = 'left';
+    if (zoom >= 2.6) for (const o of svis) { const t = o.t, x = o.x, y = o.y; g.font = '600 12px "Anek Malayalam", sans-serif'; const w = g.measureText(nm(t)).width + 6, bh = 16;
+      const cand = [[x + 8, y - 4], [x - 8 - w, y - 4], [x - w / 2, y + 7]]; const free = cand.find(([bx, by]) => !placed.some(q => bx < q[0] + q[2] && bx + w > q[0] && by < q[1] + q[3] && by + bh > q[1])); if (!free) continue;
+      const [bx, by] = free; placed.push([bx, by, w, bh]); g.lineWidth = 3; g.strokeStyle = 'rgba(8,14,32,.85)'; g.strokeText(nm(t), bx + 3, by + 8); g.fillStyle = '#ffd59a'; g.fillText(nm(t), bx + 3, by + 8); }
     for (const o of vis) {
       const { t, x, y, me, hm } = o; if (!t.hq && zoom < 1.8 && !me && !hm) continue;
       g.font = `${me || hm ? 800 : t.hq ? 700 : 600} ${me || hm ? 15 : 13}px "Anek Malayalam", sans-serif`; const w = g.measureText(nm(t)).width + 6, bh = 18;
@@ -65,6 +73,14 @@ export function openKeralaMap({ current, home, traced = ['mannarkkad'], onPick, 
     g.textAlign = 'center';
   }
   function pick(t) {
+    if (t.type) { // a tourist place
+      const d = DISTRICTS.find(x => x.id === t.d), here = t.id === current, k = SPOT_KIND[t.type] || ['', ''];
+      const dist = curT && !here ? `<small>ഇവിടെ നിന്ന് നേർരേഖയിൽ ഏകദേശം ${Math.round(km(curT, t))} കി.മീ</small>` : '';
+      pop.innerHTML = `<b>${SPOT_ICON[t.type] || '📍'} ${esc(t.ml)}</b><small>${esc(k[0])} • ${esc(d ? d.ml + ' ജില്ല' : '')}</small><small class="kmInfo" data-notr>${esc(LANG === 'en' ? t.info.en : t.info.ml)}</small>${dist}
+        <div>${here ? '<button class="kmGo" disabled>നിങ്ങൾ ഇവിടെയുണ്ട്</button>' : '<button class="kmGo">ഇവിടേക്ക് പോകാം 🚌</button>'}<button class="kmNo">✕</button></div>`;
+      pop.classList.remove('hidden'); pop.querySelector('.kmNo').onclick = () => pop.classList.add('hidden');
+      const go = pop.querySelector('.kmGo'); if (!here) go.onclick = () => { closeKeralaMap(); onPick(t.id); }; return;
+    }
     const d = DISTRICTS.find(x => x.id === t.d), tk = TALUKS.find(x => x.id === t.taluk), here = t.id === current;
     const dist = curT && !here ? `<small>ഇവിടെ നിന്ന് നേർരേഖയിൽ ഏകദേശം ${Math.round(km(curT, t))} കി.മീ</small>` : '';
     pop.innerHTML = `<b>${esc(t.ml)}</b><small>${esc(tk ? tk.ml + ' താലൂക്ക്' : '')} • ${esc(d ? d.ml + ' ജില്ല' : '')}</small>${dist}
@@ -86,7 +102,7 @@ export function openKeralaMap({ current, home, traced = ['mannarkkad'], onPick, 
   cv.onpointerup = up; cv.onpointercancel = e => pts.delete(e.pointerId);
   cv.onwheel = e => { e.preventDefault(); zoomAt(e.clientX, e.clientY, e.deltaY < 0 ? 1.15 : 1 / 1.15); draw(); };
   function zoomAt(x, y, k) { const base = (H - 120) / (maxLat - minLat); const ns = Math.max(base * 0.8, Math.min(base * 14, s * k)); k = ns / s; ox = x - (x - ox) * k; oy = y - (y - oy) * k; s = ns; }
-  function tap(x, y) { let best = null, bd = 26; for (const t of KTOWNS) { const [px, py] = P(...t.at); const d = Math.hypot(px - x, py - y); if (d < bd) { bd = d; best = t; } } if (best) pick(best); else pop.classList.add('hidden'); }
+  function tap(x, y) { let best = null, bd = 26; for (const t of [...KTOWNS, ...spots]) { const [px, py] = P(...t.at); const d = Math.hypot(px - x, py - y); if (d < bd) { bd = d; best = t; } } if (best) pick(best); else pop.classList.add('hidden'); }
   box._resize = () => { fit(); draw(); }; addEventListener('resize', box._resize);
   fit(); draw(); document.fonts?.ready?.then(draw);
   if (curT) pick(curT);
