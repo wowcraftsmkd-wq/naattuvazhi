@@ -1157,5 +1157,7 @@ export const EN = {
   "📍 അടുത്തുള്ളവ": "📍 Nearby",
   "➜ {0} • {1}": "➜ {0} • {1}",
   "🛣️ {0}…": "🛣️ {0}…",
-  "നടക്കാൻ: ഇടത് വട്ടം / WASD • ക്യാമറ: സ്ക്രീൻ വലിക്കൂ • 🗺️ മാപ്പ് ബട്ടൺ അമർത്തിയാൽ മാപ്പ് • 🚗 വണ്ടി (E) • വണ്ടിയിൽ: സ്റ്റിയറിംഗ് വിരൽ കൊണ്ട് തിരിക്കൂ, വലത് പെഡൽ ഓടാൻ • 👁 ഡ്രൈവർ കാഴ്ച (C) • 📯 ഹോൺ (H) • 🎤 സംസാരിക്കാൻ അമർത്തിപ്പിടിക്കൂ (V) • 💬 ചാറ്റ് (T) • 🏁 റേസ് (R) • 🗺️ മാപ്പ് (M)": "Walk: left circle / WASD • Camera: drag the screen • Map: press the 🗺️ Map button • 🚗 Vehicle (E) • In a vehicle: turn the wheel with your finger, right pedal to go • 👁 Driver view (C) • 📯 Horn (H) • 🎤 Hold to talk (V) • 💬 Chat (T) • 🏁 Race (R) • 🗺️ Map (M)",
+  "നടക്കാൻ: ഇടത് വട്ടം / WASD • ക്യാമറ: സ്ക്രീൻ വലിക്കൂ • സൂം ഔട്ട് ചെയ്താൽ എല്ലാവരെയും കാണാം • 🚗 വണ്ടി (E) • വണ്ടിയിൽ: സ്റ്റിയറിംഗ് വിരൽ കൊണ്ട് തിരിക്കൂ, വലത് പെഡൽ ഓടാൻ • 👁 ഡ്രൈവർ കാഴ്ച (C) • 📯 ഹോൺ (H) • 🎤 സംസാരിക്കാൻ അമർത്തിപ്പിടിക്കൂ (V) • 💬 ചാറ്റ് (T) • 🏁 റേസ് (R) • 🗺️ മാപ്പ് (M)": "Walk: left circle / WASD • Camera: drag the screen • Zoom out to see everyone • 🚗 Vehicle (E) • In a vehicle: turn the wheel with your finger, right pedal to go • 👁 Driver view (C) • 📯 Horn (H) • 🎤 Hold to talk (V) • 💬 Chat (T) • 🏁 Race (R) • 🗺️ Map (M)",
+  "പിഞ്ച് ചെയ്ത് സൂം • വലിച്ച് നീക്കൂ • സ്ഥലത്തോ ആളിലോ തൊടൂ": "Pinch to zoom • drag to move • tap a place or a person",
+  "അടുത്തേക്ക് പോകാം ⬇️": "Go next to them ⬇️",
 };

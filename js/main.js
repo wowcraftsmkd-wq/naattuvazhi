@@ -306,7 +306,7 @@ async function startGame(townId) {
   connectNet();
   Net.fetchRatings(town.id).then(r => ratings = r);
   addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
-  window.__nv = { town: () => town, voiceT: { voices, voiceNearby, nearCount, setNet: n => { net = n; } }, ctl: { spotDV: () => town.spot, skyPick, startAuto, stopAuto, landAt, edgeTown, neigh: () => NEIGH, edge: () => edgeR, input, drive, steerInput, setSteerStyle }, slapT: { pid: () => ACC.pid, onRemoteSlap, doSlap, slapTarget, addRemote, myState, updateSlap }, useATM, playArena, inGround, updatePrompt, me, W, vehicles, npcs, remotes, cam, sky, enterShop, leaveShop, buy, openSky: () => enterSky(), skyGo, setWaypoint, startJob, joinEvent, eatBite, drive, lp: (x, y) => longPressAt(x, y), offers: () => liveOffers, shopPanel, myShopHere, ownerPanel, input, decs: () => DECS, owned: () => myOwned(), netOffers: () => loadNetOffers() };
+  window.__nv = { town: () => town, voiceT: { voices, voiceNearby, nearCount, setNet: n => { net = n; } }, ctl: { spotDV: () => town.spot, skyPick, startAuto, stopAuto, landAt, edgeTown, neigh: () => NEIGH, edge: () => edgeR, input, drive, steerInput, setSteerStyle }, slapT: { pid: () => ACC.pid, onRemoteSlap, doSlap, slapTarget, addRemote, myState, updateSlap }, useATM, playArena, inGround, updatePrompt, me, W, vehicles, npcs, remotes, cam, sky, enterShop, leaveShop, buy, openSky: () => enterSky(), zoomCam: k => zoomCam(k), skyPeople, skyPickPerson, skyGo, setWaypoint, startJob, joinEvent, eatBite, drive, lp: (x, y) => longPressAt(x, y), offers: () => liveOffers, shopPanel, myShopHere, ownerPanel, input, decs: () => DECS, owned: () => myOwned(), netOffers: () => loadNetOffers() };
   renderer.setAnimationLoop(frame);
   setInterval(tickSlow, 1000);
   for (const x of [...W.shops, ...W.places]) learn(x.ml, x.en);
@@ -578,6 +578,8 @@ function setupInput() {
 function zoomCam(k) {
   if (me.room) { cam.dist = clamp(cam.dist * k, 1.6, 3.2); return; }
   const lim = me.veh?.type === 'bus' ? 70 : 40;
+  // zooming out past the farthest camera opens the overview of the whole place and everyone in it; pinching never closes it (✕ or back does)
+  if (k > 1 && cam.dist * k > lim && cam.dist >= lim - 0.5) { if (performance.now() - (cam.skyAt || 0) > 700) { cam.skyAt = performance.now(); enterSky(180); } return; }
   cam.dist = clamp(cam.dist * k, 3, lim);
 }
 function readInput() {
@@ -973,13 +975,15 @@ function setupSky() {
   $('skyClose').onclick = exitSky; $('skyMe').onclick = () => { const p = myXZ(); sky.x = p.x; sky.z = p.z; };
 }
 const myXZ = () => me.veh ? { x: me.veh.x, z: me.veh.z } : me.pos;
-function enterSky() {
+function enterSky(h0) {
   if (sky.on || me.room || me.race) { if (me.room) toast('ആദ്യം കടയിൽ നിന്ന് പുറത്തിറങ്ങൂ'); return; }
-  closePanel(); const p = myXZ(); sky.on = true; sky.x = p.x; sky.z = p.z; sky.h = 520; sky.fly = null; sky.sel = null;
+  closePanel(); const p = myXZ(); sky.on = true; sky.x = p.x; sky.z = p.z; sky.h = h0 || 520; sky.fly = null; sky.sel = null;
+  // the overview has no walking or driving: let go of the joystick, pedals and steering so nothing keeps moving underneath
+  Object.assign(input, { x: 0, y: 0, run: false, gas: 0, brake: 0, sl: 0, sr: 0 }); input.keys.clear(); $('joy').classList.remove('on'); $('joy').style.display = ''; skyPeople();
   camera.far = 6000; camera.updateProjectionMatrix(); document.body.classList.add('sky'); offerSprites.forEach(o => o.visible = false); $('skyPop').classList.add('hidden');
   if (me.veh) me.veh.speed = 0;
 }
-function exitSky() { sky.on = false; offerSprites.forEach(o => o.visible = true); camera.far = 2200; camera.updateProjectionMatrix(); document.body.classList.remove('sky'); $('skyPop').classList.add('hidden'); }
+function exitSky() { sky.on = false; $('skyPeople').innerHTML = ''; sky.ppl = []; offerSprites.forEach(o => o.visible = true); camera.far = 2200; camera.updateProjectionMatrix(); document.body.classList.remove('sky'); $('skyPop').classList.add('hidden'); }
 function skyPan(dx, dy) { const k = sky.h / innerHeight * 1.15; sky.x -= dx * k; sky.z -= dy * k; const b = W.bounds; sky.x = clamp(sky.x, b.minX, b.maxX); sky.z = clamp(sky.z, b.minZ, b.maxZ); }
 function skyZoom(k) { sky.h = clamp(sky.h * k, 120, 1400); } // the map stays open until ✕ or back
 function skyCam() {
@@ -1031,6 +1035,34 @@ function skyFlyStep(dt) {
     if (!me.veh) { const q = W.roadDist(f.x, f.z); const dx = f.x - q.cx, dz = f.z - q.cz, L = Math.hypot(dx, dz) || 1; const k = q.road ? Math.min(L, q.road.hw + 2.5) : 0; me.pos.set(q.cx + dx / L * k, 0, q.cz + dz / L * k); collide(me.pos, 0.4); me.yaw = Math.atan2(dx, dz); cam.yaw = me.yaw + Math.PI; }
     toast((f.name || '') + ' എത്തി');
     const vp = W.places.find(p => p.id === 'viewpoint'); if (vp && Math.hypot(vp.x - f.x, vp.z - f.z) < 60) mission('view');
+  }
+}
+// everyone in this place shows on the overview as a face with their name; tap one to go next to them
+function skyPeople() {
+  const box = $('skyPeople'); box.innerHTML = ''; sky.ppl = [];
+  for (const r of remotes.values()) {
+    if (r.room) continue; const el = document.createElement('div'); el.className = 'sppl';
+    el.innerHTML = `<img src="${esc(r.img.src)}"><span data-notr>${esc(r.n || '')}</span>`; el.onclick = ev => { ev.stopPropagation(); skyPickPerson(r); };
+    box.appendChild(el); sky.ppl.push({ r, el });
+  }
+  const n = sky.ppl.length; $('skyCount').textContent = n ? '👥 ' + n : ''; $('skyCount').classList.toggle('hidden', !n);
+}
+function skyPickPerson(r) {
+  const gp = r.group.position, d = Math.hypot(gp.x - myXZ().x, gp.z - myXZ().z), pop = $('skyPop'); sky.sel = null;
+  const walk = !me.veh && !me.bus && d < 1500;
+  pop.innerHTML = `<b data-notr>👤 ${esc(r.n || '')}</b><small>${fmtD(d)} ദൂരം</small><div><button id="spPer">അടുത്തേക്ക് പോകാം ⬇️</button>${walk ? '<button id="spPerW">നടന്ന് പോകാം 🚶</button>' : ''}</div>`;
+  pop.classList.remove('hidden');
+  const near = () => { const a = Math.random() * Math.PI * 2; return { x: r.group.position.x + Math.sin(a) * 3, z: r.group.position.z + Math.cos(a) * 3 }; };
+  $('spPer').onclick = () => { const q = near(); skyGo(q.x, q.z, r.n || '', true); };
+  const w = $('spPerW'); if (w) w.onclick = () => { const q = near(); $('skyPop').classList.add('hidden'); exitSky(); startAuto(q.x, q.z, r.n || ''); };
+}
+function updateSkyPeople() {
+  if (!sky.on || !sky.ppl) return; const v3 = new THREE.Vector3(), w = innerWidth, h = innerHeight;
+  if (sky.ppl.length !== [...remotes.values()].filter(r => !r.room).length) { skyPeople(); }
+  for (const { r, el } of sky.ppl) {
+    const gp = r.group.position; v3.set(gp.x, 0, gp.z).project(camera);
+    if (v3.z > 1 || Math.abs(v3.x) > 1.05 || Math.abs(v3.y) > 1.05) { el.style.display = 'none'; continue; }
+    el.style.display = ''; el.style.transform = `translate(${(v3.x * 0.5 + 0.5) * w}px,${(-v3.y * 0.5 + 0.5) * h}px) translate(-50%,-100%)`;
   }
 }
 function updateSkyTags() {
@@ -1781,7 +1813,7 @@ function menuPanel() {
   <div class="list"><button id="mLook"><span>എന്റെ രൂപം മാറ്റാം</span><b>🧍</b></button><button id="mSky"><span>മാപ്പ് (ആകാശത്ത് നിന്ന്)</span><b>🗺️</b></button><button id="mMine" class="hi"><span>➕ എന്റെ കട ചേർക്കാം</span><b>🏪</b></button><button id="mOwner"><span>🏪 എന്റെ കട • ഓഫർ ഇടാം</span><b>🏷️</b></button><button id="mDrive"><span>ഡ്രൈവിംഗ്: ${MODE_ML[driveMode]}</span><b>🚗</b></button><button id="mSlap"><span>തമാശ അടി: ${slapOff() ? 'ഓഫ് (ആർക്കും അടിക്കാൻ പറ്റില്ല)' : 'ഓൺ'}</span><b>${slapOff() ? '🚫' : '👋'}</b></button></div>
   <h3>ബാഗ്</h3><div class="muted">${bag.length ? bag.map(([k, n]) => esc(k) + ' ×' + n).join(' • ') : 'ഒന്നുമില്ല. കടകളിൽ കയറി വാങ്ങൂ.'}</div>
   <h3>അക്കൗണ്ട് കോഡ്</h3><div class="muted small">പുതിയ ഫോണിലേക്ക് മാറുമ്പോൾ ഈ കോഡ് വേണം. ആർക്കും കൊടുക്കരുത്.</div><div class="list"><button id="mCode"><span>കോഡ് കോപ്പി ചെയ്യാം</span><b>🔑</b></button></div>
-  <h3>സഹായം</h3><div class="muted small">നടക്കാൻ: ഇടത് വട്ടം / WASD • ക്യാമറ: സ്ക്രീൻ വലിക്കൂ • 🗺️ മാപ്പ് ബട്ടൺ അമർത്തിയാൽ മാപ്പ് • 🚗 വണ്ടി (E) • വണ്ടിയിൽ: സ്റ്റിയറിംഗ് വിരൽ കൊണ്ട് തിരിക്കൂ, വലത് പെഡൽ ഓടാൻ • 👁 ഡ്രൈവർ കാഴ്ച (C) • 📯 ഹോൺ (H) • 🎤 സംസാരിക്കാൻ അമർത്തിപ്പിടിക്കൂ (V) • 💬 ചാറ്റ് (T) • 🏁 റേസ് (R) • 🗺️ മാപ്പ് (M)</div>
+  <h3>സഹായം</h3><div class="muted small">നടക്കാൻ: ഇടത് വട്ടം / WASD • ക്യാമറ: സ്ക്രീൻ വലിക്കൂ • സൂം ഔട്ട് ചെയ്താൽ എല്ലാവരെയും കാണാം • 🚗 വണ്ടി (E) • വണ്ടിയിൽ: സ്റ്റിയറിംഗ് വിരൽ കൊണ്ട് തിരിക്കൂ, വലത് പെഡൽ ഓടാൻ • 👁 ഡ്രൈവർ കാഴ്ച (C) • 📯 ഹോൺ (H) • 🎤 സംസാരിക്കാൻ അമർത്തിപ്പിടിക്കൂ (V) • 💬 ചാറ്റ് (T) • 🏁 റേസ് (R) • 🗺️ മാപ്പ് (M)</div>
   <h3>🌐 ഭാഷ / Language</h3><div class="langSw" data-notr><button data-lang="ml" class="${LANG === 'ml' ? 'on' : ''}">മലയാളം</button><button data-lang="en" class="${LANG === 'en' ? 'on' : ''}">English</button></div>
   <div class="list" style="margin-top:12px"><button id="mHome"><span>ഹോം സ്ക്രീനിലേക്ക്</span><b>🏠</b></button></div>`);
   $('mLook').onclick = () => { location.href = location.pathname; };
@@ -2125,7 +2157,7 @@ function frame() {
   { const mp = myXZ(); for (const v of voices) { const pid = v.getPid(); const r = pid && remotes.get(pid); const d = r && (r.room || 0) === myRoom ? Math.hypot(r.group.position.x - mp.x, r.group.position.z - mp.z) : 1e9; r && (r.dist = d);
     const k = d >= HEAR ? 0 : d <= 2.5 ? 1 : (HEAR - d) / (HEAR - 2.5); const vol = k * k * (3 - 2 * k); v.a.volume = vol; v.a.muted = vol < 0.01; } }
   // camera
-  if (sky.on) { if (sky.fly) skyFlyStep(dt); skyCam(); updateSkyTags(); }
+  if (sky.on) { if (sky.fly) skyFlyStep(dt); skyCam(); updateSkyTags(); updateSkyPeople(); }
   else if (me.veh && cam.first) {
     const v = me.veh, s = VEHICLES[v.type].seat; const ey = s[1] + 0.62 + (v.type === 'bike' ? 0.1 : 0);
     const c = Math.cos(v.yaw), si = Math.sin(v.yaw); const sx = s[0], sz = s[2] + 0.05;
