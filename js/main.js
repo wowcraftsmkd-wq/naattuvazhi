@@ -246,7 +246,7 @@ async function startGame(townId) {
   if (started) return; started = true;
   lookView?.dispose();
   town = townById(townId); const decsP = loadDecisions();
-  $('home').classList.add('hidden'); $('loading').classList.remove('hidden'); $('loadMsg').textContent = town.ml + ' ഒരുക്കുന്നു…';
+  $('home').classList.add('hidden'); $('loading').classList.remove('hidden'); $('loadMsg').textContent = params.get('from') ? '🛣️ ' + town.ml + '…' : town.ml + ' ഒരുക്കുന്നു…';
   const setBar = p => $('loadBar').style.width = p + '%';
   initAudio();
   try { await Promise.race([Promise.all([document.fonts.load('700 40px "Anek Malayalam"'), document.fonts.load('600 40px "Anek Malayalam"'), document.fonts.load('800 40px "Anek Malayalam"')]), new Promise(r => setTimeout(r, 4000))]); } catch { }
@@ -568,7 +568,7 @@ function setupInput() {
   $('bMore').onclick = (e) => { e.stopPropagation(); document.body.classList.toggle('drawer'); };
   $('drawer').addEventListener('click', () => document.body.classList.remove('drawer'), true);
   $('c').addEventListener('pointerdown', () => { document.body.classList.remove('drawer'); if (!$('chatBar').classList.contains('hidden') && !$('chatInput').value.trim()) closeChat(); });
-  $('bSky').onclick = () => enterSky(); $('bRain').onclick = rainPanel; $('bEvent').onclick = eventPanel; $('bOffer').onclick = () => offerPanel(); $('bMission').onclick = missionPanel; $('bJob').onclick = jobPanel;
+  $('bSky').onclick = () => enterSky(); $('bGo').onclick = () => goPanel(); $('bRain').onclick = rainPanel; $('bEvent').onclick = eventPanel; $('bOffer').onclick = () => offerPanel(); $('bMission').onclick = missionPanel; $('bJob').onclick = jobPanel;
   $('bEat').onclick = eatBite; $('bAddShop').onclick = () => myShopHere();
   $('autoX').onclick = () => stopAuto();
   $('wpX').onclick = () => { stopAuto(); if (me.job) { endJob(); toast('ജോലി നിർത്തി'); } else clearWaypoint(); };
@@ -578,7 +578,6 @@ function setupInput() {
 function zoomCam(k) {
   if (me.room) { cam.dist = clamp(cam.dist * k, 1.6, 3.2); return; }
   const lim = me.veh?.type === 'bus' ? 70 : 40;
-  if (cam.dist * k > lim && k > 1) { enterSky(); return; }
   cam.dist = clamp(cam.dist * k, 3, lim);
 }
 function readInput() {
@@ -896,7 +895,7 @@ function standUp() { if (!me.sit) return; const s = me.sit; me.sit = null; me.po
 
 
 // ================= NEIGHBOURING TOWNS: walk, drive or take the bus on to the next town =================
-let NEIGH = [], edgeR = 1e9;
+let NEIGH = [], edgeR = 1e9; const edgeGo = { t: 0, id: '' };
 const placeById = id => KTOWNS.find(k => k.id === id) || SPOTS.find(k => k.id === id);
 const kmBetween = (a, b) => Math.hypot((b[0] - a[0]) * 111320 * Math.cos(a[1] * Math.PI / 180), (b[1] - a[1]) * 110570) / 1000;
 const hereAt = () => (town.spotOf || KTOWNS.find(k => k.id === town.id))?.at;
@@ -922,6 +921,24 @@ function edgeTown() {
 function goTown(id) {
   const n = placeById(id); if (!n) return; const vt = me.veh ? me.veh.type : '';
   if (sky.on) exitSky(); fade((vt ? '🛣️ ' : '🚌 ') + n.ml + '…', 1100, () => { location.href = location.pathname + '?town=' + id + '&go=1&from=' + town.id + (vt ? '&veh=' + vt : ''); });
+}
+// go anywhere in Kerala from wherever you are: every town and tourist place, nearest first, by district, with a search
+function goPanel(q = '') {
+  const at = hereAt(); const all = [...KTOWNS.map(t => ({ t, spot: false })), ...SPOTS.map(t => ({ t, spot: true }))].filter(x => x.t.id !== town.id)
+    .map(x => ({ ...x, km: at ? kmBetween(at, x.t.at) : 0 }));
+  const qq = q.trim().toLowerCase(); const hit = x => !qq || x.t.ml.includes(q.trim()) || (x.t.en || '').toLowerCase().includes(qq);
+  const row = x => `<button data-t="${x.t.id}"><span>${x.spot ? (SPOT_ICON[x.t.type] || '📍') : '🏙️'} ${esc(x.t.ml)} <small class="muted">${Math.max(1, Math.round(x.km))} കി.മീ</small></span><b>➜</b></button>`;
+  const near = all.filter(hit).sort((a, b) => a.km - b.km);
+  let body = `<h2>🧭 എവിടേക്കും പോകാം</h2><p class="muted small">കേരളത്തിലെ ${KTOWNS.length} ടൗണുകളും ${SPOTS.length} ടൂറിസ്റ്റ് കേന്ദ്രങ്ങളും. തൊട്ടാൽ ഇവിടെ നിന്ന് നേരെ അങ്ങോട്ട്, നിങ്ങളുടെ വണ്ടിയോടെ.</p>
+    <input id="goQ" class="msIn" placeholder="സ്ഥലം തിരയൂ… / Search…" value="${esc(q)}"><div class="list" style="margin-top:8px"><button id="goMap"><span>🗺️ കേരള മാപ്പിൽ നോക്കാം</span><b>➜</b></button></div>`;
+  if (qq) body += `<div class="list">${near.slice(0, 40).map(row).join('') || '<div class="muted">ഒന്നും കിട്ടിയില്ല</div>'}</div>`;
+  else { body += `<h3>📍 അടുത്തുള്ളവ</h3><div class="list">${near.slice(0, 8).map(row).join('')}</div>`;
+    for (const d of DISTRICTS) { const xs = all.filter(x => (x.t.d) === d.id).sort((a, b) => a.spot - b.spot || a.km - b.km); if (!xs.length) continue;
+      body += `<details><summary>${esc(d.ml)} <small class="muted">${xs.length}</small></summary><div class="list">${xs.map(row).join('')}</div></details>`; } }
+  openPanel(body);
+  const qi = $('goQ'); qi.oninput = () => { clearTimeout(goPanel.t); goPanel.t = setTimeout(() => { const v = qi.value; goPanel(v); const n = $('goQ'); n.focus(); n.setSelectionRange(v.length, v.length); }, 250); };
+  $('goMap').onclick = () => { closePanel(); openKeralaMap({ current: town.id, home: homeId(), esc, spots: SPOTS, onPick: id => goTown(id) }); };
+  $('panelBody').querySelectorAll('[data-t]').forEach(b => b.onclick = () => { closePanel(); goTown(b.dataset.t); });
 }
 // a tourist place: a short card about it, with the towns nearby
 function spotCard() {
@@ -952,7 +969,7 @@ function setupSky() {
   // ponds and paddy fields too, so you can pick one and go straight there
   (W.country?.ponds || []).forEach(p => add({ ml: '🏞️ കുളം', x: p.x, z: p.z, free: 'pond', pri: 0.6 }, 'pond'));
   (W.country?.fields || []).filter(f => f.c).slice(0, 8).forEach(f => add({ ml: '🌾 പാടം', x: f.c[0], z: f.c[1], free: 'field', pri: 0.5 }, 'field'));
-  $('skyKerala').onclick = () => openKeralaMap({ current: town.id, home: homeId(), esc, spots: SPOTS, onPick: id => { location.href = location.pathname + '?town=' + id + '&go=1'; } });
+  $('skyKerala').onclick = () => openKeralaMap({ current: town.id, home: homeId(), esc, spots: SPOTS, onPick: id => goTown(id) });
   $('skyClose').onclick = exitSky; $('skyMe').onclick = () => { const p = myXZ(); sky.x = p.x; sky.z = p.z; };
 }
 const myXZ = () => me.veh ? { x: me.veh.x, z: me.veh.z } : me.pos;
@@ -964,7 +981,7 @@ function enterSky() {
 }
 function exitSky() { sky.on = false; offerSprites.forEach(o => o.visible = true); camera.far = 2200; camera.updateProjectionMatrix(); document.body.classList.remove('sky'); $('skyPop').classList.add('hidden'); }
 function skyPan(dx, dy) { const k = sky.h / innerHeight * 1.15; sky.x -= dx * k; sky.z -= dy * k; const b = W.bounds; sky.x = clamp(sky.x, b.minX, b.maxX); sky.z = clamp(sky.z, b.minZ, b.maxZ); }
-function skyZoom(k) { sky.h *= k; if (sky.h < 140) { const p = myXZ(); if (Math.hypot(p.x - sky.x, p.z - sky.z) < 120) { exitSky(); return; } } sky.h = clamp(sky.h, 150, 1400); }
+function skyZoom(k) { sky.h = clamp(sky.h * k, 120, 1400); } // the map stays open until ✕ or back
 function skyCam() {
   camera.position.set(sky.x, sky.h, sky.z + sky.h * 0.35); camera.lookAt(sky.x, 0, sky.z);
 }
@@ -1764,7 +1781,7 @@ function menuPanel() {
   <div class="list"><button id="mLook"><span>എന്റെ രൂപം മാറ്റാം</span><b>🧍</b></button><button id="mSky"><span>മാപ്പ് (ആകാശത്ത് നിന്ന്)</span><b>🗺️</b></button><button id="mMine" class="hi"><span>➕ എന്റെ കട ചേർക്കാം</span><b>🏪</b></button><button id="mOwner"><span>🏪 എന്റെ കട • ഓഫർ ഇടാം</span><b>🏷️</b></button><button id="mDrive"><span>ഡ്രൈവിംഗ്: ${MODE_ML[driveMode]}</span><b>🚗</b></button><button id="mSlap"><span>തമാശ അടി: ${slapOff() ? 'ഓഫ് (ആർക്കും അടിക്കാൻ പറ്റില്ല)' : 'ഓൺ'}</span><b>${slapOff() ? '🚫' : '👋'}</b></button></div>
   <h3>ബാഗ്</h3><div class="muted">${bag.length ? bag.map(([k, n]) => esc(k) + ' ×' + n).join(' • ') : 'ഒന്നുമില്ല. കടകളിൽ കയറി വാങ്ങൂ.'}</div>
   <h3>അക്കൗണ്ട് കോഡ്</h3><div class="muted small">പുതിയ ഫോണിലേക്ക് മാറുമ്പോൾ ഈ കോഡ് വേണം. ആർക്കും കൊടുക്കരുത്.</div><div class="list"><button id="mCode"><span>കോഡ് കോപ്പി ചെയ്യാം</span><b>🔑</b></button></div>
-  <h3>സഹായം</h3><div class="muted small">നടക്കാൻ: ഇടത് വട്ടം / WASD • ക്യാമറ: സ്ക്രീൻ വലിക്കൂ • പിഞ്ച് ചെയ്ത് സൂം ഔട്ട് ചെയ്താൽ മാപ്പ് • 🚗 വണ്ടി (E) • വണ്ടിയിൽ: സ്റ്റിയറിംഗ് വിരൽ കൊണ്ട് തിരിക്കൂ, വലത് പെഡൽ ഓടാൻ • 👁 ഡ്രൈവർ കാഴ്ച (C) • 📯 ഹോൺ (H) • 🎤 സംസാരിക്കാൻ അമർത്തിപ്പിടിക്കൂ (V) • 💬 ചാറ്റ് (T) • 🏁 റേസ് (R) • 🗺️ മാപ്പ് (M)</div>
+  <h3>സഹായം</h3><div class="muted small">നടക്കാൻ: ഇടത് വട്ടം / WASD • ക്യാമറ: സ്ക്രീൻ വലിക്കൂ • 🗺️ മാപ്പ് ബട്ടൺ അമർത്തിയാൽ മാപ്പ് • 🚗 വണ്ടി (E) • വണ്ടിയിൽ: സ്റ്റിയറിംഗ് വിരൽ കൊണ്ട് തിരിക്കൂ, വലത് പെഡൽ ഓടാൻ • 👁 ഡ്രൈവർ കാഴ്ച (C) • 📯 ഹോൺ (H) • 🎤 സംസാരിക്കാൻ അമർത്തിപ്പിടിക്കൂ (V) • 💬 ചാറ്റ് (T) • 🏁 റേസ് (R) • 🗺️ മാപ്പ് (M)</div>
   <h3>🌐 ഭാഷ / Language</h3><div class="langSw" data-notr><button data-lang="ml" class="${LANG === 'ml' ? 'on' : ''}">മലയാളം</button><button data-lang="en" class="${LANG === 'en' ? 'on' : ''}">English</button></div>
   <div class="list" style="margin-top:12px"><button id="mHome"><span>ഹോം സ്ക്രീനിലേക്ക്</span><b>🏠</b></button></div>`);
   $('mLook').onclick = () => { location.href = location.pathname; };
@@ -2273,7 +2290,10 @@ function updatePrompt() {
     else if (bus) show = ['🚌 ബസ്സിൽ കയറാം',  () => boardBus(bus)];
     const vp = W.places.find(pl => pl.id === 'viewpoint'); if (vp && Math.hypot(vp.x - me.pos.x, vp.z - me.pos.z) < 40) mission('view');
   }
-  let goChip = false; if (!show && !me.room && !me.bus) { const nt = edgeTown(); if (nt) { show = [`➜ ${nt.ml} • ${nt.km} കി.മീ`, () => goTown(nt.id)]; goChip = true; } }
+  let goChip = false; if (!show && !me.room && !me.bus) { const nt = edgeTown(); if (nt) { show = [`➜ ${nt.ml} • ${nt.km} കി.മീ`, () => goTown(nt.id)]; goChip = true;
+    // driving on out of town towards it: on you go, after a short count (turn back to stay)
+    const v = me.veh, p = myXZ(); const out = v && v.speed > 3 && (Math.sin(v.yaw) * p.x + Math.cos(v.yaw) * p.z) > 0;
+    if (out) { edgeGo.t += 0.2; if (edgeGo.id !== nt.id) { edgeGo.id = nt.id; edgeGo.t = 0.2; } const left = Math.ceil(3 - edgeGo.t); show[0] = `➜ ${nt.ml} • ${left > 0 ? left : '🛣️'}`; if (edgeGo.t >= 3) { edgeGo.t = -99; goTown(nt.id); } } else edgeGo.t = 0; } else edgeGo.t = 0; }
   $('prompt').classList.toggle('go', goChip);
   if (show) { pb.textContent = show[0]; pb.onclick = show[1]; $('prompt').classList.remove('hidden'); } else $('prompt').classList.add('hidden');
   const p = myXZ(); let place = null, pd = 45; for (const pl of W.places) { const d = Math.hypot(pl.x - p.x, pl.z - p.z); if (d < pd) { pd = d; place = pl; } }

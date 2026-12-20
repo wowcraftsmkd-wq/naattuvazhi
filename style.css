@@ -368,3 +368,7 @@ html[lang=en] #bExitRoom { font-family: "Anek Latin", "Anek Malayalam", sans-ser
 .kmLegend .dt { background: #fff; border-radius: 50%; } .kmLegend .dm { background: #ff9f1c; transform: rotate(45deg) scale(.85); }
 #kmap .kmInfo { display: block; margin: 4px 0; color: #dfe6ff; font-size: 13px; line-height: 1.35; }
 .stag.spot { background: #ff9f1c; }
+
+#panelBody details { margin: 6px 0; border: 1px solid var(--line); border-radius: 12px; padding: 6px 10px; }
+#panelBody summary { font-weight: 700; cursor: pointer; padding: 4px 0; }
+#skyClose { font-size: 16px; font-weight: 800; }
