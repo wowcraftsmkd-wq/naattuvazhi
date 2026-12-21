@@ -437,3 +437,15 @@ body { position: fixed; inset: 0; width: 100%; }
 .trip .road { position: relative; width: 120px; height: 26px; border-bottom: 3px dashed rgba(255,255,255,.45); flex: none; }
 .trip .road i { position: absolute; bottom: -4px; left: 0; font-style: normal; font-size: 22px; animation: tripGo 1.6s ease-in-out infinite; }
 @keyframes tripGo { from { left: -4px; } to { left: calc(100% - 22px); } }
+
+/* paintball */
+.arStick.aim { left: auto; right: 30px; } .arStick.aim span { position: absolute; right: -6px; top: -10px; font-size: 18px; }
+.pbInfo { position: absolute; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; gap: 12px; align-items: center; background: rgba(0,0,0,.55); border-radius: 999px; padding: 6px 14px; font-weight: 800; font-size: 16px; }
+.pbInfo button { width: 34px; height: 34px; border-radius: 50%; background: rgba(255,255,255,.15); font-size: 16px; }
+.pbFeed { position: absolute; left: 10px; top: max(56px, calc(env(safe-area-inset-top) + 48px)); display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 700; pointer-events: none; }
+.pbFeed div { background: rgba(0,0,0,.55); padding: 2px 8px; border-radius: 6px; }
+.pbOut { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); font-size: 34px; font-weight: 900; color: #fff; text-shadow: 0 3px 14px rgba(0,0,0,.6); pointer-events: none; }
+
+#drawer .addshop.invite { background: linear-gradient(180deg, #ff8fab, #e0457b); color: #2b0614; }
+.refBox { display: flex; align-items: center; gap: 12px; background: linear-gradient(135deg, rgba(255,201,60,.18), rgba(224,69,123,.18)); border: 1px solid rgba(255,201,60,.5); border-radius: 14px; padding: 10px 12px; margin-bottom: 8px; }
+.refBox > div:first-child { flex: 1; display: flex; flex-direction: column; } .refN { text-align: center; } .refN b { display: block; font-size: 26px; color: #ffc93c; } .refN small { font-size: 11px; }

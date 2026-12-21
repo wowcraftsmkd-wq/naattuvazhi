@@ -50,7 +50,7 @@ export async function fetchLeaderboard() {
   for (const e of byPk.values()) {
     let s; try { s = JSON.parse(e.content); } catch { continue; }
     if (!s || typeof s.pts !== 'number' || !s.home) continue; const pts = Math.max(0, Math.min(1e6, s.pts | 0));
-    towns.set(s.home, (towns.get(s.home) || 0) + pts); players.push({ n: String(s.n || '').slice(0, 20), home: s.home, pts, wk: typeof s.wk === 'string' ? s.wk : '', we: Math.max(0, Math.min(1e6, s.we | 0)), lvl: Math.max(0, Math.min(99, s.lvl | 0)) });
+    towns.set(s.home, (towns.get(s.home) || 0) + pts); players.push({ pk: e.pubkey, n: String(s.n || '').slice(0, 20), home: s.home, pts, wk: typeof s.wk === 'string' ? s.wk : '', we: Math.max(0, Math.min(1e6, s.we | 0)), lvl: Math.max(0, Math.min(99, s.lvl | 0)) });
   }
   return { towns: [...towns.entries()].sort((a, b) => b[1] - a[1]), all: players.slice(), players: players.sort((a, b) => b.pts - a.pts).slice(0, 20) };
 }
@@ -139,6 +139,19 @@ function readOnline(evs) {
 }
 export async function fetchOnline(mins = 2.5) { return readOnline(await query({ kinds: [K_DATA], '#t': ['nv-on1'], since: Math.floor(Date.now() / 1000) - Math.round(mins * 60), limit: 500 }, 3500)); }
 export async function fetchOnlineOf(pks, mins = 2.5) { if (!pks.length) return []; return readOnline(await query({ kinds: [K_DATA], authors: pks.slice(0, 100), '#t': ['nv-on1'], since: Math.floor(Date.now() / 1000) - Math.round(mins * 60) }, 3000)); }
+
+// ---------- invites: who joined by whose link ----------
+// A new player who came by a link says so once (signed by their own key). The inviter counts these notes.
+export const claimRef = (acc, refPk, p) => publish(acc, K_DATA, [['d', 'nv-ref'], ['t', 'nv-ref1'], ['p', refPk]], JSON.stringify(p));
+export async function fetchMyRefs(pk) {
+  const evs = newest(await query({ kinds: [K_DATA], '#t': ['nv-ref1'], '#p': [pk], limit: 500 }, 3500));
+  return evs.filter(e => verifyEvent(e) && e.pubkey !== pk).map(e => { let o = {}; try { o = JSON.parse(e.content); } catch { } return { pk: e.pubkey, n: String(o.n || '').slice(0, 20), home: String(o.home || ''), t: e.created_at }; });
+}
+export async function fetchRefBoard() {
+  const evs = newest(await query({ kinds: [K_DATA], '#t': ['nv-ref1'], limit: 2000 }, 4000)); const c = {};
+  for (const e of evs) { const p = (e.tags.find(t => t[0] === 'p') || [])[1]; if (p && /^[0-9a-f]{64}$/.test(p) && p !== e.pubkey) c[p] = (c[p] || 0) + 1; }
+  return Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, 10);
+}
 
 // ---------- town sections ----------
 // Every phone links straight to every other phone in its room, so a room stays small and smooth.

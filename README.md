@@ -32,3 +32,12 @@ Malayalam and English. All English is in `js/i18n_en.js`, keyed by the Malayalam
 ## People online
 
 `js/people.js`. Each player sends a small "I'm here" note about once a minute (a Nostr replaceable event, `nv-on1`): name, home, town and section, a rough spot, what they're doing and whether others may jump to them. The 👥 list shows everyone online across Kerala with search; tap a player (in the list, on their face in the world, or on the zoomed-out view) to jump next to them, in another town too and in their section. ⭐ friends come first and you hear when they come online. "Others can jump to me" can be turned off.
+
+## Paintball arena
+Opt-in team game (3v3 or 5v5) joined from a lobby, like football. Cartoon paint hits, no blood, never in town streets. Respawn after 3 s, cover in the yard, computer players fill empty spots. Off by default on child profiles; anyone can turn it off in the ☰ menu.
+
+## Invite friends
+"Invite friends" sits at the top of the menu. Each player's link carries their referral code: the new friend gets +300 coins once, the inviter +200 per friend (up to 10 a day). Invite count shows on the profile and there is a top inviters board. A one-time +100 coin bonus for following @creator_kerala__ on Instagram (honour system).
+
+## Street life
+People walking on the footpaths (fewer at night, umbrellas in rain), stray dogs that rest and bark, crows that fly off when you come close. Only drawn near the player; Low graphics uses fewer.

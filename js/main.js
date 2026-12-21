@@ -14,6 +14,7 @@ import { initLang, tr, nm, learn, LANG, onLang } from './i18n.js';
 import { SPOTS, SPOT_ICON, SPOT_KIND } from './tourism.js';
 import { initWork } from './work.js';
 import { initPeople } from './people.js';
+import { initStreet } from './street.js';
 initLang();
 for (const t of [...KTOWNS, ...DISTRICTS, ...TALUKS, ...SPOTS]) learn(t.ml, t.en);
 for (const [ml, en] of Object.values(SPOT_KIND)) learn(ml, en);
@@ -214,7 +215,7 @@ const vehicles = [];
 const npcs = [];
 const input = { x: 0, y: 0, run: false, keys: new Set(), gas: 0, brake: 0, sl: 0, sr: 0, tilt: 0 };
 const cam = { yaw: 0, pitch: 0.42, dist: 9, lastDrag: 0, first: false };
-let Work = null, People = null;
+let Work = null, People = null, Street = null;
 let net = null, ratings = { shops: {}, mine: {} };
 let started = false;
 
@@ -345,8 +346,10 @@ async function startGame(townId) {
     lookKey: () => lookKey(effLook()), lvl: () => Work?.lvl() || 1, homeName, enterSky, exitSky, skyGo, skyOn: () => sky.on, fade, landAt, params, tr, gameUrl: GAME_URL,
     activity: () => { if (document.body.classList.contains('inArena')) return 'game'; if (me.race) return 'race'; if (sky.on) return 'map'; const j = Work?.job(); if (j) return 'j:' + j.kind; if (me.room) return 'shop'; if (me.bus) return 'busride'; if (me.veh) return me.veh.type; return 'walk'; } });
   window.__nv.people = People;
+  Street = initStreet({ THREE, scene, W, makeCharacter, normLook, npcLook, animateCharacter, setGear, low: GFX === 'low', night: () => W.uNight.value > 0.55, rain: () => raining, at: () => myXZ(), sfx }); window.__nv.street = Street;
   window.__nv.work = Work; window.__nv.view = { scene, camera, render: () => renderer.render(scene, camera) };
   setupNeighbours(); handleArrive();
+  claimReferral(); setTimeout(() => checkRefs(false), 6000); setInterval(() => checkRefs(false), 300000);
   if (town.spotOf) setTimeout(spotCard, 1400); handleEventLink(); handlePlayLink();
 }
 
@@ -604,7 +607,7 @@ function setupInput() {
   $('bMore').onclick = (e) => { e.stopPropagation(); document.body.classList.toggle('drawer'); };
   $('drawer').addEventListener('click', () => document.body.classList.remove('drawer'), true);
   $('c').addEventListener('pointerdown', () => { document.body.classList.remove('drawer'); if (!$('chatBar').classList.contains('hidden') && !$('chatInput').value.trim()) closeChat(); });
-  $('hGoal').onclick = () => Work?.panel(); $('hOnline').onclick = () => People?.panel(); $('hKerala').onclick = () => People?.districtPanel(); $('bPeople').onclick = () => People?.panel(); $('meterX').onclick = () => Work?.stop(); $('bSky').onclick = () => enterSky(); $('bGo').onclick = () => goPanel(); $('bRain').onclick = rainPanel; $('bEvent').onclick = eventPanel; $('bOffer').onclick = () => offerPanel(); $('bMission').onclick = missionPanel; $('bJob').onclick = jobPanel;
+  $('hGoal').onclick = () => Work?.panel(); $('hOnline').onclick = () => People?.panel(); $('hKerala').onclick = () => People?.districtPanel(); $('bPeople').onclick = () => People?.panel(); $('bPaint').onclick = () => playArena('paintball'); $('bPaint').classList.toggle('hidden', pbOff()); $('meterX').onclick = () => Work?.stop(); $('bSky').onclick = () => enterSky(); $('bGo').onclick = () => goPanel(); $('bRain').onclick = rainPanel; $('bEvent').onclick = eventPanel; $('bOffer').onclick = () => offerPanel(); $('bMission').onclick = missionPanel; $('bJob').onclick = jobPanel;
   $('bEat').onclick = eatBite; $('bAddShop').onclick = () => myShopHere();
   $('autoX').onclick = () => stopAuto();
   $('wpX').onclick = () => { stopAuto(); if (me.job) { endJob(); toast('ജോലി നിർത്തി'); } else clearWaypoint(); };
@@ -1550,8 +1553,36 @@ function finishRace(t) {
 }
 function endRace() { me.race = null; if (ring) ring.visible = arrow.visible = false; $('raceHud').classList.add('hidden'); }
 // ---------- share ----------
+// ---- invites: a link with your key in it; when a friend joins by it, you get 200 and they get 300 ----
+const REF_GIVE = 200, REF_GET = 300, IG_URL = 'https://www.instagram.com/creator_kerala__/';
+const refPaid = () => { try { return JSON.parse(localStorage.getItem('nv_refpaid') || '[]'); } catch { return []; } };
+async function checkRefs(quiet) {
+  let L = []; try { L = await Net.fetchMyRefs(ACC.pk); } catch { return; } const paid = new Set(refPaid()); const day = new Date().toDateString();
+  let today = +(localStorage.getItem('nv_refday') === day ? localStorage.getItem('nv_refn') || 0 : 0); localStorage.setItem('nv_refcount', L.length);
+  for (const r of L) { if (paid.has(r.pk)) continue; paid.add(r.pk); if (today >= 10) continue; today++; Wallet.add(REF_GIVE, 'invite'); updateCoins(); if (!quiet) { sfx.win(); toast(`🎉 ${r.n || 'ഒരു കൂട്ടുകാരൻ'} • നിങ്ങളുടെ ലിങ്കിൽ നിന്ന് ചേർന്നു! +${REF_GIVE} കോയിൻ`); } }
+  localStorage.setItem('nv_refpaid', JSON.stringify([...paid].slice(-500))); localStorage.setItem('nv_refday', day); localStorage.setItem('nv_refn', today);
+}
+// a new player who came by a friend's link: say so once, and get the welcome bonus
+function claimReferral() {
+  const ref = params.get('ref') || localStorage.getItem('nv_refby'); if (!ref || !/^[0-9a-f]{64}$/.test(ref) || ref === ACC.pk || localStorage.getItem('nv_refdone')) return;
+  if (Date.now() - (profile.created || 0) > 3 * 86400e3) return; // only for new players
+  localStorage.setItem('nv_refdone', '1'); Net.claimRef(ACC, ref, { n: profile.n, home: profile.home }).catch(() => { });
+  Wallet.add(REF_GET, 'invite'); updateCoins(); setTimeout(() => { sfx.win(); toast(`🎁 കൂട്ടുകാരന്റെ ലിങ്കിൽ നിന്ന് വന്നതിന് +${REF_GET} കോയിൻ!`); }, 2500);
+}
 function sharePanel() {
-  openPanel(`<h2>📤 കൂട്ടുകാരെ വിളിക്കാം</h2><p class="muted">ലിങ്ക് തുറന്നാൽ അവർ നേരെ മണ്ണാർക്കാട്ടിൽ നിങ്ങളുടെ അടുത്തെത്തും. ഇൻസ്റ്റാൾ വേണ്ട.</p><div class="list"><a id="sWa" class="lrow" target="_blank" rel="noopener"><span>വാട്‌സ്ആപ്പിൽ അയക്കാം</span><b>💬</b></a><button id="sCard"><span>സ്റ്റാറ്റസ് / ഇൻസ്റ്റ കാർഡ് ഉണ്ടാക്കാം</span><b>🖼️</b></button><button id="sCopy"><span>ലിങ്ക് കോപ്പി ചെയ്യാം</span><b>🔗</b></button></div>`);
+  const n = +(localStorage.getItem('nv_refcount') || 0), ig = localStorage.getItem('nv_igf');
+  openPanel(`<h2>📤 കൂട്ടുകാരെ വിളിക്കാം</h2><p class="muted">ലിങ്ക് തുറന്നാൽ അവർ നേരെ നിങ്ങളുടെ അടുത്തെത്തും. ഒന്നും ഇൻസ്റ്റാൾ ചെയ്യേണ്ട.</p>
+    <div class="refBox"><div><b>🎁 ഓരോ കൂട്ടുകാരനും +${REF_GIVE} കോയിൻ</b><small class="muted">നിങ്ങളുടെ ലിങ്കിൽ നിന്ന് ചേരുന്നവർക്ക് +${REF_GET} കോയിൻ</small></div><div class="refN"><b>${n}</b><small>പേർ ചേർന്നു</small></div></div>
+    <div class="list"><a id="sWa" class="lrow" target="_blank" rel="noopener"><span>വാട്‌സ്ആപ്പിൽ അയക്കാം</span><b>💬</b></a><button id="sNative"><span>മറ്റ് ആപ്പുകളിൽ ഷെയർ ചെയ്യാം (ഇൻസ്റ്റ, ടെലിഗ്രാം…)</span><b>📲</b></button><button id="sCard"><span>സ്റ്റാറ്റസ് / ഇൻസ്റ്റ കാർഡ് ഉണ്ടാക്കാം</span><b>🖼️</b></button><button id="sCopy"><span>ലിങ്ക് കോപ്പി ചെയ്യാം</span><b>🔗</b></button></div>
+    <div class="list"><a id="sIg" class="lrow" href="${IG_URL}" target="_blank" rel="noopener"><span>📸 @creator_kerala__ ഇൻസ്റ്റയിൽ ഫോളോ ചെയ്യൂ ${ig ? '✅' : '• +100 കോയിൻ'}</span><b>➜</b></a></div>
+    <h3>🏆 കൂടുതൽ കൂട്ടുകാരെ കൊണ്ടുവന്നവർ</h3><div id="sBoard" class="list"><div class="lrow"><span class="muted">നോക്കുന്നു…</span></div></div>`);
+  $('sNative').onclick = () => { const url = GAME_URL + inviteQ(); if (navigator.share) navigator.share({ title: 'നാട്ടുവഴി', text: tr('നാട്ടുവഴിയിൽ വാ, ഒരുമിച്ച് കളിക്കാം 🚗🛺'), url }).catch(() => { }); else navigator.clipboard?.writeText(url).then(() => toast('ലിങ്ക് കോപ്പി ചെയ്തു')); };
+  $('sIg').onclick = () => { if (!localStorage.getItem('nv_igf')) setTimeout(() => { localStorage.setItem('nv_igf', '1'); Wallet.add(100, 'follow'); updateCoins(); sfx.win(); toast('📸 ഫോളോ ചെയ്തതിന് നന്ദി! +100 കോയിൻ'); }, 4000); };
+  (async () => { let B = [], LB = null; try { [B, LB] = await Promise.all([Net.fetchRefBoard(), Net.fetchLeaderboard().catch(() => null)]); } catch { }
+    const el = $('sBoard'); if (!el) return; const names = new Map((LB?.all || []).filter(p => p.pk).map(p => [p.pk, p]));
+    const nm = async pk => names.get(pk)?.n || (await Net.fetchProfile(pk).catch(() => null))?.n || 'കളിക്കാരൻ';
+    const rows = await Promise.all(B.slice(0, 8).map(async ([pk, c], i) => `<div class="lrow"><span>${['🥇', '🥈', '🥉'][i] || i + 1 + '.'} <span data-notr>${esc(await nm(pk))}</span>${pk === ACC.pk ? ' (നിങ്ങൾ)' : ''}</span><b>${c}</b></div>`));
+    if ($('sBoard')) $('sBoard').innerHTML = rows.join('') || '<div class="lrow"><span class="muted">ഇതുവരെ ആരുമില്ല. ആദ്യം നിങ്ങളാകാം 💪</span></div>'; })();
   $('sWa').href = waLink(); $('sCard').onclick = () => { closePanel(); shareCard(); };
   $('sCopy').onclick = () => { navigator.clipboard?.writeText(GAME_URL + inviteQ()).then(() => toast('ലിങ്ക് കോപ്പി ചെയ്തു')); };
 }
@@ -1858,8 +1889,8 @@ function updateFx(dt) {
 // ================= MENU & SHARE =================
 function menuPanel() {
   const bag = Object.entries(Wallet.bag());
-  openPanel(`<div class="meRow"><img class="avatar" src="${avatarOf(profile)}"><div class="grow"><div class="meName">${esc(profile.n)}</div><div class="muted">നാട്: ${esc(homeName(profile.home))} • ${Wallet.get()} കോയിൻ • ${+localStorage.getItem('nv_pts') || 0} പോയിന്റ്</div></div></div>
-  <div class="list"><button id="mLook"><span>എന്റെ രൂപം മാറ്റാം</span><b>🧍</b></button><button id="mSky"><span>മാപ്പ് (ആകാശത്ത് നിന്ന്)</span><b>🗺️</b></button><button id="mMine" class="hi"><span>➕ എന്റെ കട ചേർക്കാം</span><b>🏪</b></button><button id="mOwner"><span>🏪 എന്റെ കട • ഓഫർ ഇടാം</span><b>🏷️</b></button><button id="mDrive"><span>ഡ്രൈവിംഗ്: ${MODE_ML[driveMode]}</span><b>🚗</b></button><button id="mGfx"><span>ഗ്രാഫിക്സ്: ${({ low: 'കുറവ് (വേഗം)', med: 'ഇടത്തരം', high: 'കൂടിയത് (ഭംഗി)' })[GFX]}</span><b>🖼️</b></button><button id="mSlap"><span>തമാശ അടി: ${slapOff() ? 'ഓഫ് (ആർക്കും അടിക്കാൻ പറ്റില്ല)' : 'ഓൺ'}</span><b>${slapOff() ? '🚫' : '👋'}</b></button></div>
+  openPanel(`<div class="meRow"><img class="avatar" src="${avatarOf(profile)}"><div class="grow"><div class="meName">${esc(profile.n)}</div><div class="muted">നാട്: ${esc(homeName(profile.home))} • ${Wallet.get()} കോയിൻ • ${+localStorage.getItem('nv_pts') || 0} പോയിന്റ് • 📤 ${+localStorage.getItem('nv_refcount') || 0} കൂട്ടുകാരെ കൊണ്ടുവന്നു</div></div></div>
+  <div class="list"><button id="mLook"><span>എന്റെ രൂപം മാറ്റാം</span><b>🧍</b></button><button id="mSky"><span>മാപ്പ് (ആകാശത്ത് നിന്ന്)</span><b>🗺️</b></button><button id="mMine" class="hi"><span>➕ എന്റെ കട ചേർക്കാം</span><b>🏪</b></button><button id="mOwner"><span>🏪 എന്റെ കട • ഓഫർ ഇടാം</span><b>🏷️</b></button><button id="mDrive"><span>ഡ്രൈവിംഗ്: ${MODE_ML[driveMode]}</span><b>🚗</b></button><button id="mGfx"><span>ഗ്രാഫിക്സ്: ${({ low: 'കുറവ് (വേഗം)', med: 'ഇടത്തരം', high: 'കൂടിയത് (ഭംഗി)' })[GFX]}</span><b>🖼️</b></button><button id="mPb"><span>പെയിന്റ്ബോൾ: ${pbOff() ? 'ഓഫ്' : 'ഓൺ'}</span><b>🎨</b></button><button id="mSlap"><span>തമാശ അടി: ${slapOff() ? 'ഓഫ് (ആർക്കും അടിക്കാൻ പറ്റില്ല)' : 'ഓൺ'}</span><b>${slapOff() ? '🚫' : '👋'}</b></button></div>
   <h3>ബാഗ്</h3><div class="muted">${bag.length ? bag.map(([k, n]) => esc(k) + ' ×' + n).join(' • ') : 'ഒന്നുമില്ല. കടകളിൽ കയറി വാങ്ങൂ.'}</div>
   <h3>അക്കൗണ്ട് കോഡ്</h3><div class="muted small">പുതിയ ഫോണിലേക്ക് മാറുമ്പോൾ ഈ കോഡ് വേണം. ആർക്കും കൊടുക്കരുത്.</div><div class="list"><button id="mCode"><span>കോഡ് കോപ്പി ചെയ്യാം</span><b>🔑</b></button></div>
   <h3>സഹായം</h3><div class="muted small">നടക്കാൻ: ഇടത് വട്ടം / WASD • ക്യാമറ: സ്ക്രീൻ വലിക്കൂ • സൂം ഔട്ട് ചെയ്താൽ എല്ലാവരെയും കാണാം • 🚗 വണ്ടി (E) • വണ്ടിയിൽ: സ്റ്റിയറിംഗ് വിരൽ കൊണ്ട് തിരിക്കൂ, വലത് പെഡൽ ഓടാൻ • 👁 ഡ്രൈവർ കാഴ്ച (C) • 📯 ഹോൺ (H) • 🎤 സംസാരിക്കാൻ അമർത്തിപ്പിടിക്കൂ (V) • 💬 ചാറ്റ് (T) • 🏁 റേസ് (R) • 🗺️ മാപ്പ് (M)</div>
@@ -1867,6 +1898,7 @@ function menuPanel() {
   <div class="list" style="margin-top:12px"><button id="mHome"><span>ഹോം സ്ക്രീനിലേക്ക്</span><b>🏠</b></button></div>`);
   $('mLook').onclick = () => { location.href = location.pathname; };
   $('mSky').onclick = () => enterSky(); $('mMine').onclick = () => myShopHere(); $('mOwner').onclick = () => ownerPanel(); $('mDrive').onclick = () => { nextDriveMode(); menuPanel(); }; $('mGfx').onclick = () => { const L = ['low', 'med', 'high']; const nx = L[(L.indexOf(GFX) + 1) % 3]; localStorage.setItem('nv_gfx', nx); toast('🖼️ ' + ({ low: 'കുറവ്', med: 'ഇടത്തരം', high: 'കൂടിയത്' })[nx] + '…'); setTimeout(() => { location.href = location.pathname + '?town=' + town.id + '&go=1'; }, 600); };
+  $('mPb').onclick = () => { localStorage.setItem('nv_nopb', pbOff() ? '0' : '1'); toast(pbOff() ? '🎨 പെയിന്റ്ബോൾ ഓഫ്' : '🎨 പെയിന്റ്ബോൾ ഓൺ'); $('bPaint').classList.toggle('hidden', pbOff()); menuPanel(); };
   $('mSlap').onclick = () => { localStorage.setItem('nv_noslap', slapOff() ? '0' : '1'); toast(slapOff() ? 'തമാശ അടി ഓഫ്. ആർക്കും നിങ്ങളെ അടിക്കാൻ പറ്റില്ല' : 'തമാശ അടി ഓൺ 👋'); menuPanel(); };
   $('mCode').onclick = () => navigator.clipboard?.writeText(Net.exportAccount()).then(() => toast('കോഡ് കോപ്പി ചെയ്തു. സുരക്ഷിതമായി വെക്കൂ'));
   $('mHome').onclick = () => location.href = location.pathname;
@@ -1885,7 +1917,7 @@ function myState() {
 function myProfileMsg() { return { pid: ACC.pid, pk: ACC.pk, n: profile.n, hm: profile.home, photo: profile.photo || null }; }
 let mySec = 1;
 const secLabel = () => mySec > 1 ? ` · ഭാഗം ${mySec}` : '';
-const inviteQ = () => `?town=${town?.id || 'mannarkkad'}${mySec > 1 ? '&s=' + mySec : ''}`;
+const inviteQ = () => `?town=${town?.id || homeId() || 'mannarkkad'}${mySec > 1 ? '&s=' + mySec : ''}&ref=${ACC.pk}`;
 async function connectNet() {
   if (PREVIEW) { $('bMic').classList.add('hidden'); setTimeout(() => toast('ഇത് ടെസ്റ്റ് പേജ്: ഒറ്റയ്ക്ക് കളിക്കാം. ഒരുമിച്ചുള്ള കളിയും വോയിസും ലൈവ് ലിങ്കിൽ.'), 1500); return; }
   // A busy town is split into sections of up to 20 so every phone stays smooth. Friends invited by link
@@ -1981,6 +2013,9 @@ function initAudio() {
   try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch { return; }
   const master = AC.createGain(); master.gain.value = 0.7; master.connect(AC.destination);
   const tone = (f, dur, type = 'sine', vol = 0.2, at = 0, slide = 0) => { const o = AC.createOscillator(), g = AC.createGain(); o.type = type; o.frequency.setValueAtTime(f, AC.currentTime + at); if (slide) o.frequency.linearRampToValueAtTime(f + slide, AC.currentTime + at + dur); g.gain.setValueAtTime(0, AC.currentTime + at); g.gain.linearRampToValueAtTime(vol, AC.currentTime + at + 0.01); g.gain.exponentialRampToValueAtTime(0.001, AC.currentTime + at + dur); o.connect(g); g.connect(master); o.start(AC.currentTime + at); o.stop(AC.currentTime + at + dur + 0.05); };
+  // a street dog's woof and a crow's caw
+  sfx.bark = (v = 1) => { tone(520, 0.09, 'sawtooth', 0.11 * v, 0, -260); tone(480, 0.1, 'sawtooth', 0.1 * v, 0.17, -240); };
+  sfx.caw = (v = 1) => { tone(820, 0.22, 'sawtooth', 0.05 * v, 0, -330); tone(780, 0.2, 'sawtooth', 0.045 * v, 0.3, -320); };
   sfx.door = () => { tone(140, 0.12, 'square', 0.12); tone(90, 0.15, 'square', 0.1, 0.06); };
   sfx.coin = () => { tone(988, 0.08, 'square', 0.12); tone(1319, 0.25, 'square', 0.12, 0.08); };
   sfx.horn = (t = 'car', vol = 1) => { if (vol <= 0.02) return; if (t === 'auto') { tone(620, 0.18, 'square', 0.18 * vol); tone(620, 0.22, 'square', 0.18 * vol, 0.24); } else if (t === 'bike') tone(760, 0.35, 'square', 0.15 * vol); else { tone(410, 0.5, 'sawtooth', 0.13 * vol); tone(515, 0.5, 'sawtooth', 0.11 * vol); } };
@@ -2237,6 +2272,7 @@ function frame() {
   if (cam.shake > 0.005 && !sky.on) { const k = cam.shake; camera.position.x += (Math.random() - 0.5) * k; camera.position.y += (Math.random() - 0.5) * k * 0.6; camera.position.z += (Math.random() - 0.5) * k; cam.shake *= Math.pow(0.004, dt); }
   updateEnvironment(dt);
   if (Work) { Work.update(dt); Work.camBlink(t); }
+  if (Street && !me.room && !sky.on) Street.update(dt, t);
   if (W.country && !me.room) W.country.update(dt, t, me.veh ? me.veh.mesh.position : me.bus ? me.bus.pos : me.pos, W.uNight.value);
   if (sky.on) { scene.fog.near = 2500; scene.fog.far = 6000; }
   if (me.room) { scene.fog.near = 400; scene.fog.far = 800; if (rainLines) rainLines.visible = false; }
@@ -2266,19 +2302,20 @@ function useATM() { if (busyOverlay()) return; closePanel(); openATM({ pid: ACC.
 function playArena(game) {
   if (busyOverlay()) return; if (me.veh) exitVehicle(); closePanel();
   const shops = W.shops.filter(s => s.real && s.en && s.en.length < 22).map(s => s.en); for (let i = shops.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [shops[i], shops[j]] = [shops[j], shops[i]]; }
-  const tag = game === 'football' ? 'fb' : 'cr';
+  if (game === 'paintball' && pbOff()) { toast('🎨 പെയിന്റ്ബോൾ ഓഫാണ്. ☰ മെനുവിൽ ഓൺ ചെയ്യാം'); return; }
+  const tag = game === 'football' ? 'fb' : game === 'paintball' ? 'pb' : 'cr';
   openLobby({
     game, town: town.id, townMl: town.ml, sec: mySec, me: { pid: ACC.pid, n: profile.n },
     invite: () => `${GAME_URL}${inviteQ()}&play=${tag}`,
     announce: t => { const c = { mid: ACC.pid + Date.now().toString(36), pid: ACC.pid, n: profile.n, t, ts: Date.now() }; net?.chat(c); chatLine(profile.n, t); },
     adBoards: shops.slice(0, 8),
-    onEnd: r => { if (r?.coins) { Wallet.add(r.coins, 'match'); addPoints(r.coins >= 100 ? 10 : 4); sfx.win(); toast(`+${r.coins} കോയിൻ ബാങ്കിലേക്ക്`); } mission(game === 'football' ? 'football' : 'carrom'); updateCoins(); },
+    onEnd: r => { if (r?.coins) { Wallet.add(r.coins, 'match'); addPoints(r.coins >= 100 ? 10 : 4); sfx.win(); toast(`+${r.coins} കോയിൻ ബാങ്കിലേക്ക്`); } if (game !== 'paintball') mission(game === 'football' ? 'football' : 'carrom'); updateCoins(); },
     onClose: () => { updateCoins(); },
   });
 }
 // a link with &play=fb or &play=cr lands you at the ground or the club with the lobby open
 function handlePlayLink() {
-  const pl = params.get('play'); if (!pl) return; const p = pl === 'fb' ? W.sport?.ground : pl === 'cr' ? W.sport?.club : null; if (!p) return;
+  const pl = params.get('play'); if (!pl) return; if (pl === 'pb') { setTimeout(() => playArena('paintball'), 1400); return; } const p = pl === 'fb' ? W.sport?.ground : pl === 'cr' ? W.sport?.club : null; if (!p) return;
   const fw = [Math.sin(p.rot), Math.cos(p.rot)], off = pl === 'fb' ? p.d / 2 + 3 : 5;
   me.pos.set(p.x + fw[0] * off, 0, p.z + fw[1] * off); collide(me.pos, 0.4); cam.yaw = Math.atan2(me.pos.x - p.x, me.pos.z - p.z);
   setTimeout(() => playArena(pl === 'fb' ? 'football' : 'carrom'), 1400);
@@ -2288,6 +2325,8 @@ function handlePlayLink() {
 // Anyone can switch it off in the menu; then nobody can slap them and the button never shows near them.
 // Limits so nobody gets pestered: one slap every 4 s, and a player ignores more than 3 from the same person in 30 s.
 const slapOff = () => localStorage.getItem('nv_noslap') === '1';
+// paintball is a game you choose to join; it starts switched off for a child's profile, and anyone can switch it off
+const pbOff = () => { const v = localStorage.getItem('nv_nopb'); return v === null ? profile.look?.age === 0 : v === '1'; };
 let slapK = +(localStorage.getItem('nv_slapk') || 0), slapCool = 0; const slapFrom = new Map(); const starFx = [];
 function slapTarget() {
   if (slapOff() || me.veh || me.room || me.bus || me.sit || me.dizzy > 0 || busyOverlay() || sky.on) return null;
@@ -2414,5 +2453,6 @@ function tickSlow() {
 
 // ================= BOOT =================
 const params = new URLSearchParams(location.search);
+if (/^[0-9a-f]{64}$/.test(params.get('ref') || '') && !localStorage.getItem('nv_refby')) localStorage.setItem('nv_refby', params.get('ref'));
 setupHome();
 { const pt = fixHome(params.get('town')); if (profile && pt && townById(pt)?.ready && params.get('go') === '1') safeStart(pt); }
