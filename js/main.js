@@ -12,6 +12,7 @@ import { openATM } from './atm.js';
 import { PINS, LISTINGS, ADDED, OFFERS, TOWN_EVENTS, ADMIN_PK, REMOVED } from './listings.js';
 import { initLang, tr, nm, learn, LANG, onLang } from './i18n.js';
 import { SPOTS, SPOT_ICON, SPOT_KIND } from './tourism.js';
+import { initWork } from './work.js';
 initLang();
 for (const t of [...KTOWNS, ...DISTRICTS, ...TALUKS, ...SPOTS]) learn(t.ml, t.en);
 for (const [ml, en] of Object.values(SPOT_KIND)) learn(ml, en);
@@ -23,7 +24,9 @@ document.addEventListener('dblclick', e => e.preventDefault(), { passive: false 
 
 const $ = id => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches;
-const QUALITY = isTouch ? 'low' : 'high';
+// graphics: low / medium / high, picked in the menu (phones start on medium, computers on high)
+const GFX = ['low', 'med', 'high'].includes(localStorage.getItem('nv_gfx')) ? localStorage.getItem('nv_gfx') : isTouch ? 'med' : 'high';
+const QUALITY = GFX === 'high' ? 'high' : 'low';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerpA = (a, b, t) => { let d = ((b - a + Math.PI) % (Math.PI * 2)); if (d < 0) d += Math.PI * 2; return a + (d - Math.PI) * t; };
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -195,6 +198,7 @@ const vehicles = [];
 const npcs = [];
 const input = { x: 0, y: 0, run: false, keys: new Set(), gas: 0, brake: 0, sl: 0, sr: 0, tilt: 0 };
 const cam = { yaw: 0, pitch: 0.42, dist: 9, lastDrag: 0, first: false };
+let Work = null;
 let net = null, ratings = { shops: {}, mine: {} };
 let started = false;
 
@@ -254,8 +258,8 @@ async function startGame(townId) {
   await decsP; applyLocalData(town);
   setBar(20); await new Promise(r => setTimeout(r, 30));
 
-  renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: !isTouch, powerPreference: 'high-performance', stencil: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, isTouch ? 1.5 : 2)); renderer.setSize(innerWidth, innerHeight);
+  renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: GFX === 'high', powerPreference: 'high-performance', stencil: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, GFX === 'low' ? 1 : GFX === 'med' ? 1.5 : 2)); renderer.setSize(innerWidth, innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
   renderer.shadowMap.enabled = QUALITY === 'high'; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   scene = new THREE.Scene(); scene.fog = new THREE.Fog('#cfe8f5', 120, 620);
@@ -310,6 +314,10 @@ async function startGame(townId) {
   renderer.setAnimationLoop(frame);
   setInterval(tickSlow, 1000);
   for (const x of [...W.shops, ...W.places]) learn(x.ml, x.en);
+  Work = initWork({ THREE, scene, W, me, Wallet, toast, sfx, $, openPanel, closePanel, myXZ, setWaypoint, clearWaypoint, spawnOwnVehicle, exitVehicle, catOf, mission, addPoints, updateCoins, fmtD,
+    makeCharacter, npcLook, normLook, animateCharacter, labelSprite, hasHelmet: () => !!profile.look?.hel, giveHelmet: () => { profile.look.hel = 1; saveProfileLocal(); gearKey = ''; applyGear(); }, isFemale: () => profile.look?.sx === 1, raining: () => raining,
+    saveScore: () => saveScoreSoon(), fetchBoard: () => Net.fetchLeaderboard(), homeName, homeId: () => profile.home, townId: () => town.id });
+  window.__nv.work = Work; window.__nv.view = { scene, camera, render: () => renderer.render(scene, camera) };
   setupNeighbours(); handleArrive();
   if (town.spotOf) setTimeout(spotCard, 1400); handleEventLink(); handlePlayLink();
 }
@@ -568,7 +576,7 @@ function setupInput() {
   $('bMore').onclick = (e) => { e.stopPropagation(); document.body.classList.toggle('drawer'); };
   $('drawer').addEventListener('click', () => document.body.classList.remove('drawer'), true);
   $('c').addEventListener('pointerdown', () => { document.body.classList.remove('drawer'); if (!$('chatBar').classList.contains('hidden') && !$('chatInput').value.trim()) closeChat(); });
-  $('bSky').onclick = () => enterSky(); $('bGo').onclick = () => goPanel(); $('bRain').onclick = rainPanel; $('bEvent').onclick = eventPanel; $('bOffer').onclick = () => offerPanel(); $('bMission').onclick = missionPanel; $('bJob').onclick = jobPanel;
+  $('hGoal').onclick = () => Work?.panel(); $('meterX').onclick = () => Work?.stop(); $('bSky').onclick = () => enterSky(); $('bGo').onclick = () => goPanel(); $('bRain').onclick = rainPanel; $('bEvent').onclick = eventPanel; $('bOffer').onclick = () => offerPanel(); $('bMission').onclick = missionPanel; $('bJob').onclick = jobPanel;
   $('bEat').onclick = eatBite; $('bAddShop').onclick = () => myShopHere();
   $('autoX').onclick = () => stopAuto();
   $('wpX').onclick = () => { stopAuto(); if (me.job) { endJob(); toast('ജോലി നിർത്തി'); } else clearWaypoint(); };
@@ -691,7 +699,7 @@ function closePanel() { $('panel').classList.add('hidden'); if (myShopPin?.visib
 // close the top-most thing that is open; false when nothing was open
 function backLayer() {
   if (!$('panel').classList.contains('hidden')) { closePanel(); return true; }
-  if (busyOverlay()) { const b = ['atmX', 'arHome', 'cExit', 'fExit', 'arBack'].map(i => document.getElementById(i)).find(x => x && !x.closest('.hidden')); if (b) { b.click(); return true; } }
+  if (busyOverlay()) { const b = ['wgClose', 'atmX', 'arHome', 'cExit', 'fExit', 'arBack'].map(i => document.getElementById(i)).find(x => x && !x.closest('.hidden')); if (b) { b.click(); return true; } }
   if (!$('chatBar').classList.contains('hidden')) { closeChat(); return true; }
   if (sky.on) { exitSky(); return true; }
   if (me.room) { leaveShop(); return true; }
@@ -1166,17 +1174,19 @@ function setWaypoint(x, z, name) {
 function clearWaypoint() { me.wp = null; if (wpBeam) wpBeam.visible = false; $('wpHud').classList.add('hidden'); }
 function updateWp() {
   if (!me.wp) return; const p = myXZ(); const d = Math.hypot(me.wp.x - p.x, me.wp.z - p.z);
-  $('wpTxt').textContent = (me.job ? jobText() + ' • ' : '') + me.wp.name + ' • ' + fmtD(d);
-  if (me.job) jobCheck(d); else if (d < 14) { toast(me.wp.name + ' എത്തി ✔️'); clearWaypoint(); }
+  $('wpTxt').textContent = me.wp.name + ' • ' + fmtD(d);
+  if (!me.job && d < 14) { toast(me.wp.name + ' എത്തി ✔️'); clearWaypoint(); }
 }
 
 // ================= JOBS: auto fares and food delivery =================
-function jobPanel() {
+function jobPanel() { Work.panel(); }
+function oldJobPanel() {
   if (me.job) { openPanel(`<h2>💼 ജോലി</h2><p>${esc(jobText())}</p><div class="list"><button id="jStop"><span>ജോലി നിർത്താം</span><b>✖️</b></button></div>`); $('jStop').onclick = () => { endJob(); closePanel(); }; return; }
   openPanel(`<h2>💼 ജോലി ചെയ്ത് കോയിൻ നേടാം</h2><div class="list"><button id="jAuto"><span>🛺 ഓട്ടോ ഓട്ടം: യാത്രക്കാരനെ എത്തിക്കാം</span><b>₹</b></button><button id="jDel"><span>🏍️ ഫുഡ് ഡെലിവറി: ഹോട്ടലിൽ നിന്ന് വീട്ടിലേക്ക്</span><b>₹</b></button></div>`);
   $('jAuto').onclick = () => { closePanel(); startJob('auto'); }; $('jDel').onclick = () => { closePanel(); startJob('deliver'); };
 }
-function startJob(kind) {
+function startJob(kind) { Work.start(kind === 'deliver' ? 'deliver' : kind); }
+function oldStartJob(kind) {
   const type = kind === 'auto' ? 'auto' : 'bike';
   if (!me.veh || me.veh.type !== type) spawnOwnVehicle(type);
   const p = myXZ(); const pool = W.shops.filter(s => Math.hypot(s.x - p.x, s.z - p.z) > 120 && Math.hypot(s.x - p.x, s.z - p.z) < 700);
@@ -1776,7 +1786,7 @@ function updatePushed(dt) {
 }
 let crashT = 0, crashTold = 0;
 function crash(v, impact, x, z) {
-  const now = performance.now(); if (now - crashT < 250) return; crashT = now;
+  const now = performance.now(); if (now - crashT < 250) return; crashT = now; if (v === me.veh && impact > 3) Work?.onCrash();
   const k = Math.min(1, impact / 14);
   sfx.crash(k); cam.shake = Math.max(cam.shake || 0, 0.25 + k * 0.9);
   const fl = $('hitFlash'); if (fl) { fl.style.opacity = (0.25 + k * 0.5).toFixed(2); setTimeout(() => fl.style.opacity = 0, 90); }
@@ -1810,14 +1820,14 @@ function updateFx(dt) {
 function menuPanel() {
   const bag = Object.entries(Wallet.bag());
   openPanel(`<div class="meRow"><img class="avatar" src="${avatarOf(profile)}"><div class="grow"><div class="meName">${esc(profile.n)}</div><div class="muted">നാട്: ${esc(homeName(profile.home))} • ${Wallet.get()} കോയിൻ • ${+localStorage.getItem('nv_pts') || 0} പോയിന്റ്</div></div></div>
-  <div class="list"><button id="mLook"><span>എന്റെ രൂപം മാറ്റാം</span><b>🧍</b></button><button id="mSky"><span>മാപ്പ് (ആകാശത്ത് നിന്ന്)</span><b>🗺️</b></button><button id="mMine" class="hi"><span>➕ എന്റെ കട ചേർക്കാം</span><b>🏪</b></button><button id="mOwner"><span>🏪 എന്റെ കട • ഓഫർ ഇടാം</span><b>🏷️</b></button><button id="mDrive"><span>ഡ്രൈവിംഗ്: ${MODE_ML[driveMode]}</span><b>🚗</b></button><button id="mSlap"><span>തമാശ അടി: ${slapOff() ? 'ഓഫ് (ആർക്കും അടിക്കാൻ പറ്റില്ല)' : 'ഓൺ'}</span><b>${slapOff() ? '🚫' : '👋'}</b></button></div>
+  <div class="list"><button id="mLook"><span>എന്റെ രൂപം മാറ്റാം</span><b>🧍</b></button><button id="mSky"><span>മാപ്പ് (ആകാശത്ത് നിന്ന്)</span><b>🗺️</b></button><button id="mMine" class="hi"><span>➕ എന്റെ കട ചേർക്കാം</span><b>🏪</b></button><button id="mOwner"><span>🏪 എന്റെ കട • ഓഫർ ഇടാം</span><b>🏷️</b></button><button id="mDrive"><span>ഡ്രൈവിംഗ്: ${MODE_ML[driveMode]}</span><b>🚗</b></button><button id="mGfx"><span>ഗ്രാഫിക്സ്: ${({ low: 'കുറവ് (വേഗം)', med: 'ഇടത്തരം', high: 'കൂടിയത് (ഭംഗി)' })[GFX]}</span><b>🖼️</b></button><button id="mSlap"><span>തമാശ അടി: ${slapOff() ? 'ഓഫ് (ആർക്കും അടിക്കാൻ പറ്റില്ല)' : 'ഓൺ'}</span><b>${slapOff() ? '🚫' : '👋'}</b></button></div>
   <h3>ബാഗ്</h3><div class="muted">${bag.length ? bag.map(([k, n]) => esc(k) + ' ×' + n).join(' • ') : 'ഒന്നുമില്ല. കടകളിൽ കയറി വാങ്ങൂ.'}</div>
   <h3>അക്കൗണ്ട് കോഡ്</h3><div class="muted small">പുതിയ ഫോണിലേക്ക് മാറുമ്പോൾ ഈ കോഡ് വേണം. ആർക്കും കൊടുക്കരുത്.</div><div class="list"><button id="mCode"><span>കോഡ് കോപ്പി ചെയ്യാം</span><b>🔑</b></button></div>
   <h3>സഹായം</h3><div class="muted small">നടക്കാൻ: ഇടത് വട്ടം / WASD • ക്യാമറ: സ്ക്രീൻ വലിക്കൂ • സൂം ഔട്ട് ചെയ്താൽ എല്ലാവരെയും കാണാം • 🚗 വണ്ടി (E) • വണ്ടിയിൽ: സ്റ്റിയറിംഗ് വിരൽ കൊണ്ട് തിരിക്കൂ, വലത് പെഡൽ ഓടാൻ • 👁 ഡ്രൈവർ കാഴ്ച (C) • 📯 ഹോൺ (H) • 🎤 സംസാരിക്കാൻ അമർത്തിപ്പിടിക്കൂ (V) • 💬 ചാറ്റ് (T) • 🏁 റേസ് (R) • 🗺️ മാപ്പ് (M)</div>
   <h3>🌐 ഭാഷ / Language</h3><div class="langSw" data-notr><button data-lang="ml" class="${LANG === 'ml' ? 'on' : ''}">മലയാളം</button><button data-lang="en" class="${LANG === 'en' ? 'on' : ''}">English</button></div>
   <div class="list" style="margin-top:12px"><button id="mHome"><span>ഹോം സ്ക്രീനിലേക്ക്</span><b>🏠</b></button></div>`);
   $('mLook').onclick = () => { location.href = location.pathname; };
-  $('mSky').onclick = () => enterSky(); $('mMine').onclick = () => myShopHere(); $('mOwner').onclick = () => ownerPanel(); $('mDrive').onclick = () => { nextDriveMode(); menuPanel(); };
+  $('mSky').onclick = () => enterSky(); $('mMine').onclick = () => myShopHere(); $('mOwner').onclick = () => ownerPanel(); $('mDrive').onclick = () => { nextDriveMode(); menuPanel(); }; $('mGfx').onclick = () => { const L = ['low', 'med', 'high']; const nx = L[(L.indexOf(GFX) + 1) % 3]; localStorage.setItem('nv_gfx', nx); toast('🖼️ ' + ({ low: 'കുറവ്', med: 'ഇടത്തരം', high: 'കൂടിയത്' })[nx] + '…'); setTimeout(() => { location.href = location.pathname + '?town=' + town.id + '&go=1'; }, 600); };
   $('mSlap').onclick = () => { localStorage.setItem('nv_noslap', slapOff() ? '0' : '1'); toast(slapOff() ? 'തമാശ അടി ഓഫ്. ആർക്കും നിങ്ങളെ അടിക്കാൻ പറ്റില്ല' : 'തമാശ അടി ഓൺ 👋'); menuPanel(); };
   $('mCode').onclick = () => navigator.clipboard?.writeText(Net.exportAccount()).then(() => toast('കോഡ് കോപ്പി ചെയ്തു. സുരക്ഷിതമായി വെക്കൂ'));
   $('mHome').onclick = () => location.href = location.pathname;
@@ -1825,7 +1835,7 @@ function menuPanel() {
 function updateCoins() { $('hCoins').textContent = Wallet.get(); }
 function addPoints(n) { const p = (+localStorage.getItem('nv_pts') || 0) + n; localStorage.setItem('nv_pts', p); }
 let lastScoreSave = 0;
-function saveScoreSoon(force) { const now = Date.now(); if (!force && now - lastScoreSave < 120000) return; lastScoreSave = now; Net.saveScore(ACC, { n: profile.n, home: profile.home, pts: +localStorage.getItem('nv_pts') || 0 }); }
+function saveScoreSoon(force) { const now = Date.now(); if (!force && now - lastScoreSave < 120000) return; lastScoreSave = now; Net.saveScore(ACC, { n: profile.n, home: profile.home, pts: +localStorage.getItem('nv_pts') || 0, ...(Work?.scoreExtra() || {}) }); }
 
 // ================= NETWORK =================
 function myState() {
@@ -2187,11 +2197,12 @@ function frame() {
   }
   if (cam.shake > 0.005 && !sky.on) { const k = cam.shake; camera.position.x += (Math.random() - 0.5) * k; camera.position.y += (Math.random() - 0.5) * k * 0.6; camera.position.z += (Math.random() - 0.5) * k; cam.shake *= Math.pow(0.004, dt); }
   updateEnvironment(dt);
+  if (Work) { Work.update(dt); Work.camBlink(t); }
   if (W.country && !me.room) W.country.update(dt, t, me.veh ? me.veh.mesh.position : me.bus ? me.bus.pos : me.pos, W.uNight.value);
   if (sky.on) { scene.fog.near = 2500; scene.fog.far = 6000; }
   if (me.room) { scene.fog.near = 400; scene.fog.far = 800; if (rainLines) rainLines.visible = false; }
   if (wpBeam?.visible) wpBeam.material.opacity = 0.25 + Math.sin(t * 3) * 0.1;
-  slowT += dt; if (slowT > 0.2) { slowT = 0; updatePrompt(); checkOffers(); if (!sky.on) drawMinimap(); updateWp(); applyGear(); }
+  slowT += dt; if (slowT > 0.2) { slowT = 0; Work?.slow(); updatePrompt(); checkOffers(); if (!sky.on) drawMinimap(); updateWp(); applyGear(); }
   updateTags();
   renderer.render(scene, camera);
 }
@@ -2210,7 +2221,7 @@ function camBlock(t, want) {
 
 // what's nearby: shops, vehicles, buses; inside a shop: the shelves, the counter, the seats, the door
 // ---- the football ground, the club's carrom board and the ATM ----
-const busyOverlay = () => document.body.classList.contains('inArena') || !!document.getElementById('atm');
+const busyOverlay = () => document.body.classList.contains('inArena') || !!document.getElementById('atm') || !!Work?.gameOpen();
 function inGround(p, m = 0) { const g = W.sport?.ground; if (!g) return false; const dx = p.x - g.x, dz = p.z - g.z; const a = dx * Math.cos(g.rot) - dz * Math.sin(g.rot), b = dx * Math.sin(g.rot) + dz * Math.cos(g.rot); return Math.abs(a) < g.w / 2 + m && Math.abs(b) < g.d / 2 + m; }
 function useATM() { if (busyOverlay()) return; closePanel(); openATM({ pid: ACC.pid, name: profile.n, town: town.ml, toast, onDone: () => { updateCoins(); mission('atm'); } }); }
 function playArena(game) {
@@ -2313,7 +2324,9 @@ function updatePrompt() {
     const sp = W.sport || {}; const at = (sp.atms || []).some(a => Math.hypot(a.x - me.pos.x, a.z - me.pos.z) < 3.2);
     const cl = sp.club && Math.hypot(sp.club.x - me.pos.x, sp.club.z - me.pos.z) < 6.5;
     const gr = sp.ground && inGround(me.pos, 6);
-    if (at) show = ['🏧 ATM', useATM];
+    const wkp = Work?.prompt();
+    if (wkp) show = wkp;
+    else if (at) show = ['🏧 ATM', useATM];
     else if (cl) show = ['🎯 ക്യാരംസ്', () => playArena('carrom')];
     else if (gr) show = ['⚽ ഫുട്ബോൾ', () => playArena('football')];
     else if (best) show = [CATS[catOf(best)].room ? `🚪 ${best.ml}` : `🏪 ${best.ml}`, () => CATS[catOf(best)].room ? enterShop(best) : shopPanel(best)];

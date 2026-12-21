@@ -24,3 +24,7 @@ Mannarkkad map data © OpenStreetMap contributors (ODbL).
 ## Languages
 
 Malayalam and English. All English is in `js/i18n_en.js`, keyed by the Malayalam text; `python3 tools/i18n_check.py` lists any text still missing its English.
+
+## Work and coins
+
+`js/work.js`. Every job pays game coins only (no real money): 🛺 auto with a running meter (₹30 minimum, ₹15 a km, 50% more at night), 🏍️ food delivery against the clock, ☕ pulling tea, 🎣 fishing (fish differ for ponds, rivers, backwaters and the sea), 🌾 farming in the paddy fields (grows in real time, even while you're away) and 🚌 a town bus route. Work coins raise your level and count towards a daily goal with a streak bonus; the week's earnings go on a leaderboard per home town. Coins buy your own auto or bike (no daily rent), a better rod, a boat, more plots, a helmet, and a name painted on the back of your auto. AI cameras on main roads fine speeding over 50 km/h and riding without a helmet (the first time each day is a warning). Graphics can be set to low, medium or high in the menu.

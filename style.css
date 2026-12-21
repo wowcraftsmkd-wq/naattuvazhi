@@ -380,3 +380,34 @@ body.sky #joy, body.sky #joyZone, body.sky #pedals, body.sky #driveCv, body.sky 
 .sppl img { width: 34px; height: 34px; border-radius: 50%; border: 3px solid #06d6a0; background: #0b1428; object-fit: cover; box-shadow: 0 2px 8px rgba(0,0,0,.4); }
 .sppl span { margin-top: 2px; font-size: 11px; font-weight: 700; color: #fff; background: rgba(6,120,90,.9); border-radius: 8px; padding: 0 6px; white-space: nowrap; max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
 #skyCount { font-weight: 800; color: #06d6a0; padding: 0 6px; }
+
+/* ===== work: today's goal, the job meter, mini-games ===== */
+#hGoal { position: relative; margin-top: 4px; height: 20px; width: 150px; border-radius: 99px; background: rgba(8,14,32,.72); border: 1px solid var(--line); overflow: hidden; pointer-events: auto; cursor: pointer; }
+#hGoal i { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #06d6a0, #ffc93c); opacity: .55; }
+#hGoal span { position: relative; display: block; font-size: 12px; font-weight: 700; line-height: 20px; padding: 0 8px; white-space: nowrap; }
+#meterHud { position: absolute; left: 50%; top: calc(98px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 4; display: flex; align-items: center; gap: 8px; background: rgba(10,14,24,.9); border: 2px solid #ffc93c; border-radius: 12px; padding: 4px 6px 4px 12px; font-size: 15px; font-weight: 600; pointer-events: auto; max-width: 94vw; white-space: nowrap; overflow: hidden; }
+#meterHud b { color: #ffc93c; font-size: 18px; font-family: ui-monospace, monospace; }
+#meterHud button { width: 28px; height: 28px; border-radius: 50%; background: rgba(255,255,255,.12); flex: none; }
+body.sky #meterHud, body.inroom #meterHud { display: none !important; }
+#workGame { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.45); touch-action: none; }
+#workGame.hidden { display: none; }
+.wgBox { width: min(92vw, 360px); background: #0d1630; border: 1px solid var(--line); border-radius: 18px; padding: 12px; box-shadow: 0 12px 40px rgba(0,0,0,.5); }
+.wgHead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 18px; }
+.wgHead button { width: 34px; height: 34px; border-radius: 50%; background: rgba(255,255,255,.1); }
+#wgCv { width: 100%; height: auto; border-radius: 12px; display: block; background: #13213f; }
+.wgSub { min-height: 40px; margin: 8px 2px; font-size: 15px; color: var(--mut); text-align: center; }
+.wgBtn { width: 100%; padding: 16px; border-radius: 14px; font-size: 19px; font-weight: 800; background: linear-gradient(180deg, #ffd46b, #f2a51a); color: #1a1a1a; user-select: none; -webkit-user-select: none; touch-action: none; }
+.wgBtn:active { transform: scale(.98); }
+.wkTop { display: flex; gap: 12px; align-items: center; margin-bottom: 10px; }
+.wkLv { width: 58px; height: 58px; border-radius: 16px; background: linear-gradient(160deg, #ffc93c, #f28c1a); color: #1a1a1a; display: flex; flex-direction: column; align-items: center; justify-content: center; flex: none; }
+.wkLv b { font-size: 26px; line-height: 1; } .wkLv small { font-size: 11px; font-weight: 700; }
+.wkT { font-size: 18px; font-weight: 800; }
+.wkBar { height: 8px; border-radius: 99px; background: rgba(255,255,255,.12); overflow: hidden; margin: 5px 0 3px; } .wkBar i { display: block; height: 100%; background: linear-gradient(90deg, #06d6a0, #ffc93c); }
+.wkGoal { background: rgba(255,255,255,.06); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; margin-bottom: 8px; }
+.wkGoal > div:first-child { display: flex; justify-content: space-between; } .wkGoal.ok { border-color: #06d6a0; }
+.wkJobs button span { display: flex; flex-direction: column; align-items: flex-start; text-align: left; } .wkJobs .wsub { font-size: 12px; margin-top: 2px; white-space: normal; }
+.wkJobs button.lock { opacity: .55; }
+#drawer .addshop.work { background: linear-gradient(180deg, #06d6a0, #059d76); color: #06281f; }
+.wkCele { position: fixed; left: 50%; top: 38%; transform: translate(-50%, -50%); z-index: 60; font-size: 64px; font-weight: 900; color: #ffc93c; text-shadow: 0 4px 20px rgba(0,0,0,.6); pointer-events: none; animation: wkc 1.6s ease-out forwards; }
+@keyframes wkc { 0% { opacity: 0; transform: translate(-50%, -30%) scale(.6); } 20% { opacity: 1; transform: translate(-50%, -50%) scale(1.15); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -70%) scale(1); } }
+.camFlash { position: fixed; inset: 0; z-index: 59; background: #fff; pointer-events: none; animation: cf .45s ease-out forwards; } @keyframes cf { from { opacity: .85; } to { opacity: 0; } }

@@ -50,9 +50,9 @@ export async function fetchLeaderboard() {
   for (const e of byPk.values()) {
     let s; try { s = JSON.parse(e.content); } catch { continue; }
     if (!s || typeof s.pts !== 'number' || !s.home) continue; const pts = Math.max(0, Math.min(1e6, s.pts | 0));
-    towns.set(s.home, (towns.get(s.home) || 0) + pts); players.push({ n: String(s.n || '').slice(0, 20), home: s.home, pts });
+    towns.set(s.home, (towns.get(s.home) || 0) + pts); players.push({ n: String(s.n || '').slice(0, 20), home: s.home, pts, wk: typeof s.wk === 'string' ? s.wk : '', we: Math.max(0, Math.min(1e6, s.we | 0)), lvl: Math.max(0, Math.min(99, s.lvl | 0)) });
   }
-  return { towns: [...towns.entries()].sort((a, b) => b[1] - a[1]), players: players.sort((a, b) => b.pts - a.pts).slice(0, 20) };
+  return { towns: [...towns.entries()].sort((a, b) => b[1] - a[1]), all: players.slice(), players: players.sort((a, b) => b.pts - a.pts).slice(0, 20) };
 }
 // Star ratings: one per account per shop (a replaceable event keyed by the shop, so it can only exist once).
 export const saveRating = (acc, town, shop, stars) => publish(acc, K_DATA, [['d', `naattuvazhi:rate:${town}:${shop}`], ['t', 'nv-rate-' + town]], JSON.stringify({ s: stars, shop }));

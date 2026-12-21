@@ -82,6 +82,7 @@
 <div id="hud" class="hidden">
   <div id="tl">
     <div class="pill top"><img id="hAvatar" class="mini" alt=""><b id="hCoins">0</b><span class="muted cn">&nbsp;കോയിൻ</span><span class="energy"><i><b id="hEnergy"></b></i></span><span id="hOnline"><span class="dot"></span><span id="hOnlineN">1</span></span></div>
+    <div id="hGoal" title="ഇന്നത്തെ ലക്ഷ്യം"></div>
     <div id="hPlace" class="place">മണ്ണാർക്കാട്</div>
     <button id="bMore" title="കൂടുതൽ" aria-label="കൂടുതൽ">☰</button>
   </div>
@@ -89,6 +90,7 @@
     <canvas id="minimap" width="300" height="300"></canvas>
   </div>
   <div id="drawer">
+    <button id="bJob" class="addshop work"><i>💼</i><span>ജോലി ചെയ്ത് കോയിൻ നേടാം</span></button>
     <button id="bAddShop" class="addshop"><i>➕</i><span>എന്റെ കട ചേർക്കാം</span></button>
     <button id="bGo" class="addshop"><i>🧭</i><span>എവിടേക്കും പോകാം</span></button>
     <button id="bSky"><i>🗺️</i><span>മാപ്പ്</span></button>
@@ -96,7 +98,6 @@
     <button id="bOffer"><i>🏷️</i><span>ഓഫറുകൾ</span></button>
     <button id="bEvent"><i>📅</i><span>പരിപാടികൾ</span></button>
     <button id="bMission"><i>📋</i><span>ദൗത്യങ്ങൾ</span></button>
-    <button id="bJob"><i>💼</i><span>ജോലി</span></button>
     <button id="bRace"><i>🏁</i><span>റേസ്</span></button>
     <button id="bBus"><i>🚌</i><span>ബസ്</span></button>
     <button id="bView"><i>👁</i><span>കാഴ്ച മാറ്റാം</span></button>
@@ -129,6 +130,7 @@
   <div id="autoHud" class="hidden"><span id="autoTxt"></span><button id="autoX">നിർത്തൂ ✕</button></div>
   <div id="wpHud" class="hidden"><span id="wpTxt"></span><button id="wpX">✕</button></div>
   <div id="jobHud" class="hidden"></div>
+  <div id="meterHud" class="hidden"><span class="mtx"></span><button id="meterX" aria-label="ജോലി നിർത്താം">✕</button></div>
   <div id="rbtns">
     <button id="bVeh" class="rb" title="വണ്ടി (E)">🚗</button>
     <button id="bRun" class="rb" title="ഓടുക: ഒന്ന് തൊട്ടാൽ ഓട്ടം (Shift)">🏃</button>
@@ -140,6 +142,7 @@
 
 <div id="hitFlash"></div><div id="dizzy"></div>
 <!-- Sky view -->
+<div id="workGame" class="hidden"><div class="wgBox"><div class="wgHead"><b id="wgTitle"></b><button id="wgClose" aria-label="അടയ്ക്കാം">✕</button></div><canvas id="wgCv" width="320" height="260"></canvas><div id="wgSub" class="wgSub"></div><button id="wgBtn" class="wgBtn"></button></div></div>
 <div id="skyUi"><div id="skyTags"></div><div id="skyPeople"></div><div id="skyMeDot"></div><div id="skyBar"><button id="skyMe">📍 ഞാൻ</button><span id="skyCount" class="hidden"></span><button id="skyKerala">🗺️ കേരളം</button><span>പിഞ്ച് ചെയ്ത് സൂം • വലിച്ച് നീക്കൂ • സ്ഥലത്തോ ആളിലോ തൊടൂ</span><button id="skyClose">✕ തിരികെ</button></div><div id="skyPop" class="hidden"></div></div>
 
 <!-- Panels -->

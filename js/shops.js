@@ -195,6 +195,8 @@ export const MISSIONS = [
   { id: 'football', ml: 'ഫുട്ബോൾ ഗ്രൗണ്ടിൽ ഒരു മാച്ച് കളിക്കൂ', n: 1 },
   { id: 'carrom', ml: 'ക്ലബ്ബിൽ ഒരു ക്യാരംസ് കളിക്കൂ', n: 1 },
   { id: 'atm', ml: 'ATM-ൽ നിന്ന് ക്യാഷ് എടുക്കൂ', n: 1 },
+  { id: 'fish', ml: 'ചൂണ്ടയിട്ട് 2 മീൻ പിടിക്കൂ', n: 2 },
+  { id: 'teajob', ml: 'ചായക്കടയിൽ ഒരു ഷിഫ്റ്റ് ചായ അടിക്കൂ', n: 1 },
 ];
 export function todaysMissions(date = new Date()) {
   const day = Math.floor((date.getTime() + 5.5 * 3600e3) / 86400e3); // India day
