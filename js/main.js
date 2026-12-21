@@ -19,8 +19,23 @@ for (const [ml, en] of Object.values(SPOT_KIND)) learn(ml, en);
 // iPhone ignores "no zoom" in the page settings, so stop the page zoom here: pinching anywhere never zooms the page or the buttons,
 // a pinch on the game itself zooms only the game camera (handled on the canvas)
 for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, e => e.preventDefault(), { passive: false });
-document.addEventListener('touchmove', e => { if (e.touches.length > 1 || (e.scale && e.scale !== 1)) e.preventDefault(); }, { passive: false });
+// iPhone also pulls the whole page down (or pinches it smaller) when a finger drags on the game: the page must never move.
+// Only lists and sheets that really scroll may move under a finger; everything else is the game's.
+const canScroll = t => {
+  for (let el = t?.nodeType === 1 ? t : t?.parentElement; el && el !== document.body; el = el.parentElement) {
+    if (/INPUT|TEXTAREA|SELECT/.test(el.tagName)) return true;
+    if (el.id === 'c' || el.id === 'hud') return false;
+    if (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1) { const o = getComputedStyle(el); if (/auto|scroll/.test(o.overflowY + o.overflowX)) return true; }
+  }
+  return false;
+};
+document.addEventListener('touchstart', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+document.addEventListener('touchmove', e => { if (e.touches.length > 1 || (e.scale && e.scale !== 1) || !canScroll(e.target)) e.preventDefault(); }, { passive: false });
 document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
+// if the page got zoomed anyway (some in-app browsers), put it straight back to normal size
+{ const meta = document.querySelector('meta[name=viewport]'); const base = meta?.content || '';
+  window.visualViewport?.addEventListener('resize', () => { if (Math.abs(visualViewport.scale - 1) > 0.01 && meta) { meta.content = base + ',x=1'; requestAnimationFrame(() => { meta.content = base; }); window.scrollTo(0, 0); } });
+  addEventListener('scroll', () => { if (scrollX || scrollY) window.scrollTo(0, 0); }, { passive: true }); }
 
 const $ = id => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches;
@@ -309,7 +324,8 @@ async function startGame(townId) {
   toast(town.id === 'mannarkkad' ? 'മണ്ണാർക്കാട്ടേക്ക് സ്വാഗതം!' : 'സ്വാഗതം • ' + town.ml);
   connectNet();
   Net.fetchRatings(town.id).then(r => ratings = r);
-  addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
+  const fit = () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
+  addEventListener('resize', fit); addEventListener('orientationchange', () => setTimeout(fit, 300));
   window.__nv = { town: () => town, voiceT: { voices, voiceNearby, nearCount, setNet: n => { net = n; } }, ctl: { spotDV: () => town.spot, skyPick, startAuto, stopAuto, landAt, edgeTown, neigh: () => NEIGH, edge: () => edgeR, input, drive, steerInput, setSteerStyle }, slapT: { pid: () => ACC.pid, onRemoteSlap, doSlap, slapTarget, addRemote, myState, updateSlap }, useATM, playArena, inGround, updatePrompt, me, W, vehicles, npcs, remotes, cam, sky, enterShop, leaveShop, buy, openSky: () => enterSky(), zoomCam: k => zoomCam(k), skyPeople, skyPickPerson, skyGo, setWaypoint, startJob, joinEvent, eatBite, drive, lp: (x, y) => longPressAt(x, y), offers: () => liveOffers, shopPanel, myShopHere, ownerPanel, input, decs: () => DECS, owned: () => myOwned(), netOffers: () => loadNetOffers() };
   renderer.setAnimationLoop(frame);
   setInterval(tickSlow, 1000);
@@ -585,10 +601,12 @@ function setupInput() {
 }
 function zoomCam(k) {
   if (me.room) { cam.dist = clamp(cam.dist * k, 1.6, 3.2); return; }
-  const lim = me.veh?.type === 'bus' ? 70 : 40;
+  const lim = me.veh?.type === 'bus' ? 60 : 30;
   // zooming out past the farthest camera opens the overview of the whole place and everyone in it; pinching never closes it (✕ or back does)
   if (k > 1 && cam.dist * k > lim && cam.dist >= lim - 0.5) { if (performance.now() - (cam.skyAt || 0) > 700) { cam.skyAt = performance.now(); enterSky(180); } return; }
   cam.dist = clamp(cam.dist * k, 3, lim);
+  // pulling back also tilts the view down a little, so it opens out over the town instead of the world looking smaller
+  if (!me.room && k > 1 && cam.dist > 14) cam.pitch = Math.min(1.05, Math.max(cam.pitch, 0.42 + (cam.dist - 14) / (lim - 14) * 0.5));
 }
 function readInput() {
   const k = input.keys; let x = input.x, y = input.y;
@@ -986,6 +1004,7 @@ const myXZ = () => me.veh ? { x: me.veh.x, z: me.veh.z } : me.pos;
 function enterSky(h0) {
   if (sky.on || me.room || me.race) { if (me.room) toast('ആദ്യം കടയിൽ നിന്ന് പുറത്തിറങ്ങൂ'); return; }
   closePanel(); const p = myXZ(); sky.on = true; sky.x = p.x; sky.z = p.z; sky.h = h0 || 520; sky.fly = null; sky.sel = null;
+  sky.from = { t: 0, x: camera.position.x, y: camera.position.y, z: camera.position.z, lx: p.x, lz: p.z };
   // the overview has no walking or driving: let go of the joystick, pedals and steering so nothing keeps moving underneath
   Object.assign(input, { x: 0, y: 0, run: false, gas: 0, brake: 0, sl: 0, sr: 0 }); input.keys.clear(); $('joy').classList.remove('on'); $('joy').style.display = ''; skyPeople();
   camera.far = 6000; camera.updateProjectionMatrix(); document.body.classList.add('sky'); offerSprites.forEach(o => o.visible = false); $('skyPop').classList.add('hidden');
@@ -995,7 +1014,13 @@ function exitSky() { sky.on = false; $('skyPeople').innerHTML = ''; sky.ppl = []
 function skyPan(dx, dy) { const k = sky.h / innerHeight * 1.15; sky.x -= dx * k; sky.z -= dy * k; const b = W.bounds; sky.x = clamp(sky.x, b.minX, b.maxX); sky.z = clamp(sky.z, b.minZ, b.maxZ); }
 function skyZoom(k) { sky.h = clamp(sky.h * k, 120, 1400); } // the map stays open until ✕ or back
 function skyCam() {
-  camera.position.set(sky.x, sky.h, sky.z + sky.h * 0.35); camera.lookAt(sky.x, 0, sky.z);
+  const tx = sky.x, ty = sky.h, tz = sky.z + sky.h * 0.35;
+  if (sky.from) { // fly smoothly up from where the camera was into the overview
+    const f = sky.from; f.t = Math.min(1, f.t + 1 / 40); const e = f.t * f.t * (3 - 2 * f.t);
+    camera.position.set(f.x + (tx - f.x) * e, f.y + (ty - f.y) * e, f.z + (tz - f.z) * e); const lx = f.lx + (sky.x - f.lx) * e, lz = f.lz + (sky.z - f.lz) * e; camera.lookAt(lx, 0, lz);
+    if (f.t >= 1) sky.from = null; return;
+  }
+  camera.position.set(tx, ty, tz); camera.lookAt(sky.x, 0, sky.z);
 }
 const _ray = new THREE.Raycaster(), _ndc = new THREE.Vector2(), _plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), _hit = new THREE.Vector3();
 function skyTap(cx, cy) {
