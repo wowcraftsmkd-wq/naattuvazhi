@@ -431,3 +431,9 @@ body { position: fixed; inset: 0; width: 100%; }
 #hKerala { margin-top: 4px; display: inline-block; font-size: 12px; font-weight: 800; color: #b8ffd9; background: rgba(6,120,80,.75); border: 1px solid rgba(6,214,160,.6); border-radius: 99px; padding: 2px 10px; pointer-events: auto; cursor: pointer; white-space: nowrap; }
 .dRow { display: flex; align-items: center; gap: 10px; } .dRow span { width: 120px; flex: none; } .dRow > b { width: 32px; text-align: right; color: #06d6a0; }
 .dBar { flex: 1; height: 8px; border-radius: 99px; background: rgba(255,255,255,.1); overflow: hidden; } .dBar b { display: block; height: 100%; background: linear-gradient(90deg, #06d6a0, #4cc9f0); }
+/* a trip between towns: the road on the loading screen */
+.trip { display: flex; align-items: center; gap: 10px; justify-content: center; font-weight: 700; font-size: 15px; margin-top: 6px; }
+.trip span { max-width: 32vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trip .road { position: relative; width: 120px; height: 26px; border-bottom: 3px dashed rgba(255,255,255,.45); flex: none; }
+.trip .road i { position: absolute; bottom: -4px; left: 0; font-style: normal; font-size: 22px; animation: tripGo 1.6s ease-in-out infinite; }
+@keyframes tripGo { from { left: -4px; } to { left: calc(100% - 22px); } }

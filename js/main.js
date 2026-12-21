@@ -265,8 +265,15 @@ function safeStart(townId) {
 async function startGame(townId) {
   if (started) return; started = true;
   lookView?.dispose();
-  town = townById(townId); const decsP = loadDecisions();
+  town = townById(townId);
+  // the Creator Kerala decisions are kept on the phone: when we have them, fetch fresh ones in the background instead of
+  // waiting up to 4 seconds on every load (that wait made every trip between towns slow)
+  const decsP = DECS.length ? (loadDecisions().catch(() => { }), Promise.resolve()) : loadDecisions();
   $('home').classList.add('hidden'); $('loading').classList.remove('hidden'); $('loadMsg').textContent = params.get('from') ? '🛣️ ' + town.ml + '…' : town.ml + ' ഒരുക്കുന്നു…';
+  // on a trip, the loading screen shows the road from where you were to where you're going
+  { const from = params.get('from'), nn = params.get('nn'), veh = params.get('veh'); const A = from && placeById(from);
+    if (A || nn) { const icon = nn ? '✨' : ({ auto: '🛺', car: '🚗', bike: '🏍️', jeep: '🚙', bus: '🚌' })[veh] || '🚌';
+      $('loadMsg').innerHTML = `<div class="trip"><span>${esc(A ? A.ml : '')}</span><div class="road"><i>${icon}</i></div><span>${esc(nn ? nn + ' • ' + town.ml : town.ml)}</span></div>`; } }
   const setBar = p => $('loadBar').style.width = p + '%';
   initAudio();
   try { await Promise.race([Promise.all([document.fonts.load('700 40px "Anek Malayalam"'), document.fonts.load('600 40px "Anek Malayalam"'), document.fonts.load('800 40px "Anek Malayalam"')]), new Promise(r => setTimeout(r, 4000))]); } catch { }
