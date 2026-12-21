@@ -741,6 +741,53 @@ float inR(vec2 p, vec4 r){ return step(r.x,p.x)*step(p.x,r.y)*step(r.z,p.y)*step
   const poolMat = new THREE.PointsMaterial({ map: glowTex, size: 16, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }); scene.add(new THREE.Points(poolGeo, poolMat)); W.poolMat = poolMat;
   for (const l of lights) addCollider(l[0], l[1], 0.2, 0.2, 0, 7);
 
+  // ---- highways to the next towns: keep driving out of town on the road that leads there ----
+  W.highways = []; const hwTrees = [];
+  {
+    const angd = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+    const clearAt = (x, z) => {
+      if (W.inRiver(x, z, 7)) return false;
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const c of W.grid.get((Math.floor(x / CELL) + i) + ',' + (Math.floor(z / CELL) + j)) || []) if (c.h > 1.5 && Math.hypot(c.x - x, c.z - z) < c.r + 7) return false;
+      for (const pl of W.places) if (Math.hypot(pl.x - x, pl.z - z) < 25) return false;
+      return true;
+    };
+    const mainMat = W.roadMats[0];
+    for (const w of town.ways || []) {
+      const d = [Math.sin(w.ang), Math.cos(w.ang)], nrm = [d[1], -d[0]];
+      let p0 = null, best = -1e9;
+      for (const r of W.roads) { if (r.lane) continue; for (const [x, z] of r.gpts) { if (angd(Math.atan2(x, z), w.ang) > 0.6) continue; const pr = x * d[0] + z * d[1]; if (pr > best) { best = pr; p0 = [x, z]; } } }
+      if (!p0) continue;
+      const pts = [p0]; let off = 0; const STEP = 30, L = 660;
+      for (let k = 1; k <= L / STEP; k++) {
+        const t = k * STEP, wig = Math.sin(k * 0.55 + w.ang * 3) * 9 * Math.min(1, k / 4); let ok = null;
+        for (const o of [0, 8, -8, 16, -16, 28, -28]) { const x = p0[0] + d[0] * t + nrm[0] * (wig + off + o), z = p0[1] + d[1] * t + nrm[1] * (wig + off + o); if (clearAt(x, z)) { ok = [x, z]; off += o * 0.7; break; } }
+        if (!ok) break; pts.push(ok);
+      }
+      if (pts.length < 8) continue;
+      const hw = 4.6, road = { id: 'hw_' + w.id, main: true, highway: w.id, w: hw * 2 / 0.8, gpts: pts, pts: pts.map(([x, z]) => [x / S, z / S]), hw, segs: segInfo(pts) };
+      W.roads.push(road);
+      scene.add(ribbon(pts, hw * 2 + 5, 0.05, null, { material: paverMat(hw * 2 + 5) }));
+      scene.add(ribbon(pts, hw * 2, 0.09, null, { material: mainMat, uvLen: hw * 4 }));
+      const total = road.segs.reduce((a, sg) => a + sg.L, 0);
+      const at = u => { let t = u; for (const sg of road.segs) { if (t <= sg.L) return { x: sg.ax + sg.dx * t, z: sg.az + sg.dz * t, dx: sg.dx, dz: sg.dz }; t -= sg.L; } const sg = road.segs[road.segs.length - 1]; return { x: sg.ax + sg.dx * sg.L, z: sg.az + sg.dz * sg.L, dx: sg.dx, dz: sg.dz }; };
+      // green direction board where the highway starts, like the PWD/NH boards
+      { const q = at(40), side = hw + 3; const g = new THREE.Group(); const tex = boardTexture(('➜ ' + (w.en || '')).toUpperCase() + '  ' + w.km + ' KM', w.ml + ' • ' + w.km + ' കി.മീ', '#0b6b3a', '#ffffff', { w: 1024, h: 256 });
+        const bm = new THREE.Mesh(new THREE.PlaneGeometry(4.8, 1.25), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })); bm.position.y = 3.6; g.add(bm);
+        for (const k of [-2, 2]) { const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 4.2, 6), lam({ color: '#c8ccd0' })); pole.position.set(k, 2.1, -0.05); g.add(pole); }
+        g.position.set(q.x - q.dz * side, 0, q.z + q.dx * side); g.rotation.y = Math.atan2(-q.dx, -q.dz); scene.add(g); W.nightMats.push([bm.material, null, null, true]); }
+      // milestones: white stones with a yellow top and the distance left
+      for (let u = 120, i = 0; u < total - 40; u += 180, i++) {
+        const q = at(u), km = Math.max(1, w.km - Math.round(u / 1000)); const c = document.createElement('canvas'); c.width = 64; c.height = 96; const g2 = c.getContext('2d');
+        g2.fillStyle = '#f4f1e8'; g2.fillRect(0, 0, 64, 96); g2.fillStyle = '#f2c230'; g2.fillRect(0, 0, 64, 30); g2.fillStyle = '#111'; g2.font = 'bold 15px sans-serif'; g2.textAlign = 'center'; g2.fillText((w.en || '').slice(0, 7).toUpperCase(), 32, 22); g2.font = 'bold 30px sans-serif'; g2.fillText(String(km), 32, 70);
+        const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.7, 0.18), [lam({ color: '#eee' }), lam({ color: '#eee' }), lam({ color: '#f2c230' }), lam({ color: '#eee' }), lam({ map: t }), lam({ map: t })]);
+        m.position.set(q.x - q.dz * (hw + 1.4), 0.35, q.z + q.dx * (hw + 1.4)); m.rotation.y = Math.atan2(q.dx, q.dz); scene.add(m);
+      }
+      // coconut palms and the odd mango tree lining the way, like any Kerala highway
+      for (let u = 70; u < total; u += 11 + R2() * 12) for (const sd of [-1, 1]) { if (R2() < 0.35) continue; const q = at(u), o = hw + 5 + R2() * 6; const x = q.x - q.dz * o * sd, z = q.z + q.dx * o * sd; if (clearAt(x, z)) hwTrees.push([x, z, R2() * 6.28, 0.85 + R2() * 0.4]); }
+      W.highways.push({ id: w.id, ml: w.ml, en: w.en, km: w.km, road, total, at, end: pts[pts.length - 1] });
+    }
+  }
+
   // ---- the countryside: paddy fields and village ponds on the open land around town ----
   const bsP = W.places.find(p => p.id === 'busstand'); const centre = bsP ? [bsP.x, bsP.z] : [town.spawn[0] * S, town.spawn[1] * S];
   // ---- boats: fishing vallams pulled up on the beach, kettuvallam houseboats on the backwater ----
@@ -786,7 +833,7 @@ float inR(vec2 p, vec4 r){ return step(r.x,p.x)*step(p.x,r.y)*step(r.z,p.y)*step
   }
   // river banks are lined with palms
   for (const rv of W.rivers) for (const s of rv.segs) for (let t = 0; t < s.L; t += rv.sea ? 11 : 7) for (const side of [-1, 1]) { if (rv.sea) { const cx = s.ax + s.dx * t, cz = s.az + s.dz * t, px = cx - s.dz * side * (rv.hw + 30), pz = cz + s.dx * side * (rv.hw + 30); if (Math.hypot(px, pz) > Math.hypot(cx, cz) || Math.hypot(px, pz) > 2200) continue; } const off = rv.hw + (rv.sea ? 45 + R() * 30 : 4 + R() * 4); const x = s.ax + s.dx * t - s.dz * side * off, z = s.az + s.dz * t + s.dx * side * off; if (tryPlace(x, z, 3)) palms.push([x, z, R() * 6.28, 0.9 + R() * 0.4]); }
-  palms.push(...CS.palms);
+  palms.push(...CS.palms, ...hwTrees);
   const vcMat = lam({ vertexColors: true, side: THREE.DoubleSide });
   const placeTrees = (list, geo) => inst(list, geo, vcMat, (t, o) => { o.position.set(t[0], 0, t[1]); o.rotation.set(0, t[2], 0); o.scale.setScalar(t[3]); });
   placeTrees(palms, palmGeometry()); placeTrees(trees, treeGeometry()); placeTrees(bananas, bananaGeometry());
@@ -820,7 +867,7 @@ float inR(vec2 p, vec4 r){ return step(r.x,p.x)*step(p.x,r.y)*step(r.z,p.y)*step
   sky.renderOrder = -1; scene.add(sky); W.sky = sky; W.skyU = skyU;
 
   W.spawn = [town.spawn[0] * S, town.spawn[1] * S, town.spawn[2]];
-  W.paths = W.roads.map(r => ({ id: r.id, main: r.main, lane: !!r.lane, hw: r.hw, pts: r.gpts, segs: r.segs, L: r.segs.reduce((a, s) => a + s.L, 0) }));
+  W.paths = W.roads.filter(r => !r.highway).map(r => ({ id: r.id, main: r.main, lane: !!r.lane, hw: r.hw, pts: r.gpts, segs: r.segs, L: r.segs.reduce((a, s) => a + s.L, 0) }));
   return W;
 }
 

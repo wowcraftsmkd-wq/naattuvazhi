@@ -296,6 +296,7 @@ async function startGame(townId) {
   ENV = makeEnv(renderer);
   scene.add(sun); scene.add(sun.target);
   setBar(35); await new Promise(r => setTimeout(r, 30));
+  town.ways = neighWays(); // the roads out of town that lead on to the next towns
   W = await buildWorld(scene, town, QUALITY);
   for (const s of W.shops) {
     const a = ADDED.find(x => x.id === s.id); if (a?.cat) s.cat = a.cat;
@@ -350,7 +351,7 @@ async function startGame(townId) {
     activity: () => { if (document.body.classList.contains('inArena')) return 'game'; if (me.race) return 'race'; if (sky.on) return 'map'; const j = Work?.job(); if (j) return 'j:' + j.kind; if (me.room) return 'shop'; if (me.bus) return 'busride'; if (me.veh) return me.veh.type; return 'walk'; } });
   window.__nv.people = People;
   Street = initStreet({ THREE, scene, W, makeCharacter, normLook, npcLook, animateCharacter, setGear, low: GFX === 'low', night: () => W.uNight.value > 0.55, rain: () => raining, at: () => myXZ(), sfx }); window.__nv.street = Street;
-  window.__nv.work = Work; window.__nv.view = { scene, camera, render: () => renderer.render(scene, camera) };
+  window.__nv.work = Work; window.__nv.hw = { tick: highwayTick, going: () => hwGoing }; window.__nv.view = { scene, camera, render: () => renderer.render(scene, camera) };
   setupNeighbours(); handleArrive();
   claimReferral(); setTimeout(() => checkRefs(false), 6000); setInterval(() => checkRefs(false), 300000);
   if (town.spotOf) setTimeout(spotCard, 1400); handleEventLink(); handlePlayLink();
@@ -947,6 +948,20 @@ const kmBetween = (a, b) => Math.hypot((b[0] - a[0]) * 111320 * Math.cos(a[1] * 
 const hereAt = () => (town.spotOf || KTOWNS.find(k => k.id === town.id))?.at;
 // tourist places within reach of where you are, nearest first
 const spotsNear = (maxKm = 45, n = 6) => { const at = hereAt(); if (!at) return []; return SPOTS.filter(s => s.id !== town.id).map(s => ({ s, km: kmBetween(at, s.at) })).filter(x => x.km <= maxKm).sort((a, b) => a.km - b.km).slice(0, n); };
+function neighWays() {
+  const T = town.spotOf ? { at: town.spotOf.at, near: town.near.map(n => n.id) } : KTOWNS.find(k => k.id === town.id); const out = [];
+  if (T) for (const id of T.near) { const o = KTOWNS.find(k => k.id === id); if (!o) continue; const c = Math.cos(T.at[1] * Math.PI / 180); const dx = (o.at[0] - T.at[0]) * 111320 * c, dz = -(o.at[1] - T.at[1]) * 110540; out.push({ id, ml: o.ml, en: o.en, ang: Math.atan2(dx, dz), km: Math.max(1, Math.round(Math.hypot(dx, dz) / 1000)) }); }
+  return out;
+}
+// on the highway out of town: drive on past the last milestone and you roll straight into the next town, same vehicle, same speed
+let hwLast = 1e9, hwGoing = false;
+function highwayTick() {
+  if (!W.highways?.length || me.room || sky.on || me.bus || hwGoing) return;
+  const p = myXZ(); const q = W.roadDist(p.x, p.z); const h = q.road?.highway && W.highways.find(x => x.id === q.road.highway);
+  if (!h || q.d > 6) { hwLast = 1e9; return; }
+  const dEnd = Math.hypot(h.end[0] - p.x, h.end[1] - p.z); const closing = dEnd < hwLast - 0.05; hwLast = dEnd;
+  if (dEnd < 45 && closing) { hwGoing = true; goTown(h.id); }
+}
 function setupNeighbours() {
   const T = town.spotOf ? { at: town.spotOf.at, near: town.near.map(n => n.id) } : KTOWNS.find(k => k.id === town.id); NEIGH = [];
   if (T) for (const id of T.near) { const o = KTOWNS.find(k => k.id === id); if (!o) continue; const c = Math.cos(T.at[1] * Math.PI / 180); const dx = (o.at[0] - T.at[0]) * 111320 * c, dz = -(o.at[1] - T.at[1]) * 110540; NEIGH.push({ id, ml: o.ml, ang: Math.atan2(dx, dz), km: Math.max(1, Math.round(Math.hypot(dx, dz) / 1000)) }); }
@@ -966,7 +981,7 @@ function edgeTown() {
 }
 function goTown(id) {
   const n = placeById(id); if (!n) return; const vt = me.veh ? me.veh.type : '';
-  if (sky.on) exitSky(); fade((vt ? '🛣️ ' : '🚌 ') + n.ml + '…', 1100, () => { location.href = location.pathname + '?town=' + id + '&go=1&from=' + town.id + (vt ? '&veh=' + vt : ''); });
+  if (sky.on) exitSky(); const spd = me.veh ? Math.round(Math.abs(me.veh.speed || 0)) : 0; fade((vt ? '🛣️ ' : '🚌 ') + n.ml + '…', vt ? 700 : 1100, () => { location.href = location.pathname + '?town=' + id + '&go=1&from=' + town.id + (vt ? '&veh=' + vt + (spd ? '&spd=' + spd : '') : ''); });
 }
 // go anywhere in Kerala from wherever you are: every town and tourist place, nearest first, by district, with a search
 function goPanel(q = '') {
@@ -999,6 +1014,10 @@ function spotCard() {
 function handleArrive() {
   const from = params.get('from'), vt = params.get('veh'); if (!from) return;
   try { history.replaceState(null, '', location.pathname + '?town=' + town.id); } catch { }
+  const hw = W.highways?.find(x => x.id === from), spd = +params.get('spd') || 0;
+  if (hw) { const u = Math.max(30, hw.total - 150), a = hw.at(u); const lane = hw.road.hw * 0.5; me.pos.set(a.x - a.dz * lane, 0, a.z + a.dx * lane); me.yaw = Math.atan2(-a.dx, -a.dz); me.char?.position.copy(me.pos); cam.yaw = me.yaw + Math.PI;
+    if (vt && VEHICLES[vt]) setTimeout(() => { const v = spawnOwnVehicle(vt); if (v && spd) v.speed = Math.min(spd, 22); }, 300);
+    setTimeout(() => toast(`🛣️ ${hw.ml} ഭാഗത്ത് നിന്ന് • ${town.ml}`), 900); return; }
   const n = NEIGH.find(x => x.id === from); if (n) { const R = (n.edge || edgeR) * 0.95; const q = W.roadDist(Math.sin(n.ang) * R, Math.cos(n.ang) * R); if (q.road) { me.pos.set(q.cx, 0, q.cz); me.yaw = Math.atan2(-q.cx, -q.cz); collide(me.pos, 0.4); me.char?.position.copy(me.pos); cam.yaw = me.yaw + Math.PI; } }
   if (vt && VEHICLES[vt]) setTimeout(() => spawnOwnVehicle(vt), 300);
   if (n) setTimeout(() => toast(`${KTOWNS.find(k => k.id === from)?.ml || ''} ഭാഗത്ത് നിന്ന് എത്തി`), 900);
@@ -2283,7 +2302,7 @@ function frame() {
   if (sky.on) { scene.fog.near = 2500; scene.fog.far = 6000; }
   if (me.room) { scene.fog.near = 400; scene.fog.far = 800; if (rainLines) rainLines.visible = false; }
   if (wpBeam?.visible) wpBeam.material.opacity = 0.25 + Math.sin(t * 3) * 0.1;
-  slowT += dt; if (slowT > 0.2) { slowT = 0; Work?.slow(); updatePrompt(); checkOffers(); if (!sky.on) drawMinimap(); updateWp(); applyGear(); }
+  slowT += dt; if (slowT > 0.2) { slowT = 0; Work?.slow(); highwayTick(); updatePrompt(); checkOffers(); if (!sky.on) drawMinimap(); updateWp(); applyGear(); }
   updateTags();
   G.uTime.value = t;
   if (POST && !me.room) { try { POST.bloom.strength = 0.22 + W.uNight.value * 0.5; POST.render(); } catch (e) { console.warn('glow off', e); POST = null; renderer.render(scene, camera); } } else renderer.render(scene, camera);
@@ -2434,7 +2453,7 @@ function updatePrompt() {
   }
   let goChip = false; if (!show && !me.room && !me.bus) { const nt = edgeTown(); if (nt) { show = [`➜ ${nt.ml} • ${nt.km} കി.മീ`, () => goTown(nt.id)]; goChip = true;
     // driving on out of town towards it: on you go, after a short count (turn back to stay)
-    const v = me.veh, p = myXZ(); const out = v && v.speed > 3 && (Math.sin(v.yaw) * p.x + Math.cos(v.yaw) * p.z) > 0;
+    const v = me.veh, p = myXZ(); const hwy = W.highways?.find(h => h.id === nt.id); if (hwy) show[0] = `🛣️ ${nt.ml} • ${nt.km} കി.മീ`; const out = !hwy && v && v.speed > 3 && (Math.sin(v.yaw) * p.x + Math.cos(v.yaw) * p.z) > 0;
     if (out) { edgeGo.t += 0.2; if (edgeGo.id !== nt.id) { edgeGo.id = nt.id; edgeGo.t = 0.2; } const left = Math.ceil(3 - edgeGo.t); show[0] = `➜ ${nt.ml} • ${left > 0 ? left : '🛣️'}`; if (edgeGo.t >= 3) { edgeGo.t = -99; goTown(nt.id); } } else edgeGo.t = 0; } else edgeGo.t = 0; }
   $('prompt').classList.toggle('go', goChip);
   if (show) { pb.textContent = show[0]; pb.onclick = show[1]; $('prompt').classList.remove('hidden'); } else $('prompt').classList.add('hidden');

@@ -47,3 +47,6 @@ js/gfx.js holds the look. All textures are drawn in code (grass, Mangalore roof 
 - Medium and High: lit 3D materials with light from the whole sky (reflections on glass, water and vehicle paint), sun shadows, smooth hills, windows with frames, sills, curtains and monsoon streaks, terrace water tanks, KSEB electric posts with wires, moving clouds and a sun in the sky, rippling water.
 - High also adds a soft glow on bright things (lamps at night). vendor/post.js is three.js's own post-processing, bundled.
 - Low keeps the old fast look. If a phone can't keep up in the first half minute, the game drops glow, then shadows, then sharpness by itself.
+
+## Roads between towns
+Every town builds a highway out towards each neighbouring town (about 650 m), with a green direction board, Kerala milestones and palms along it. Drive or walk to its end and you roll straight into the next town: same vehicle, same speed, arriving on that town's highway back to where you came from. The edge-of-town button still works for a quick jump. Highways are kept off buildings, rivers, ponds and landmarks, and town traffic stays inside town.
