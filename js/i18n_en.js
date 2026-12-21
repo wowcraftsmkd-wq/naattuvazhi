@@ -1474,4 +1474,9 @@ export const EN = {
   "☆ കൂട്ടുകാരാക്കാം": "☆ Add as a friend",
   "ആരൊക്കെ ഓൺലൈൻ • അടുത്തേക്ക് പോകാം": "Who's online • go to them",
   "👥 {0}": "👥 {0}",
+  "🟢 {0} പേർ ഓൺലൈൻ": "🟢 {0} online",
+  "ഓരോ മിനിറ്റിലും പുതുക്കും.": "Updates every minute.",
+  "ഇപ്പോൾ ആരുമില്ല": "Nobody right now",
+  "👥 എല്ലാവരെയും ലിസ്റ്റിൽ കാണാം • തിരയാം": "👥 See everyone in a list • search",
+  "കേരളം മുഴുവൻ ഓൺലൈനിൽ": "Online across Kerala",
 };

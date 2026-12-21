@@ -40,7 +40,28 @@ export function initPeople(C) {
 
   // ---------- everyone online ----------
   let list = [], fetchedAt = 0;
-  async function refresh() { try { list = (await C.Net.fetchOnline()).filter(p => p.pk !== C.ACC.pk && p.n); fetchedAt = Date.now(); } catch { } return list; }
+  async function refresh() { try { list = (await C.Net.fetchOnline()).filter(p => p.pk !== C.ACC.pk && p.n); fetchedAt = Date.now(); } catch { } showCount(); return list; }
+  // 🟢 everyone playing right now across Kerala (you included), on the top of the screen
+  const total = () => merged().length + 1;
+  function showCount() { const el = $('hKerala'); if (el) el.textContent = `🟢 ${total()} പേർ ഓൺലൈൻ`; }
+  // how many are playing in each district, and in which towns: tap a district to see its people
+  function districtOf(id) { return C.placeById(id)?.d || ''; }
+  async function districtPanel() {
+    const draw = () => {
+      const all = [...merged(), { pid: '_me', n: C.profile.n, town: C.town.id, me: true }]; const by = {};
+      for (const p of all) { const d = districtOf(p.town); (by[d] ||= []).push(p); }
+      const max = Math.max(1, ...Object.values(by).map(L => L.length));
+      const rows = C.DISTRICTS.map(d => ({ d, L: by[d.id] || [] })).sort((a, b) => b.L.length - a.L.length || C.DISTRICTS.indexOf(a.d) - C.DISTRICTS.indexOf(b.d));
+      C.openPanel(`<h2>🟢 ${all.length} പേർ ഓൺലൈൻ <small class="muted">കേരളം മുഴുവൻ</small></h2><p class="muted small">ഓരോ മിനിറ്റിലും പുതുക്കും.</p>
+        ${rows.map(({ d, L }) => { const towns = {}; for (const p of L) (towns[p.town] ||= []).push(p);
+          return `<details ${L.length && rows.filter(r => r.L.length).length <= 3 ? 'open' : ''}><summary class="dRow"><span>${esc(d.ml)}</span><i class="dBar"><b style="width:${(L.length / max * 100).toFixed(0)}%"></b></i><b>${L.length}</b></summary>
+            ${L.length ? `<div class="plist">${Object.entries(towns).sort((a, b) => b[1].length - a[1].length).map(([t, P]) => `<div class="lrow"><span>${esc(placeName(t))}</span><small class="muted">👥 ${P.length}</small></div>${P.filter(p => !p.me).map(p => `<div class="pRow" data-p="${esc(p.pid)}"><img src="${face(p)}" alt=""><span class="grow"><b data-notr>${esc(p.n)}</b><small class="muted">${esc(actText(p.act))}</small></span><button class="pGo" data-g="${esc(p.pid)}" ${p.open ? '' : 'disabled'}>${p.open ? 'അടുത്തേക്ക് ✨' : '🔒'}</button></div>`).join('')}`).join('')}</div>` : '<div class="muted small">ഇപ്പോൾ ആരുമില്ല</div>'}</details>`; }).join('')}
+        <div class="list"><button id="dAll"><span>👥 എല്ലാവരെയും ലിസ്റ്റിൽ കാണാം • തിരയാം</span><b>➜</b></button></div>`);
+      const B = $('panelBody'); B.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { const p = merged().find(x => x.pid === b.dataset.g); if (p) jumpTo(p); });
+      $('dAll').onclick = () => panel();
+    };
+    draw(); if (Date.now() - fetchedAt > 20000) { await refresh(); if ($('dAll')) draw(); }
+  }
   // friends coming online: a quiet check every 90 seconds, only for your friends
   const seenOn = new Set();
   async function friendWatch() {
@@ -127,7 +148,7 @@ export function initPeople(C) {
 
   // start: my first note, a first look at who's online, then the regular beats
   setTimeout(() => { beat(true); refresh(); friendWatch(); }, 2500);
-  setInterval(() => beat(false), 5000); setInterval(friendWatch, 90000); setInterval(() => { if (Date.now() - fetchedAt > 60000) refresh(); }, 120000);
+  setInterval(() => beat(false), 5000); setInterval(friendWatch, 90000); setInterval(async () => { if (Date.now() - fetchedAt > 50000) await refresh(); showCount(); }, 60000); setInterval(showCount, 5000);
   handleJumpArrival();
-  return { panel, card, jumpTo, refresh, beat, countByTown, friends, isFriend, toggleFriend, list: () => list, merged, _setList: L => { list = L; fetchedAt = Date.now(); } };
+  return { panel, districtPanel, showCount, total, card, jumpTo, refresh, beat, countByTown, friends, isFriend, toggleFriend, list: () => list, merged, _setList: L => { list = L; fetchedAt = Date.now(); } };
 }

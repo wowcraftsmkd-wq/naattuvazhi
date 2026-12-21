@@ -334,7 +334,7 @@ async function startGame(townId) {
   Work = initWork({ THREE, scene, W, me, Wallet, toast, sfx, $, openPanel, closePanel, myXZ, setWaypoint, clearWaypoint, spawnOwnVehicle, exitVehicle, catOf, mission, addPoints, updateCoins, fmtD,
     makeCharacter, npcLook, normLook, animateCharacter, labelSprite, hasHelmet: () => !!profile.look?.hel, giveHelmet: () => { profile.look.hel = 1; saveProfileLocal(); gearKey = ''; applyGear(); }, isFemale: () => profile.look?.sx === 1, raining: () => raining,
     saveScore: () => saveScoreSoon(), fetchBoard: () => Net.fetchLeaderboard(), homeName, homeId: () => profile.home, townId: () => town.id });
-  People = initPeople({ Net, ACC, profile, saveProfile: saveProfileLocal, town, $, toast, sfx, openPanel, closePanel, remotes, me, myXZ, mySec: () => mySec, placeById, avatarOf, decodeLook,
+  People = initPeople({ DISTRICTS, Net, ACC, profile, saveProfile: saveProfileLocal, town, $, toast, sfx, openPanel, closePanel, remotes, me, myXZ, mySec: () => mySec, placeById, avatarOf, decodeLook,
     lookKey: () => lookKey(effLook()), lvl: () => Work?.lvl() || 1, homeName, enterSky, exitSky, skyGo, skyOn: () => sky.on, fade, landAt, params, tr, gameUrl: GAME_URL,
     activity: () => { if (document.body.classList.contains('inArena')) return 'game'; if (me.race) return 'race'; if (sky.on) return 'map'; const j = Work?.job(); if (j) return 'j:' + j.kind; if (me.room) return 'shop'; if (me.bus) return 'busride'; if (me.veh) return me.veh.type; return 'walk'; } });
   window.__nv.people = People;
@@ -597,7 +597,7 @@ function setupInput() {
   $('bMore').onclick = (e) => { e.stopPropagation(); document.body.classList.toggle('drawer'); };
   $('drawer').addEventListener('click', () => document.body.classList.remove('drawer'), true);
   $('c').addEventListener('pointerdown', () => { document.body.classList.remove('drawer'); if (!$('chatBar').classList.contains('hidden') && !$('chatInput').value.trim()) closeChat(); });
-  $('hGoal').onclick = () => Work?.panel(); $('hOnline').onclick = () => People?.panel(); $('bPeople').onclick = () => People?.panel(); $('meterX').onclick = () => Work?.stop(); $('bSky').onclick = () => enterSky(); $('bGo').onclick = () => goPanel(); $('bRain').onclick = rainPanel; $('bEvent').onclick = eventPanel; $('bOffer').onclick = () => offerPanel(); $('bMission').onclick = missionPanel; $('bJob').onclick = jobPanel;
+  $('hGoal').onclick = () => Work?.panel(); $('hOnline').onclick = () => People?.panel(); $('hKerala').onclick = () => People?.districtPanel(); $('bPeople').onclick = () => People?.panel(); $('meterX').onclick = () => Work?.stop(); $('bSky').onclick = () => enterSky(); $('bGo').onclick = () => goPanel(); $('bRain').onclick = rainPanel; $('bEvent').onclick = eventPanel; $('bOffer').onclick = () => offerPanel(); $('bMission').onclick = missionPanel; $('bJob').onclick = jobPanel;
   $('bEat').onclick = eatBite; $('bAddShop').onclick = () => myShopHere();
   $('autoX').onclick = () => stopAuto();
   $('wpX').onclick = () => { stopAuto(); if (me.job) { endJob(); toast('ജോലി നിർത്തി'); } else clearWaypoint(); };
