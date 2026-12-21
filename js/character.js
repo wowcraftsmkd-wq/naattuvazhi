@@ -2,6 +2,7 @@
 // a mundu is one wrapped cloth that swings with the legs and can be folded up to the knee,
 // pants have two legs that bend at the knee, shirts have a collar and buttons.
 import * as THREE from 'three';
+import { lam, phong } from './gfx.js';
 
 export const SKIN = ['#8d5524', '#a0662f', '#c68642', '#e0ac69', '#5c3a1e'];
 // sx: 0 man, 1 woman. g: who wears it (m men, w women, nothing = both)
@@ -114,8 +115,8 @@ function checkTex(p) { return canvasTex('chk-' + p[0], 64, 64, (g, w, h) => { g.
 function denimTex() { return canvasTex('denim', 64, 64, (g, w, h) => { g.fillStyle = '#2b4c7e'; g.fillRect(0, 0, w, h); for (let i = 0; i < 300; i++) { g.fillStyle = Math.random() < .5 ? 'rgba(255,255,255,.07)' : 'rgba(0,0,0,.08)'; g.fillRect(Math.random() * w, Math.random() * h, 3, 1); } }, 2, 3); }
 function jerseyTex(num) { return canvasTex('jer' + num, 128, 128, (g, w, h) => { g.fillStyle = '#1f5fbf'; g.fillRect(0, 0, w, h); g.fillStyle = '#ffffff'; g.fillRect(w * 0.25 - 4, 0, 8, h); g.fillRect(w * 0.75 - 4, 0, 8, h); g.font = '900 64px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(num), w / 2, h / 2 + 6); }); }
 
-const M = {}; const mat = (c, o = {}) => { const k = c + JSON.stringify(o); return M[k] || (M[k] = new THREE.MeshLambertMaterial({ color: c, ...o })); };
-const matT = (key, map, o = {}) => M[key] || (M[key] = new THREE.MeshLambertMaterial({ map, side: THREE.DoubleSide, ...o }));
+const M = {}; const mat = (c, o = {}) => { const k = c + JSON.stringify(o); return M[k] || (M[k] = lam({ color: c, ...o })); };
+const matT = (key, map, o = {}) => M[key] || (M[key] = lam({ map, side: THREE.DoubleSide, ...o }));
 
 function dupTex(c) {
   return canvasTex('dup-' + c, 256, 256, (g, w, h) => {
@@ -263,7 +264,7 @@ export function makeCharacter(look0, opts = {}) {
     else if (L.ft === 2) { add(new THREE.BoxGeometry(0.13, 0.03, 0.27), mat('#3a2616'), 0, -0.055, 0.05, foot); for (const zz of [0.0, 0.1]) add(new THREE.BoxGeometry(0.125, 0.02, 0.03), mat(F ? '#c0392b' : feetDef.c), 0, -0.01, zz, foot); }
     else if (L.ft === 3) { add(new THREE.BoxGeometry(0.135, 0.1, 0.28), mat('#f2f2f2'), 0, -0.02, 0.05, foot); add(new THREE.BoxGeometry(0.14, 0.03, 0.29), mat('#d6302f'), 0, -0.065, 0.05, foot); }
     else if (L.ft === 4) { add(new THREE.BoxGeometry(0.13, 0.09, 0.28), mat('#16120f', {}), 0, -0.025, 0.05, foot); }
-    if (F && L.silver) add(new THREE.TorusGeometry(0.075, 0.01, 5, 12), new THREE.MeshPhongMaterial({ color: '#dfe3e8', shininess: 120 }), 0, -0.4, 0, shin).rotation.x = Math.PI / 2; // anklet
+    if (F && L.silver) add(new THREE.TorusGeometry(0.075, 0.01, 5, 12), phong({ color: '#dfe3e8', shininess: 120 }), 0, -0.4, 0, shin).rotation.x = Math.PI / 2; // anklet
     u.legs.push(leg); u.shins.push(shin);
   }
   // ----- the cloth below the waist -----
@@ -312,8 +313,8 @@ export function makeCharacter(look0, opts = {}) {
     shellMesh(shell(0.88, 1.17, 0.012, 0.03), sm);
     // the pallu: across the chest from the right hip to the left shoulder, then down the back.
     // It is painted on a thin shell that follows the body, so it lies on the cloth instead of floating.
-    shellMesh(shell(0.94, 1.6, 0.028), new THREE.MeshLambertMaterial({ map: palluTex(top.c, top.bd), transparent: true, alphaTest: 0.5, side: THREE.DoubleSide }));
-    const tail = add(new THREE.PlaneGeometry(0.2, 0.42), new THREE.MeshLambertMaterial({ map: palluTex(top.c, top.bd, true), side: THREE.DoubleSide }), 0.075, 0.78, -frontZ(0.95, 0.035)); tail.rotation.x = 0.06; // the end hangs at the back
+    shellMesh(shell(0.94, 1.6, 0.028), lam({ map: palluTex(top.c, top.bd), transparent: true, alphaTest: 0.5, side: THREE.DoubleSide }));
+    const tail = add(new THREE.PlaneGeometry(0.2, 0.42), lam({ map: palluTex(top.c, top.bd, true), side: THREE.DoubleSide }), 0.075, 0.78, -frontZ(0.95, 0.035)); tail.rotation.x = 0.06; // the end hangs at the back
   } else {
     // where the top ends: a kurta to the knee, a shirt or tee worn out over a mundu just below the waist
     const hem = long ? 0.62 : top.kind === 'churidar' ? 0.93 : top.kind === 'purdah' ? 0.9 : overMundu ? 0.82 : top.kind === 'wtop' ? 0.9 : 0.92;
@@ -329,7 +330,7 @@ export function makeCharacter(look0, opts = {}) {
     const km = makeSkirt(mat(top.c, { side: THREE.DoubleSide }), 0.52, 0.225, 0.31, true, 16); km.position.y = 0.05; km.userData.give = 0.3; hips.add(km); u.skirts.push(km);
     // dupatta: over both shoulders, hanging in front
     // painted on a thin shell that follows the body: a soft U across the chest, over both shoulders, the two ends down the back
-    shellMesh(shell(0.96, 1.6, 0.03), new THREE.MeshLambertMaterial({ map: dupTex(top.dup), transparent: true, alphaTest: 0.5, side: THREE.DoubleSide }));
+    shellMesh(shell(0.96, 1.6, 0.03), lam({ map: dupTex(top.dup), transparent: true, alphaTest: 0.5, side: THREE.DoubleSide }));
   }
   if (top.kind === 'shirt') {
     // a real shirt: collar band and spread collar points, a button strip with buttons, a chest pocket, a back yoke seam
@@ -370,8 +371,8 @@ export function makeCharacter(look0, opts = {}) {
     const hand = new THREE.Group(); hand.position.set(0, -0.28, 0.005); fore.add(hand);
     add(new THREE.CapsuleGeometry(F ? 0.026 : 0.03, F ? 0.05 : 0.058, 4, 8), skin, 0, -0.035, 0, hand).scale.set(1.25, 1, 0.62);
     const th = add(new THREE.CapsuleGeometry(0.011, 0.03, 3, 6), skin, -sx * 0.024 * 0 + (sx < 0 ? 0.03 : -0.03), -0.02, 0.016, hand); th.rotation.set(0.3, 0, sx < 0 ? -0.5 : 0.5);
-    if (sx < 0 && L.watch) { add(new THREE.CylinderGeometry(fa0 * 0.8 + 0.008, fa0 * 0.8 + 0.008, 0.025, 12), mat('#2a2a2a'), 0, -0.235, 0, fore); add(new THREE.CylinderGeometry(0.019, 0.019, 0.01, 12), new THREE.MeshPhongMaterial({ color: '#c9ced6', shininess: 120 }), 0, -0.235, fa0 * 0.8 + 0.012, fore).rotation.x = Math.PI / 2; }
-    if (F && L.gold) add(new THREE.TorusGeometry(fa0 * 0.82 + 0.008, 0.007, 5, 14), new THREE.MeshPhongMaterial({ color: '#ffcc33', emissive: '#4a2c00', shininess: 120 }), 0, -0.24, 0, fore).rotation.x = Math.PI / 2; // bangle
+    if (sx < 0 && L.watch) { add(new THREE.CylinderGeometry(fa0 * 0.8 + 0.008, fa0 * 0.8 + 0.008, 0.025, 12), mat('#2a2a2a'), 0, -0.235, 0, fore); add(new THREE.CylinderGeometry(0.019, 0.019, 0.01, 12), phong({ color: '#c9ced6', shininess: 120 }), 0, -0.235, fa0 * 0.8 + 0.012, fore).rotation.x = Math.PI / 2; }
+    if (F && L.gold) add(new THREE.TorusGeometry(fa0 * 0.82 + 0.008, 0.007, 5, 14), phong({ color: '#ffcc33', emissive: '#4a2c00', shininess: 120 }), 0, -0.24, 0, fore).rotation.x = Math.PI / 2; // bangle
     u.arms.push(arm); u.fore.push(fore);
   }
   // ----- head and face -----
@@ -386,7 +387,7 @@ export function makeCharacter(look0, opts = {}) {
     fa(add(new THREE.BoxGeometry(0.06, F ? 0.009 : 0.015, 0.02), hairM, sx * 0.066, 1.855, 0.172)).rotation.z = sx * (F ? -0.2 : -0.12);
     if (F) fa(add(new THREE.BoxGeometry(0.05, 0.007, 0.012), mat('#120c08'), sx * 0.063, 1.826, 0.18)); // lashes
     add(new THREE.SphereGeometry(0.04, 6, 5), skin, sx * (F ? 0.17 : 0.185), 1.79, 0).scale.set(0.5, 1, 0.8);
-    if (F && !(top.kind === 'purdah')) add(new THREE.SphereGeometry(0.016, 6, 5), new THREE.MeshPhongMaterial({ color: '#ffcc33', emissive: '#4a2c00', shininess: 120 }), sx * 0.172, 1.735, 0.01);
+    if (F && !(top.kind === 'purdah')) add(new THREE.SphereGeometry(0.016, 6, 5), phong({ color: '#ffcc33', emissive: '#4a2c00', shininess: 120 }), sx * 0.172, 1.735, 0.01);
   }
   // nose: bridge + tip; lips with their own colour
   fa(add(new THREE.BoxGeometry(0.03, 0.07, 0.03), skin, 0, 1.775, 0.183)).rotation.x = -0.25;
@@ -396,7 +397,7 @@ export function makeCharacter(look0, opts = {}) {
   if (age === 3) for (const sx of [-1, 1]) fa(add(new THREE.BoxGeometry(0.05, 0.005, 0.006), mat('#7a5638'), sx * 0.11, 1.74, 0.15)).rotation.z = sx * 0.5; // smile lines
   // the player's own photo as the face
   if (opts.face) {
-    const fm = new THREE.Mesh(new THREE.SphereGeometry(0.1935, 20, 16, Math.PI / 2 - 0.95, 1.9, 0.6, 1.45), new THREE.MeshLambertMaterial({ map: opts.face }));
+    const fm = new THREE.Mesh(new THREE.SphereGeometry(0.1935, 20, 16, Math.PI / 2 - 0.95, 1.9, 0.6, 1.45), lam({ map: opts.face }));
     fm.position.set(0, 1.79, 0); fm.scale.copy(head.scale); g.add(fm); faceParts.forEach(o => o.visible = false); u.faceMesh = fm;
   }
   // hair
@@ -426,8 +427,8 @@ export function makeCharacter(look0, opts = {}) {
   // accessories
   if (L.gl) { for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.075, 0.045, 0.01), mat('#0b0b0b', { transparent: true, opacity: 0.92 }), sx * 0.066, 1.812, 0.19); add(new THREE.BoxGeometry(0.2, 0.012, 0.01), mat('#111'), 0, 1.83, 0.192); }
   else if (age >= 2 && !opts.face) { for (const sx of [-1, 1]) add(new THREE.TorusGeometry(0.03, 0.004, 4, 12), mat('#5a4632'), sx * 0.064, 1.81, 0.19); add(new THREE.BoxGeometry(0.04, 0.006, 0.006), mat('#5a4632'), 0, 1.815, 0.192); } // reading spectacles
-  if (L.gold) { const t = add(new THREE.TorusGeometry(F ? 0.1 : 0.12, 0.016, 6, 18), new THREE.MeshPhongMaterial({ color: '#ffcc33', emissive: '#4a2c00', shininess: 120 }), 0, 1.55, 0.05); t.rotation.x = Math.PI / 2 - 0.35; t.name = 'chain'; }
-  if (L.silver && !F) { const t = add(new THREE.TorusGeometry(0.115, 0.01, 6, 18), new THREE.MeshPhongMaterial({ color: '#dfe3e8', shininess: 120 }), 0, 1.56, 0.04); t.rotation.x = Math.PI / 2 - 0.35; t.name = 'chain'; }
+  if (L.gold) { const t = add(new THREE.TorusGeometry(F ? 0.1 : 0.12, 0.016, 6, 18), phong({ color: '#ffcc33', emissive: '#4a2c00', shininess: 120 }), 0, 1.55, 0.05); t.rotation.x = Math.PI / 2 - 0.35; t.name = 'chain'; }
+  if (L.silver && !F) { const t = add(new THREE.TorusGeometry(0.115, 0.01, 6, 18), phong({ color: '#dfe3e8', shininess: 120 }), 0, 1.56, 0.04); t.rotation.x = Math.PI / 2 - 0.35; t.name = 'chain'; }
   if (L.hel) { const h = add(new THREE.SphereGeometry(0.24, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.62), mat('#c62828'), 0, 1.8, -0.01); h.visible = false; const v = add(new THREE.BoxGeometry(0.3, 0.1, 0.03), mat('#101820', { transparent: true, opacity: .7 }), 0, 1.8, 0.21); v.visible = false; u.extra.helmet = [h, v]; }
   // the head is a real size for the body (about an eighth of the height): everything above the neck
   // is built at a comfortable working size, then scaled down around the top of the neck
@@ -440,7 +441,7 @@ export function makeCharacter(look0, opts = {}) {
     const um = new THREE.Group(); um.position.set(0.3, 1.2, 0.2); g.add(um);
     add(new THREE.CylinderGeometry(0.012, 0.012, 1.0, 5), mat('#2b2b2b'), 0, 0.5, 0, um);
     add(new THREE.TorusGeometry(0.04, 0.01, 4, 8, Math.PI), mat('#3a2616'), 0.04, 0, 0, um).rotation.z = Math.PI;
-    const can = add(new THREE.ConeGeometry(0.66, 0.24, 10, 1, true), new THREE.MeshLambertMaterial({ color: '#141414', side: THREE.DoubleSide }), 0, 1.06, 0, um);
+    const can = add(new THREE.ConeGeometry(0.66, 0.24, 10, 1, true), lam({ color: '#141414', side: THREE.DoubleSide }), 0, 1.06, 0, um);
     can.castShadow = false; um.visible = false; u.extra.umbrella = um;
   }
   // age: a child is smaller; older people walk a little slower
@@ -502,7 +503,7 @@ export function animateCharacter(ch, phase, amt, seated, t = performance.now() /
 
 // ---------- food you hold and eat ----------
 const foodMats = {};
-const fm = c => foodMats[c] ||= new THREE.MeshLambertMaterial({ color: c });
+const fm = c => foodMats[c] ||= lam({ color: c });
 export function makeFood(model = 'plate') {
   const g = new THREE.Group(); const add = (geo, c, x, y, z) => { const m = new THREE.Mesh(geo, fm(c)); m.position.set(x, y, z); g.add(m); return m; };
   if (model === 'icecream') { add(new THREE.ConeGeometry(0.035, 0.12, 10).rotateX(Math.PI), '#d9a35b', 0, 0, 0); add(new THREE.SphereGeometry(0.04, 10, 8), '#ffd1dc', 0, 0.07, 0); add(new THREE.SphereGeometry(0.034, 10, 8), '#7b3f1d', 0, 0.12, 0); }

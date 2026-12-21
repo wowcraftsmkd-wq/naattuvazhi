@@ -4,13 +4,14 @@
 // benches and the chettan pulling tea; a textile shop has racks and mannequins; and so on).
 // All rooms are built at one far-away spot, so everyone inside the same shop sees each other.
 import * as THREE from 'three';
+import { lam, phong } from './gfx.js';
 import { makeCharacter, animateCharacter, makeFood, TOPS, BOTTOMS } from './character.js';
 import { makeVehicle } from './world.js';
 
 const RW = 12, RD = 10, RH = 3.6; // room width (x), depth (z), height
 const mats = {};
-const M = (c, o = {}) => mats[c + JSON.stringify(o)] ||= new THREE.MeshLambertMaterial({ color: c, emissive: new THREE.Color(c).multiplyScalar(o.glow ?? 0.18), transparent: !!o.op, opacity: o.op ?? 1, side: o.ds ? THREE.DoubleSide : THREE.FrontSide, depthWrite: o.op ? false : true });
-const P = (c, sh = 90) => mats['p' + c + sh] ||= new THREE.MeshPhongMaterial({ color: c, shininess: sh, emissive: new THREE.Color(c).multiplyScalar(0.12) });
+const M = (c, o = {}) => mats[c + JSON.stringify(o)] ||= lam({ color: c, emissive: new THREE.Color(c).multiplyScalar(o.glow ?? 0.18), transparent: !!o.op, opacity: o.op ?? 1, side: o.ds ? THREE.DoubleSide : THREE.FrontSide, depthWrite: o.op ? false : true });
+const P = (c, sh = 90) => mats['p' + c + sh] ||= phong({ color: c, shininess: sh, emissive: new THREE.Color(c).multiplyScalar(0.12) });
 function hashStr(s) { let h = 2166136261; for (const ch of String(s)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
 function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
@@ -129,7 +130,7 @@ export function buildRoom(origin, shop, cat, catKey) {
   const spots = []; const seats = []; const npcs = []; const anims = [];
   const ST = styleFor(catKey, cat, R); const wall = ST.wall;
   // floor, ceiling, walls (front wall has a doorway)
-  add(new THREE.PlaneGeometry(RW, RD).rotateX(-Math.PI / 2), mats['floor' + ST.floor] ||= new THREE.MeshLambertMaterial({ map: floorTex(ST.floor), emissive: '#2a2620' }), 0, 0.01, 0);
+  add(new THREE.PlaneGeometry(RW, RD).rotateX(-Math.PI / 2), mats['floor' + ST.floor] ||= lam({ map: floorTex(ST.floor), emissive: '#2a2620' }), 0, 0.01, 0);
   // lower wall tiles in their own colour (common in Kerala hotels and shops)
   if (ST.dado) { const dm = M(ST.dado, { glow: 0.2, ds: true }); const DH = 1.15;
     add(new THREE.PlaneGeometry(RW, DH), dm, 0, DH / 2, -RD / 2 + 0.01); add(new THREE.PlaneGeometry(RD, DH).rotateY(Math.PI / 2), dm, -RW / 2 + 0.01, DH / 2, 0); add(new THREE.PlaneGeometry(RD, DH).rotateY(-Math.PI / 2), dm, RW / 2 - 0.01, DH / 2, 0);

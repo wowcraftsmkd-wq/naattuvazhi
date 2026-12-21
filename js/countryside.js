@@ -3,6 +3,7 @@
 // bathing shelter and water lilies. Placed only on open land the town left empty: never on a road, a river,
 // a building or a landmark.
 import * as THREE from 'three';
+import { lam, phong } from './gfx.js';
 
 const col = c => new THREE.Color(c);
 const CELL = 36, PLOT = 12;
@@ -138,7 +139,7 @@ export function buildCountryside(scene, W, { R, overlaps, occ, bigPlots, quality
       // tea bushes clipped flat on top, in rows that follow the slope, with silver oaks for shade
       const bushGeo = new THREE.SphereGeometry(0.62, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2); bushGeo.scale(1.35, 0.8, 0.95);
       const per = low ? 120 : 260; const N = ecells.length * per;
-      const bushes = new THREE.InstancedMesh(bushGeo, new THREE.MeshLambertMaterial({ color: '#ffffff' }), N); bushes.count = 0;
+      const bushes = new THREE.InstancedMesh(bushGeo, lam({ color: '#ffffff' }), N); bushes.count = 0;
       const oaks = [];
       for (const [i, j] of ecells) {
         const x0 = i * CELL, z0 = j * CELL; const tilt = R() * 0.6 - 0.3; const rowGap = low ? 2.0 : 1.6, step = low ? 1.25 : 1.0;
@@ -152,16 +153,16 @@ export function buildCountryside(scene, W, { R, overlaps, occ, bigPlots, quality
         occ.push([x0 + CELL / 2, z0 + CELL / 2, CELL * 0.71]);
       }
       bushes.instanceMatrix.needsUpdate = true; if (bushes.instanceColor) bushes.instanceColor.needsUpdate = true; bushes.receiveShadow = true; scene.add(bushes);
-      const trunk = new THREE.MeshLambertMaterial({ color: '#8b8378' }), crown = new THREE.MeshLambertMaterial({ color: '#4f6b3a' });
+      const trunk = lam({ color: '#8b8378' }), crown = lam({ color: '#4f6b3a' });
       for (const [x, z] of oaks) { const t = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.25, 11, 6), trunk); t.position.set(x, 5.5, z); scene.add(t); for (let k = 0; k < 3; k++) { const c = new THREE.Mesh(new THREE.IcosahedronGeometry(1.4 + R(), 0), crown); c.position.set(x + (R() - 0.5) * 1.6, 7 + k * 1.8, z + (R() - 0.5) * 1.6); c.scale.y = 0.6; scene.add(c); } }
     } else {
       // rubber: straight rows of slim grey trunks, each with its tapping cut and coconut-shell cup
       const per = low ? 10 : 20; const N = ecells.length * per;
       const tGeo = new THREE.CylinderGeometry(0.16, 0.22, 7, 6); tGeo.translate(0, 3.5, 0);
       const cGeo = new THREE.IcosahedronGeometry(2.2, 0); cGeo.scale(1, 0.7, 1);
-      const trunks = new THREE.InstancedMesh(tGeo, new THREE.MeshLambertMaterial({ color: '#7d7468' }), N); trunks.count = 0;
-      const crowns = new THREE.InstancedMesh(cGeo, new THREE.MeshLambertMaterial({ color: '#ffffff' }), N * 2); crowns.count = 0;
-      const cups = new THREE.InstancedMesh(new THREE.SphereGeometry(0.11, 6, 4, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#5a3b22' }), N); cups.count = 0;
+      const trunks = new THREE.InstancedMesh(tGeo, lam({ color: '#7d7468' }), N); trunks.count = 0;
+      const crowns = new THREE.InstancedMesh(cGeo, lam({ color: '#ffffff' }), N * 2); crowns.count = 0;
+      const cups = new THREE.InstancedMesh(new THREE.SphereGeometry(0.11, 6, 4, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), lam({ color: '#5a3b22' }), N); cups.count = 0;
       for (const [i, j] of ecells) {
         const x0 = i * CELL, z0 = j * CELL;
         for (let rx = 2.5; rx < CELL; rx += 5) for (let rz = 2.5; rz < CELL; rz += 5) {
@@ -194,9 +195,9 @@ export function buildCountryside(scene, W, { R, overlaps, occ, bigPlots, quality
       const g = new THREE.PlaneGeometry(PLOT - 0.7, PLOT - 0.7); g.rotateX(-Math.PI / 2); g.translate(px, 0.03, pz); colored(g, BED[st]);
       (st === 'water' || st === 'young' ? bedGeos.water : bedGeos.other).push(g);
     }
-    if (bedGeos.other.length) { const m = new THREE.Mesh(merge(bedGeos.other), new THREE.MeshLambertMaterial({ vertexColors: true })); m.receiveShadow = true; scene.add(m); }
+    if (bedGeos.other.length) { const m = new THREE.Mesh(merge(bedGeos.other), lam({ vertexColors: true })); m.receiveShadow = true; scene.add(m); }
     // standing water in the young and newly flooded plots catches the sky
-    const wetMat = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 110, specular: 0x9fc3d6 });
+    const wetMat = phong({ vertexColors: true, shininess: 110, specular: 0x9fc3d6 });
     if (bedGeos.water.length) { const m = new THREE.Mesh(merge(bedGeos.water), wetMat); m.receiveShadow = true; scene.add(m); }
 
     // ---- rice: stacked see-through layers, so a field has depth from any angle ----
@@ -216,7 +217,7 @@ export function buildCountryside(scene, W, { R, overlaps, occ, bigPlots, quality
       // lower layers thick, upper layers thin: from the road you see depth and the tips moving, not a carpet
       const lowG = geos.filter((_, i) => i % s.n < Math.ceil(s.n / 2)), highG = geos.filter((_, i) => i % s.n >= Math.ceil(s.n / 2));
       for (const [gs, tx] of [[lowG, s.d === 'dense' ? texDense : texSparse], [highG, texSparse]]) {
-        if (!gs.length) continue; const mat = windy(new THREE.MeshLambertMaterial({ vertexColors: true, map: tx, alphaTest: 0.45, side: THREE.DoubleSide }), uTime, false);
+        if (!gs.length) continue; const mat = windy(lam({ vertexColors: true, map: tx, alphaTest: 0.45, side: THREE.DoubleSide }), uTime, false);
         const m = new THREE.Mesh(merge(gs), mat); m.receiveShadow = true; scene.add(m);
       }
     }
@@ -230,7 +231,7 @@ export function buildCountryside(scene, W, { R, overlaps, occ, bigPlots, quality
         if (k < 3 || !cellMap.has(c.i + ',' + (c.j + 1))) addBund(c.x + CELL / 2, c.z + k * PLOT, CELL + 0.7, true);
       }
     }
-    const bm = new THREE.Mesh(merge(bund), new THREE.MeshLambertMaterial({ vertexColors: true })); bm.receiveShadow = true; bm.castShadow = !low; scene.add(bm);
+    const bm = new THREE.Mesh(merge(bund), lam({ vertexColors: true })); bm.receiveShadow = true; bm.castShadow = !low; scene.add(bm);
 
     // ---- coconut palms along the outer edge of every field ----
     for (const c of out.cells) {
@@ -247,12 +248,12 @@ export function buildCountryside(scene, W, { R, overlaps, occ, bigPlots, quality
       const px = c.x + (p % 3) * PLOT + PLOT / 2, pz = c.z + Math.floor(p / 3) * PLOT + PLOT / 2;
       for (let k = 0; k < 4; k++) { const g = new THREE.CylinderGeometry(0.22, 0.32, 0.7, 7); g.rotateZ(Math.PI / 2 * (R() < 0.5 ? 1 : 0)); at(g, px + (R() - 0.5) * 8, 0.3, pz + (R() - 0.5) * 8, R() * 6); colored(g, R() < 0.5 ? '#d8b659' : '#c9a548'); sheaves.push(g); }
     }
-    if (sheaves.length) { const m = new THREE.Mesh(merge(sheaves), new THREE.MeshLambertMaterial({ vertexColors: true })); m.castShadow = !low; scene.add(m); }
+    if (sheaves.length) { const m = new THREE.Mesh(merge(sheaves), lam({ vertexColors: true })); m.castShadow = !low; scene.add(m); }
 
     // ---- close-up rice clumps around the player, so the field is full and alive at your feet ----
     const NT = low ? 1500 : 2800; const sideTex = riceSideTex();
     const tg = new THREE.PlaneGeometry(0.85, 0.95); tg.translate(0, 0.47, 0); const tg2 = tg.clone(); tg2.rotateY(Math.PI / 2); const tuftGeo = merge([tg, tg2]);
-    const tuftMat = windy(new THREE.MeshLambertMaterial({ map: sideTex, alphaTest: 0.5, side: THREE.DoubleSide, vertexColors: true }), uTime, true);
+    const tuftMat = windy(lam({ map: sideTex, alphaTest: 0.5, side: THREE.DoubleSide, vertexColors: true }), uTime, true);
     const tufts = new THREE.InstancedMesh(tuftGeo, tuftMat, NT); tufts.count = 0; tufts.frustumCulled = false; scene.add(tufts);
     const TCOL = { young: [col('#6fb83a'), 0.42], green: [col('#3f8a24'), 1.0], gold: [col('#c9a640'), 1.05] };
     const dm = new THREE.Object3D(); let lastX = 1e9, lastZ = 1e9;
@@ -271,30 +272,30 @@ export function buildCountryside(scene, W, { R, overlaps, occ, bigPlots, quality
     out._tufts = (px, pz) => { if (Math.hypot(px - lastX, pz - lastZ) < 4) return; lastX = px; lastZ = pz; fillTufts(px, pz); };
 
     // ---- scarecrow (nokkukuthi) in the bigger fields: a painted clay pot head and an old shirt ----
-    const potMat = new THREE.MeshLambertMaterial({ map: potFaceTex() }), sc = [];
+    const potMat = lam({ map: potFaceTex() }), sc = [];
     for (const f of out.fields) {
       if (f.cells.length < 4) continue; const c = f.cells[Math.floor(f.cells.length / 2)]; const x = c.x + PLOT, z = c.z + PLOT; // on a bund crossing
       const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = R() * 6.28;
-      const wood = new THREE.MeshLambertMaterial({ color: '#6b4a2b' });
+      const wood = lam({ color: '#6b4a2b' });
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 2.3, 6), wood); pole.position.y = 1.15; g.add(pole);
       const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.5, 6), wood); bar.rotation.z = Math.PI / 2; bar.position.y = 1.55; g.add(bar);
-      const shirt = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.7, 0.26), new THREE.MeshLambertMaterial({ color: ['#c0392b', '#2e86c1', '#f4d03f', '#ecf0f1'][Math.floor(R() * 4)] })); shirt.position.y = 1.3; g.add(shirt);
-      const mundu = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.5, 8, 1, true), new THREE.MeshLambertMaterial({ color: '#f5f1e4', side: THREE.DoubleSide })); mundu.position.y = 0.72; g.add(mundu);
+      const shirt = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.7, 0.26), lam({ color: ['#c0392b', '#2e86c1', '#f4d03f', '#ecf0f1'][Math.floor(R() * 4)] })); shirt.position.y = 1.3; g.add(shirt);
+      const mundu = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.5, 8, 1, true), lam({ color: '#f5f1e4', side: THREE.DoubleSide })); mundu.position.y = 0.72; g.add(mundu);
       const pot = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), potMat); pot.position.y = 2.0; pot.rotation.y = -Math.PI / 2; g.add(pot);
-      const straw = new THREE.MeshLambertMaterial({ color: '#d8bf6a' }); for (const sx of [-0.78, 0.78]) { const h = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.3, 5), straw); h.rotation.z = sx > 0 ? -Math.PI / 2 : Math.PI / 2; h.position.set(sx, 1.55, 0); g.add(h); }
+      const straw = lam({ color: '#d8bf6a' }); for (const sx of [-0.78, 0.78]) { const h = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.3, 5), straw); h.rotation.z = sx > 0 ? -Math.PI / 2 : Math.PI / 2; h.position.set(sx, 1.55, 0); g.add(h); }
       g.traverse(o => { o.castShadow = !low; }); scene.add(g); sc.push(g); W.addCollider(x, z, 0.2, 0.2, 0, 2.2);
     }
     out.scarecrows = sc;
 
     // ---- egrets (kokku): white herons that walk the wet plots and take off when you come close ----
-    const white = new THREE.MeshLambertMaterial({ color: '#fbfbf7' }), yellow = new THREE.MeshLambertMaterial({ color: '#e8b923' }), dark = new THREE.MeshLambertMaterial({ color: '#2a2a2a' });
+    const white = lam({ color: '#fbfbf7' }), yellow = lam({ color: '#e8b923' }), dark = lam({ color: '#2a2a2a' });
     const makeEgret = () => {
       const g = new THREE.Group(); const body = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), white); body.scale.set(0.8, 0.75, 1.5); body.position.y = 0.62; g.add(body);
       const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 0.42, 6), white); neck.position.set(0, 0.85, 0.16); neck.rotation.x = 0.5; g.add(neck);
       const head = new THREE.Group(); head.position.set(0, 1.04, 0.27); g.add(head);
       head.add(new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), white)); const bk = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.2, 5), yellow); bk.rotation.x = Math.PI / 2; bk.position.z = 0.13; head.add(bk);
       for (const sx of [-0.05, 0.05]) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.5, 4), dark); l.position.set(sx, 0.27, -0.02); g.add(l); }
-      const wings = []; for (const sx of [-1, 1]) { const w = new THREE.Group(); w.position.set(0.1 * sx, 0.68, 0); const p = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.3), new THREE.MeshLambertMaterial({ color: '#ffffff', side: THREE.DoubleSide })); p.rotation.x = -Math.PI / 2; p.position.x = 0.31 * sx; w.add(p); w.scale.set(0.35, 1, 1); g.add(w); wings.push(w); }
+      const wings = []; for (const sx of [-1, 1]) { const w = new THREE.Group(); w.position.set(0.1 * sx, 0.68, 0); const p = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.3), lam({ color: '#ffffff', side: THREE.DoubleSide })); p.rotation.x = -Math.PI / 2; p.position.x = 0.31 * sx; w.add(p); w.scale.set(0.35, 1, 1); g.add(w); wings.push(w); }
       g.userData = { head, wings }; return g;
     };
     const wetPlot = f => { for (let k = 0; k < 20; k++) { const c = f.cells[Math.floor(R() * f.cells.length)]; const p = Math.floor(R() * 9); if (['water', 'young', 'cut', 'green'].includes(c.plots[p])) return [c.x + (p % 3) * PLOT + 1 + R() * (PLOT - 2), c.z + Math.floor(p / 3) * PLOT + 1 + R() * (PLOT - 2)]; } return null; };
@@ -329,12 +330,12 @@ export function buildCountryside(scene, W, { R, overlaps, occ, bigPlots, quality
   }
 
   // ================= PONDS (KULAM) =================
-  const NP = low ? 4 : 7; const latTex = lateriteTex(); const latMat = new THREE.MeshLambertMaterial({ map: latTex });
-  const capMat = new THREE.MeshLambertMaterial({ color: '#c9b9a4' }); const deepMat = new THREE.MeshLambertMaterial({ color: '#1d2b22' });
-  const pondWater = new THREE.MeshPhongMaterial({ color: '#2f5f52', shininess: 120, specular: 0x9ec6d8, transparent: true, opacity: 0.9 });
+  const NP = low ? 4 : 7; const latTex = lateriteTex(); const latMat = lam({ map: latTex });
+  const capMat = lam({ color: '#c9b9a4' }); const deepMat = lam({ color: '#1d2b22' });
+  const pondWater = phong({ color: '#2f5f52', shininess: 120, specular: 0x9ec6d8, transparent: true, opacity: 0.9 });
   const maskMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, stencilWrite: true, stencilRef: 1, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp });
-  const lilyMat = new THREE.MeshLambertMaterial({ color: '#3f7f2e', side: THREE.DoubleSide }), flowerMats = [new THREE.MeshLambertMaterial({ color: '#f59bbf' }), new THREE.MeshLambertMaterial({ color: '#fff7f0' })];
-  const tileMat = new THREE.MeshLambertMaterial({ color: '#b8562f' }), postMat = new THREE.MeshLambertMaterial({ color: '#efe6d6' });
+  const lilyMat = lam({ color: '#3f7f2e', side: THREE.DoubleSide }), flowerMats = [lam({ color: '#f59bbf' }), lam({ color: '#fff7f0' })];
+  const tileMat = lam({ color: '#b8562f' }), postMat = lam({ color: '#efe6d6' });
   for (let tries = 0; tries < 2500 && out.ponds.length < NP; tries++) {
     const x = b.minX + R() * (b.maxX - b.minX), z = b.minZ + R() * (b.maxZ - b.minZ);
     if (Math.hypot(x - centre[0], z - centre[1]) < 110) continue;

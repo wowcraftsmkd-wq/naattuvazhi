@@ -41,3 +41,9 @@ Opt-in team game (3v3 or 5v5) joined from a lobby, like football. Cartoon paint 
 
 ## Street life
 People walking on the footpaths (fewer at night, umbrellas in rain), stray dogs that rest and bark, crows that fly off when you come close. Only drawn near the player; Low graphics uses fewer.
+
+## Graphics (Low / Medium / High)
+js/gfx.js holds the look. All textures are drawn in code (grass, Mangalore roof tiles, footpath pavers, forest on the hills, worn asphalt), so nothing extra downloads.
+- Medium and High: lit 3D materials with light from the whole sky (reflections on glass, water and vehicle paint), sun shadows, smooth hills, windows with frames, sills, curtains and monsoon streaks, terrace water tanks, KSEB electric posts with wires, moving clouds and a sun in the sky, rippling water.
+- High also adds a soft glow on bright things (lamps at night). vendor/post.js is three.js's own post-processing, bundled.
+- Low keeps the old fast look. If a phone can't keep up in the first half minute, the game drops glow, then shadows, then sharpness by itself.

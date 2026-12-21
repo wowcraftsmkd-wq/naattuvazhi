@@ -1,8 +1,9 @@
 // The tourist place itself, built by its kind: a Kerala temple with its tank, a sea fort, a waterfall, a dam and its
 // garden, a forest with elephants, a lighthouse on the rocks… Original simple models with the feel of the place.
 import * as THREE from 'three';
+import { lam } from './gfx.js';
 
-const M = {}; const mat = (c, o = {}) => (M[c + JSON.stringify(o)] ||= new THREE.MeshLambertMaterial({ color: c, ...o }));
+const M = {}; const mat = (c, o = {}) => (M[c + JSON.stringify(o)] ||= lam({ color: c, ...o }));
 const BOX = new THREE.BoxGeometry(1, 1, 1), CYL = new THREE.CylinderGeometry(1, 1, 1, 16), CONE4 = new THREE.ConeGeometry(1, 1, 4, 1), CONE = new THREE.ConeGeometry(1, 1, 16), SPH = new THREE.SphereGeometry(1, 14, 10), ICO = new THREE.IcosahedronGeometry(1, 1);
 
 export function buildSpot(town, W, scene, { occ, R }) {

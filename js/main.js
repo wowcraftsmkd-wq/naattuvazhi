@@ -8,6 +8,7 @@ import { buildRoom } from './interior.js';
 import * as Net from './net.js';
 import { CATS, catOf, Wallet, QUIZ, todaysMissions } from './shops.js';
 import { openLobby } from './arena.js';
+import { lam, setGfx, G, makeEnv, makeComposer } from './gfx.js';
 import { openATM } from './atm.js';
 import { PINS, LISTINGS, ADDED, OFFERS, TOWN_EVENTS, ADMIN_PK, REMOVED } from './listings.js';
 import { initLang, tr, nm, learn, LANG, onLang } from './i18n.js';
@@ -92,7 +93,7 @@ function lookPreview() {
   const cv = $('lookCv'); const r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true });
   r.setPixelRatio(Math.min(devicePixelRatio, 2)); r.outputColorSpace = THREE.SRGBColorSpace;
   const sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight('#ffffff', '#6a6458', 1.5)); const dl = new THREE.DirectionalLight('#fff4e0', 1.8); dl.position.set(2, 4, 3); sc.add(dl);
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(0.7, 32).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#2a3550' })); sc.add(floor);
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(0.7, 32).rotateX(-Math.PI / 2), lam({ color: '#2a3550' })); sc.add(floor);
   const cm = new THREE.PerspectiveCamera(28, 0.8, 0.1, 50); cm.position.set(0, 1.25, 4.1); cm.lookAt(0, 0.9, 0);
   const holder = new THREE.Group(); sc.add(holder); let yaw = 0.5, drag = null, ch = null, alive = true;
   cv.onpointerdown = e => { drag = e.clientX; cv.setPointerCapture(e.pointerId); };
@@ -208,7 +209,7 @@ function waLink() {
 
 
 // ================= GAME =================
-let renderer, scene, camera, W, town, sun, hemi, fill, clock;
+let renderer, scene, camera, W, town, sun, hemi, fill, clock, ENV = null, POST = null, envT = 0;
 const me = { pos: new THREE.Vector3(), yaw: 0, char: null, veh: null, bus: null, room: null, sit: null, energy: 100, phase: 0, anim: 0, talking: false, horn: 0, parked: null, race: null, bites: 0, biteVal: 0, eatT: 0, wp: null, job: null };
 const remotes = new Map();
 const vehicles = [];
@@ -285,13 +286,14 @@ async function startGame(townId) {
   renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: GFX === 'high', powerPreference: 'high-performance', stencil: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, GFX === 'low' ? 1 : GFX === 'med' ? 1.5 : 2)); renderer.setSize(innerWidth, innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
-  renderer.shadowMap.enabled = QUALITY === 'high'; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.enabled = GFX !== 'low'; renderer.shadowMap.type = THREE.PCFSoftShadowMap; setGfx(GFX, renderer);
   scene = new THREE.Scene(); scene.fog = new THREE.Fog('#cfe8f5', 120, 620);
   camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.3, 2200);
   hemi = new THREE.HemisphereLight('#dff1ff', '#5f7a3a', 1.1); scene.add(hemi);
   fill = new THREE.DirectionalLight('#fff6ea', 0.4); scene.add(fill); scene.add(fill.target); // a soft light from where you look, so faces and clothes facing the camera are never in shadow
-  sun = new THREE.DirectionalLight('#fff2d6', 2.2); sun.castShadow = QUALITY === 'high';
-  sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 400 }); sun.shadow.bias = -0.0006;
+  sun = new THREE.DirectionalLight('#fff2d6', 2.2); sun.castShadow = GFX !== 'low';
+  { const hq = GFX === 'high', e = hq ? 75 : 48; sun.shadow.mapSize.set(hq ? 2048 : 1024, hq ? 2048 : 1024); Object.assign(sun.shadow.camera, { left: -e, right: e, top: e, bottom: -e, near: 1, far: 400 }); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.04; }
+  ENV = makeEnv(renderer);
   scene.add(sun); scene.add(sun.target);
   setBar(35); await new Promise(r => setTimeout(r, 30));
   W = await buildWorld(scene, town, QUALITY);
@@ -333,7 +335,8 @@ async function startGame(townId) {
   toast(town.id === 'mannarkkad' ? 'മണ്ണാർക്കാട്ടേക്ക് സ്വാഗതം!' : 'സ്വാഗതം • ' + town.ml);
   connectNet();
   Net.fetchRatings(town.id).then(r => ratings = r);
-  const fit = () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
+  const fit = () => { renderer.setSize(innerWidth, innerHeight); POST?.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
+  makeComposer(renderer, scene, camera).then(p => { POST = p; });
   addEventListener('resize', fit); addEventListener('orientationchange', () => setTimeout(fit, 300));
   window.__nv = { town: () => town, voiceT: { voices, voiceNearby, nearCount, setNet: n => { net = n; } }, ctl: { spotDV: () => town.spot, skyPick, startAuto, stopAuto, landAt, edgeTown, neigh: () => NEIGH, edge: () => edgeR, input, drive, steerInput, setSteerStyle }, slapT: { pid: () => ACC.pid, onRemoteSlap, doSlap, slapTarget, addRemote, myState, updateSlap }, useATM, playArena, inGround, updatePrompt, me, W, vehicles, npcs, remotes, cam, sky, enterShop, leaveShop, buy, openSky: () => enterSky(), zoomCam: k => zoomCam(k), skyPeople, skyPickPerson, skyGo, setWaypoint, startJob, joinEvent, eatBite, drive, lp: (x, y) => longPressAt(x, y), offers: () => liveOffers, shopPanel, myShopHere, ownerPanel, input, decs: () => DECS, owned: () => myOwned(), netOffers: () => loadNetOffers() };
   renderer.setAnimationLoop(frame);
@@ -876,7 +879,7 @@ function loadFlex() {
   if (!f || !f.text) return;
   const tex = boardTexture(f.text, profile.n, '#0b1530', '#ffffff'); const m = new THREE.Mesh(new THREE.PlaneGeometry(6, 2.2), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }));
   m.position.set(f.x, 3.2, f.z); m.rotation.y = f.yaw; scene.add(m); flexMeshes.push(m);
-  const pole = new THREE.Mesh(new THREE.BoxGeometry(0.12, 3.2, 0.12), new THREE.MeshLambertMaterial({ color: '#555' })); pole.position.set(f.x, 1.6, f.z); scene.add(pole); flexMeshes.push(pole);
+  const pole = new THREE.Mesh(new THREE.BoxGeometry(0.12, 3.2, 0.12), lam({ color: '#555' })); pole.position.set(f.x, 1.6, f.z); scene.add(pole); flexMeshes.push(pole);
 }
 function flexPanel(shop, it) {
   openPanel(`<h2>🎨 നിങ്ങളുടെ ഫ്ലക്സ്</h2><p class="muted">റോഡരികിൽ നിങ്ങളുടെ പേരിൽ ഒരു ഫ്ലക്സ് (${it[1]} കോയിൻ). എല്ലാവർക്കും കാണാം.</p><input id="flexT" maxlength="28" placeholder="ഫ്ലക്സിൽ എഴുതേണ്ടത്"><button class="primary" id="flexGo">വെക്കാം</button>`);
@@ -2124,7 +2127,7 @@ function updateEnvironment(dt) {
   const p = me.veh ? me.veh.mesh.position : me.pos;
   sun.position.set(p.x + Math.cos(ang) * 120, Math.max(8, sunUp * 160), p.z + 60); sun.target.position.copy(p);
   sun.intensity = (1 - night) * 2.4 * (1 - raining * 0.5) + 0.05; sun.color.setHSL(0.1, 0.6, 0.5 + 0.35 * clamp(sunUp * 2, 0, 1));
-  hemi.intensity = 0.75 + (1 - night) * 0.5 * (1 - raining * 0.3); hemi.color.set(night > 0.5 ? '#9fb4e8' : '#dff1ff');
+  hemi.intensity = (0.75 + (1 - night) * 0.5 * (1 - raining * 0.3)) * (ENV ? 0.72 : 1); hemi.color.set(night > 0.5 ? '#9fb4e8' : '#dff1ff');
   // inside a shop the tube lights are on, day or night: bright, neutral light so faces and clothes show their real colours
   if (me.room) { hemi.intensity = 1.55; hemi.color.set('#fffaf0'); sun.intensity = Math.max(sun.intensity, 0.9); }
   fill.position.copy(camera.position); fill.target.position.set(me.pos.x, 1.2, me.pos.z); fill.intensity = me.room ? 1.0 : 0.3;
@@ -2132,7 +2135,10 @@ function updateEnvironment(dt) {
   const dusk = clamp(1 - Math.abs(sunUp) / 0.25, 0, 1) * (1 - night * 0.6);
   const top = dayTop.clone().lerp(duskTop, dusk).lerp(nightTop, night).lerp(rainC.clone().multiplyScalar(1 - night * 0.8), raining * 0.7);
   const bot = dayBot.clone().lerp(duskBot, dusk).lerp(nightBot, night).lerp(rainC.clone().multiplyScalar(1 - night * 0.8), raining * 0.8);
-  W.skyU.top.value.copy(top); W.skyU.bottom.value.copy(bot); scene.fog.color.copy(bot); scene.fog.far = 620 - raining * 300; scene.fog.near = 120 - raining * 80;
+  W.skyU.top.value.copy(top); W.skyU.bottom.value.copy(bot);
+  if (W.skyU.sunDir) { W.skyU.sunDir.value.set(Math.cos(ang), sunUp, 0.35).normalize(); W.skyU.cloud.value = 0.35 + raining * 0.65; W.skyU.night.value = night; }
+  // light from the whole sky: refreshed now and then as the day turns, so walls, glass and water pick up its colour
+  if (ENV && (envT -= dt) <= 0) { envT = 8; const tex = ENV.update(top, bot, new THREE.Color(night > 0.5 ? '#1a2418' : '#5d6b45')); if (tex) { scene.environment = tex; scene.environmentIntensity = 0.55 * (1 - night * 0.75); } } scene.fog.color.copy(bot); scene.fog.far = 620 - raining * 300; scene.fog.near = 120 - raining * 80;
   W.sky.position.copy(camera.position);
   W.glowMat.opacity = night; W.poolMat.opacity = night * 0.45; W.lampMat.color.set(night > 0.3 ? '#fff3c4' : '#555b60');
   for (const [m, a, b, basic] of W.nightMats) { if (basic) continue; m.emissive.set(a).lerp(new THREE.Color(b), night); }
@@ -2279,7 +2285,20 @@ function frame() {
   if (wpBeam?.visible) wpBeam.material.opacity = 0.25 + Math.sin(t * 3) * 0.1;
   slowT += dt; if (slowT > 0.2) { slowT = 0; Work?.slow(); updatePrompt(); checkOffers(); if (!sky.on) drawMinimap(); updateWp(); applyGear(); }
   updateTags();
-  renderer.render(scene, camera);
+  G.uTime.value = t;
+  if (POST && !me.room) { try { POST.bloom.strength = 0.22 + W.uNight.value * 0.5; POST.render(); } catch (e) { console.warn('glow off', e); POST = null; renderer.render(scene, camera); } } else renderer.render(scene, camera);
+  fpsGuard(dt);
+}
+// if the phone can't keep up in the first half minute, quietly drop the costly extras (glow, then shadows, then sharpness)
+let fpsAcc = 0, fpsN = 0, fpsStep = 0, fpsDone = false;
+function fpsGuard(dt) {
+  if (fpsDone || sky.on || me.room || !dt) return; fpsAcc += dt; fpsN++;
+  if (fpsAcc < 6) return; const fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0;
+  if (fps >= 26 || fpsStep >= 3) { if (performance.now() > 40000) fpsDone = true; return; }
+  fpsStep++;
+  if (POST) { POST = null; return; }
+  if (renderer.shadowMap.enabled) { renderer.shadowMap.enabled = false; sun.castShadow = false; scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => { m.needsUpdate = true; }); }); return; }
+  renderer.setPixelRatio(1); renderer.setSize(innerWidth, innerHeight); fpsDone = true;
 }
 
 // pull the camera in front of any building between it and the player
