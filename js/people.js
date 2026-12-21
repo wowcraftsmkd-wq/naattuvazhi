@@ -15,6 +15,7 @@ const ACT = {
 };
 export const actText = a => ACT[a] || ACT.walk;
 
+import { GULF, gulfCountry } from './regions.js';
 export function initPeople(C) {
   // C: { Net, ACC, profile, saveProfile, town, $, toast, sfx, openPanel, closePanel, remotes, me, myXZ, mySec, placeById, avatarOf, decodeLook,
   //      activity, homeName, lvl, enterSky, skyGo, exitSky, skyOn, fade, landAt, params }
@@ -35,7 +36,7 @@ export function initPeople(C) {
     const act = C.activity(); const now = Date.now();
     if (!force && act === lastAct && now - lastSent < 60000) return; if (!force && now - lastSent < 15000) return;
     lastAct = act; lastSent = now; const p = C.myXZ();
-    C.Net.onlineBeat(C.ACC, { n: C.profile.n, home: C.profile.home, town: C.town.id, s: C.mySec(), x: Math.round(p.x), z: Math.round(p.z), act, open: open(), lk: C.lookKey(), lvl: C.lvl() }).catch(() => { });
+    C.Net.onlineBeat(C.ACC, { n: C.profile.n, home: C.profile.home, town: C.town.id, s: C.mySec(), x: Math.round(p.x), z: Math.round(p.z), act, open: open(), lk: C.lookKey(), lvl: C.lvl(), ab: C.profile.ab || '' }).catch(() => { });
   }
 
   // ---------- everyone online ----------
@@ -43,7 +44,8 @@ export function initPeople(C) {
   async function refresh() { try { list = (await C.Net.fetchOnline()).filter(p => p.pk !== C.ACC.pk && p.n); fetchedAt = Date.now(); } catch { } showCount(); return list; }
   // 🟢 everyone playing right now across Kerala (you included), on the top of the screen
   const total = () => merged().length + 1;
-  function showCount() { const el = $('hKerala'); if (el) el.textContent = `🟢 ${total()} പേർ ഓൺലൈൻ`; }
+  const gulfN = () => merged().filter(p => p.ab).length + (C.profile.ab ? 1 : 0);
+  function showCount() { const el = $('hKerala'); if (!el) return; const g = gulfN(); el.textContent = `🟢 ${total()} പേർ ഓൺലൈൻ${g ? ' • 🌍 ' + g : ''}`; }
   // how many are playing in each district, and in which towns: tap a district to see its people
   function districtOf(id) { return C.placeById(id)?.d || ''; }
   async function districtPanel() {
@@ -52,7 +54,7 @@ export function initPeople(C) {
       for (const p of all) { const d = districtOf(p.town); (by[d] ||= []).push(p); }
       const max = Math.max(1, ...Object.values(by).map(L => L.length));
       const rows = C.DISTRICTS.map(d => ({ d, L: by[d.id] || [] })).sort((a, b) => b.L.length - a.L.length || C.DISTRICTS.indexOf(a.d) - C.DISTRICTS.indexOf(b.d));
-      C.openPanel(`<h2>🟢 ${all.length} പേർ ഓൺലൈൻ <small class="muted">കേരളം മുഴുവൻ</small></h2><p class="muted small">ഓരോ മിനിറ്റിലും പുതുക്കും.</p>
+      C.openPanel(`<h2>🟢 ${all.length} പേർ ഓൺലൈൻ <small class="muted">കേരളം മുഴുവൻ</small></h2><p class="muted small">ഓരോ മിനിറ്റിലും പുതുക്കും.</p>${(() => { const ab = {}; for (const p of all) { const a = p.me ? C.profile.ab : p.ab; if (a) ab[a] = (ab[a] || 0) + 1; } const k = Object.keys(ab); return k.length ? `<div class="lrow"><span>🌍 ഗൾഫിൽ നിന്ന് കളിക്കുന്നവർ</span><small class="muted">${k.map(c => (gulfCountry(c)?.flag || '') + ' ' + ab[c]).join(' • ')}</small></div>` : ''; })()}
         ${rows.map(({ d, L }) => { const towns = {}; for (const p of L) (towns[p.town] ||= []).push(p);
           return `<details ${L.length && rows.filter(r => r.L.length).length <= 3 ? 'open' : ''}><summary class="dRow"><span>${esc(d.ml)}</span><i class="dBar"><b style="width:${(L.length / max * 100).toFixed(0)}%"></b></i><b>${L.length}</b></summary>
             ${L.length ? `<div class="plist">${Object.entries(towns).sort((a, b) => b[1].length - a[1].length).map(([t, P]) => `<div class="lrow"><span>${esc(placeName(t))}</span><small class="muted">👥 ${P.length}</small></div>${P.filter(p => !p.me).map(p => `<div class="pRow" data-p="${esc(p.pid)}"><img src="${face(p)}" alt=""><span class="grow"><b data-notr>${esc(p.n)}</b><small class="muted">${esc(actText(p.act))}</small></span><button class="pGo" data-g="${esc(p.pid)}" ${p.open ? '' : 'disabled'}>${p.open ? 'അടുത്തേക്ക് ✨' : '🔒'}</button></div>`).join('')}`).join('')}</div>` : '<div class="muted small">ഇപ്പോൾ ആരുമില്ല</div>'}</details>`; }).join('')}

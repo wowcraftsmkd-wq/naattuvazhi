@@ -50,3 +50,6 @@ js/gfx.js holds the look. All textures are drawn in code (grass, Mangalore roof 
 
 ## Roads between towns
 Every town builds a highway out towards each neighbouring town (about 650 m), with a green direction board, Kerala milestones and palms along it. Drive or walk to its end and you roll straight into the next town: same vehicle, same speed, arriving on that town's highway back to where you came from. The edge-of-town button still works for a quick jump. Highways are kept off buildings, rivers, ponds and landmarks, and town traffic stays inside town.
+
+## Gulf (next update)
+Groundwork is in: see docs/GULF_PLAN.md and js/regions.js. Players can already show they play from the Gulf with their country's flag.

@@ -133,7 +133,7 @@ function readOnline(evs) {
   for (const e of newest(evs)) {
     let o; try { o = JSON.parse(e.content); } catch { continue; } if (!o || typeof o.town !== 'string') continue;
     out.push({ pk: e.pubkey, pid: e.pubkey.slice(0, 12), t: e.created_at, n: String(o.n || '').slice(0, 20), home: String(o.home || ''), town: o.town.slice(0, 40), s: Math.max(1, o.s | 0),
-      x: +o.x || 0, z: +o.z || 0, act: String(o.act || '').slice(0, 40), open: o.open !== false, lk: typeof o.lk === 'string' ? o.lk.slice(0, 40) : '', lvl: Math.max(0, Math.min(99, o.lvl | 0)) });
+      x: +o.x || 0, z: +o.z || 0, act: String(o.act || '').slice(0, 40), open: o.open !== false, lk: typeof o.lk === 'string' ? o.lk.slice(0, 40) : '', lvl: Math.max(0, Math.min(99, o.lvl | 0)), ab: /^[a-z]{2}$/.test(o.ab || '') ? o.ab : '' });
   }
   return out;
 }

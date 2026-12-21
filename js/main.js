@@ -9,6 +9,7 @@ import * as Net from './net.js';
 import { CATS, catOf, Wallet, QUIZ, todaysMissions } from './shops.js';
 import { openLobby } from './arena.js';
 import { lam, setGfx, G, makeEnv, makeComposer } from './gfx.js';
+import { GULF, KERALA_AIRPORTS, gulfCountry } from './regions.js';
 import { openATM } from './atm.js';
 import { PINS, LISTINGS, ADDED, OFFERS, TOWN_EVENTS, ADMIN_PK, REMOVED } from './listings.js';
 import { initLang, tr, nm, learn, LANG, onLang } from './i18n.js';
@@ -992,13 +993,14 @@ function goPanel(q = '') {
   const row = x => `<button data-t="${x.t.id}"><span>${x.spot ? (SPOT_ICON[x.t.type] || '📍') : '🏙️'} ${esc(x.t.ml)} <small class="muted">${Math.max(1, Math.round(x.km))} കി.മീ${on[x.t.id] ? ' • 👥 ' + on[x.t.id] : ''}</small></span><b>➜</b></button>`;
   const near = all.filter(hit).sort((a, b) => a.km - b.km);
   let body = `<h2>🧭 എവിടേക്കും പോകാം</h2><p class="muted small">കേരളത്തിലെ ${KTOWNS.length} ടൗണുകളും ${SPOTS.length} ടൂറിസ്റ്റ് കേന്ദ്രങ്ങളും. തൊട്ടാൽ ഇവിടെ നിന്ന് നേരെ അങ്ങോട്ട്, നിങ്ങളുടെ വണ്ടിയോടെ.</p>
-    <input id="goQ" class="msIn" placeholder="സ്ഥലം തിരയൂ… / Search…" value="${esc(q)}"><div class="list" style="margin-top:8px"><button id="goMap"><span>🗺️ കേരള മാപ്പിൽ നോക്കാം</span><b>➜</b></button></div>`;
+    <input id="goQ" class="msIn" placeholder="സ്ഥലം തിരയൂ… / Search…" value="${esc(q)}"><div class="list" style="margin-top:8px"><button id="goMap"><span>🗺️ കേരള മാപ്പിൽ നോക്കാം</span><b>➜</b></button></div><details class="gulfSoon"><summary>✈️ ഗൾഫ് <small class="muted">അടുത്ത അപ്ഡേറ്റിൽ</small></summary><div class="list">${GULF.map(c => `<button data-gulf="${c.id}"><span>${c.flag} ${esc(c.ml)} <small class="muted">${c.cities.map(x => esc(x.ml)).join(' • ')}</small></span><b>🔜</b></button>`).join('')}</div></details>`;
   if (qq) body += `<div class="list">${near.slice(0, 40).map(row).join('') || '<div class="muted">ഒന്നും കിട്ടിയില്ല</div>'}</div>`;
   else { body += `<h3>📍 അടുത്തുള്ളവ</h3><div class="list">${near.slice(0, 8).map(row).join('')}</div>`;
     for (const d of DISTRICTS) { const xs = all.filter(x => (x.t.d) === d.id).sort((a, b) => a.spot - b.spot || a.km - b.km); if (!xs.length) continue;
       body += `<details><summary>${esc(d.ml)} <small class="muted">${xs.length}</small></summary><div class="list">${xs.map(row).join('')}</div></details>`; } }
   openPanel(body);
   const qi = $('goQ'); qi.oninput = () => { clearTimeout(goPanel.t); goPanel.t = setTimeout(() => { const v = qi.value; goPanel(v); const n = $('goQ'); n.focus(); n.setSelectionRange(v.length, v.length); }, 250); };
+  $('panelBody').querySelectorAll('[data-gulf]').forEach(b => b.onclick = () => { const c = gulfCountry(b.dataset.gulf); toast(`✈️ ${c.flag} ${c.ml} അടുത്ത അപ്ഡേറ്റിൽ വരും • ${KERALA_AIRPORTS.map(a => a.ml.split(' ')[0]).join(', ')} എയർപോർട്ടിൽ നിന്ന് ഫ്ലൈറ്റിൽ പോകാം`); });
   $('goMap').onclick = () => { closePanel(); openKeralaMap({ current: town.id, home: homeId(), esc, spots: SPOTS, onPick: id => goTown(id) }); };
   $('panelBody').querySelectorAll('[data-t]').forEach(b => b.onclick = () => { closePanel(); goTown(b.dataset.t); });
 }
@@ -1912,7 +1914,7 @@ function updateFx(dt) {
 function menuPanel() {
   const bag = Object.entries(Wallet.bag());
   openPanel(`<div class="meRow"><img class="avatar" src="${avatarOf(profile)}"><div class="grow"><div class="meName">${esc(profile.n)}</div><div class="muted">നാട്: ${esc(homeName(profile.home))} • ${Wallet.get()} കോയിൻ • ${+localStorage.getItem('nv_pts') || 0} പോയിന്റ് • 📤 ${+localStorage.getItem('nv_refcount') || 0} കൂട്ടുകാരെ കൊണ്ടുവന്നു</div></div></div>
-  <div class="list"><button id="mLook"><span>എന്റെ രൂപം മാറ്റാം</span><b>🧍</b></button><button id="mSky"><span>മാപ്പ് (ആകാശത്ത് നിന്ന്)</span><b>🗺️</b></button><button id="mMine" class="hi"><span>➕ എന്റെ കട ചേർക്കാം</span><b>🏪</b></button><button id="mOwner"><span>🏪 എന്റെ കട • ഓഫർ ഇടാം</span><b>🏷️</b></button><button id="mDrive"><span>ഡ്രൈവിംഗ്: ${MODE_ML[driveMode]}</span><b>🚗</b></button><button id="mGfx"><span>ഗ്രാഫിക്സ്: ${({ low: 'കുറവ് (വേഗം)', med: 'ഇടത്തരം', high: 'കൂടിയത് (ഭംഗി)' })[GFX]}</span><b>🖼️</b></button><button id="mPb"><span>പെയിന്റ്ബോൾ: ${pbOff() ? 'ഓഫ്' : 'ഓൺ'}</span><b>🎨</b></button><button id="mSlap"><span>തമാശ അടി: ${slapOff() ? 'ഓഫ് (ആർക്കും അടിക്കാൻ പറ്റില്ല)' : 'ഓൺ'}</span><b>${slapOff() ? '🚫' : '👋'}</b></button></div>
+  <div class="list"><button id="mLook"><span>എന്റെ രൂപം മാറ്റാം</span><b>🧍</b></button><button id="mSky"><span>മാപ്പ് (ആകാശത്ത് നിന്ന്)</span><b>🗺️</b></button><button id="mMine" class="hi"><span>➕ എന്റെ കട ചേർക്കാം</span><b>🏪</b></button><button id="mOwner"><span>🏪 എന്റെ കട • ഓഫർ ഇടാം</span><b>🏷️</b></button><button id="mDrive"><span>ഡ്രൈവിംഗ്: ${MODE_ML[driveMode]}</span><b>🚗</b></button><button id="mGfx"><span>ഗ്രാഫിക്സ്: ${({ low: 'കുറവ് (വേഗം)', med: 'ഇടത്തരം', high: 'കൂടിയത് (ഭംഗി)' })[GFX]}</span><b>🖼️</b></button><button id="mAb"><span>🌍 ഗൾഫിൽ നിന്നാണോ കളിക്കുന്നത്: ${gulfCountry(profile.ab) ? gulfCountry(profile.ab).flag + ' ' + gulfCountry(profile.ab).ml : 'അല്ല'}</span><b>✈️</b></button><button id="mPb"><span>പെയിന്റ്ബോൾ: ${pbOff() ? 'ഓഫ്' : 'ഓൺ'}</span><b>🎨</b></button><button id="mSlap"><span>തമാശ അടി: ${slapOff() ? 'ഓഫ് (ആർക്കും അടിക്കാൻ പറ്റില്ല)' : 'ഓൺ'}</span><b>${slapOff() ? '🚫' : '👋'}</b></button></div>
   <h3>ബാഗ്</h3><div class="muted">${bag.length ? bag.map(([k, n]) => esc(k) + ' ×' + n).join(' • ') : 'ഒന്നുമില്ല. കടകളിൽ കയറി വാങ്ങൂ.'}</div>
   <h3>അക്കൗണ്ട് കോഡ്</h3><div class="muted small">പുതിയ ഫോണിലേക്ക് മാറുമ്പോൾ ഈ കോഡ് വേണം. ആർക്കും കൊടുക്കരുത്.</div><div class="list"><button id="mCode"><span>കോഡ് കോപ്പി ചെയ്യാം</span><b>🔑</b></button></div>
   <h3>സഹായം</h3><div class="muted small">നടക്കാൻ: ഇടത് വട്ടം / WASD • ക്യാമറ: സ്ക്രീൻ വലിക്കൂ • സൂം ഔട്ട് ചെയ്താൽ എല്ലാവരെയും കാണാം • 🚗 വണ്ടി (E) • വണ്ടിയിൽ: സ്റ്റിയറിംഗ് വിരൽ കൊണ്ട് തിരിക്കൂ, വലത് പെഡൽ ഓടാൻ • 👁 ഡ്രൈവർ കാഴ്ച (C) • 📯 ഹോൺ (H) • 🎤 സംസാരിക്കാൻ അമർത്തിപ്പിടിക്കൂ (V) • 💬 ചാറ്റ് (T) • 🏁 റേസ് (R) • 🗺️ മാപ്പ് (M)</div>
@@ -1921,6 +1923,8 @@ function menuPanel() {
   $('mLook').onclick = () => { location.href = location.pathname; };
   $('mSky').onclick = () => enterSky(); $('mMine').onclick = () => myShopHere(); $('mOwner').onclick = () => ownerPanel(); $('mDrive').onclick = () => { nextDriveMode(); menuPanel(); }; $('mGfx').onclick = () => { const L = ['low', 'med', 'high']; const nx = L[(L.indexOf(GFX) + 1) % 3]; localStorage.setItem('nv_gfx', nx); toast('🖼️ ' + ({ low: 'കുറവ്', med: 'ഇടത്തരം', high: 'കൂടിയത്' })[nx] + '…'); setTimeout(() => { location.href = location.pathname + '?town=' + town.id + '&go=1'; }, 600); };
   $('mPb').onclick = () => { localStorage.setItem('nv_nopb', pbOff() ? '0' : '1'); toast(pbOff() ? '🎨 പെയിന്റ്ബോൾ ഓഫ്' : '🎨 പെയിന്റ്ബോൾ ഓൺ'); $('bPaint').classList.toggle('hidden', pbOff()); menuPanel(); };
+  $('mAb').onclick = () => { const L = ['', ...GULF.map(c => c.id)]; profile.ab = L[(L.indexOf(profile.ab || '') + 1) % L.length]; saveProfileLocal(); const c = gulfCountry(profile.ab);
+    toast(c ? `${c.flag} ${c.ml} • നിങ്ങളുടെ പേരിനൊപ്പം കൊടി കാണിക്കും` : '🌍 ഗൾഫ് കൊടി മാറ്റി'); People?.beat?.(); People?.showCount?.(); if (myTag) myTag.querySelector('.nm').textContent = (c ? c.flag + ' ' : '') + profile.n; menuPanel(); };
   $('mSlap').onclick = () => { localStorage.setItem('nv_noslap', slapOff() ? '0' : '1'); toast(slapOff() ? 'തമാശ അടി ഓഫ്. ആർക്കും നിങ്ങളെ അടിക്കാൻ പറ്റില്ല' : 'തമാശ അടി ഓൺ 👋'); menuPanel(); };
   $('mCode').onclick = () => navigator.clipboard?.writeText(Net.exportAccount()).then(() => toast('കോഡ് കോപ്പി ചെയ്തു. സുരക്ഷിതമായി വെക്കൂ'));
   $('mHome').onclick = () => location.href = location.pathname;
@@ -1933,7 +1937,7 @@ function saveScoreSoon(force) { const now = Date.now(); if (!force && now - last
 // ================= NETWORK =================
 function myState() {
   const v = me.veh; const p = v ? { x: v.x, z: v.z, y: v.yaw } : { x: me.pos.x, z: me.pos.z, y: me.yaw };
-  return { id: ACC.pid, pk: ACC.pk, n: profile.n, hm: profile.home, lk: lookKey(effLook()), gr: gearBits(), f: me.char?.userData.held?.userData.model || 0, e: me.char?.userData.eat > 0 ? 1 : 0, in: me.room ? me.room.shop.id : 0, st: v ? +(me.char?.userData.steer || 0).toFixed(2) : 0, sit: me.sit ? 1 : 0,
+  return { id: ACC.pid, pk: ACC.pk, n: profile.n, hm: profile.home, ab: profile.ab || '', lk: lookKey(effLook()), gr: gearBits(), f: me.char?.userData.held?.userData.model || 0, e: me.char?.userData.eat > 0 ? 1 : 0, in: me.room ? me.room.shop.id : 0, st: v ? +(me.char?.userData.steer || 0).toFixed(2) : 0, sit: me.sit ? 1 : 0,
     x: +p.x.toFixed(2), z: +p.z.toFixed(2), y: +p.y.toFixed(3), a: +me.anim.toFixed(2), v: v ? { t: v.type, id: v.id, c: v.color, s: +v.speed.toFixed(1) } : null, b: me.bus ? 1 : 0, tk: me.talking ? 1 : 0, hn: me.horn, pv: me.parked, sl: me.slap && Date.now() < me.slap.until ? { to: me.slap.to, k: me.slap.k } : 0, ns: slapOff() ? 1 : 0, dz: me.dizzy > 0 ? 1 : 0, ts: Date.now() };
 }
 function myProfileMsg() { return { pid: ACC.pid, pk: ACC.pk, n: profile.n, hm: profile.home, photo: profile.photo || null }; }
@@ -1960,7 +1964,7 @@ async function connectNet() {
       if (r.char) { r.char.userData.eat = d.e ? (r.char.userData.eat || 0.0001) : r.char.userData.eat; r.char.userData.steer = d.st || 0; }
       r.room = d.in || 0; r.sit = !!d.sit; if (d.pk && /^[0-9a-f]{64}$/.test(d.pk)) r.pk = d.pk;
       r.tx = d.x; r.tz = d.z; r.ty = d.y; r.a = d.a || 0; r.talk = !!d.tk; r.onBus = !!d.b; r.steer = d.st || 0;
-      if (d.n && d.n !== r.n) { r.n = String(d.n).slice(0, 20); r.hm = d.hm; r.tagName.innerHTML = `${esc(r.n)} <small>${esc(homeName(r.hm))}</small>`; if (!r.photoSet) r.img.src = avatarOf({ n: r.n, look: r.look }); }
+      if (d.n && (d.n !== r.n || (d.ab || '') !== (r.ab || ''))) { r.n = String(d.n).slice(0, 20); r.hm = d.hm; r.ab = /^[a-z]{2}$/.test(d.ab || '') ? d.ab : ''; r.tagName.innerHTML = `${gulfCountry(r.ab) ? gulfCountry(r.ab).flag + ' ' : ''}${esc(r.n)} <small>${esc(homeName(r.hm))}</small>`; if (!r.photoSet) r.img.src = avatarOf({ n: r.n, look: r.look }); }
       if (d.hn && d.hn !== r.hn) { if (r.hn !== undefined) sfx.horn(r.vehType || 'car', distVol(r.group.position)); r.hn = d.hn; }
       setRemoteVehicle(r, d.v);
       r.ns = !!d.ns; r.dz = !!d.dz; onRemoteSlap(r, d.sl);
@@ -2476,7 +2480,7 @@ function updateTags() {
     place(r.tag, r.group.position, r.veh ? 3.2 : 2.6); r.tag.classList.toggle('talk', r.talk && (r.dist ?? 1e9) < HEAR);
     const b = r.bubble && performance.now() < r.bubble.until ? r.bubble.t : ''; r.bub.textContent = b; r.bub.classList.toggle('hidden', !b);
   }
-  if (!myTag) { myTag = document.createElement('div'); myTag.className = 'tag me'; myTag.innerHTML = '<div class="bub hidden"></div><img><div class="nm"></div>'; myTag.querySelector('img').src = avatarOf(profile); myTag.querySelector('.nm').textContent = profile.n; $('tags').appendChild(myTag); }
+  if (!myTag) { myTag = document.createElement('div'); myTag.className = 'tag me'; myTag.innerHTML = '<div class="bub hidden"></div><img><div class="nm"></div>'; myTag.querySelector('img').src = avatarOf(profile); myTag.querySelector('.nm').textContent = (gulfCountry(profile.ab) ? gulfCountry(profile.ab).flag + ' ' : '') + profile.n; $('tags').appendChild(myTag); }
   if (me.bus || cam.first || me.room) myTag.style.display = 'none'; else place(myTag, me.veh ? me.veh.mesh.position : me.pos, me.veh ? (me.veh.type === 'bus' ? 4 : 3.2) : 2.6, 60);
   myTag.classList.toggle('talk', me.talking);
   const mb = myTag.querySelector('.bub'); const tt = me.bubble && performance.now() < me.bubble.until ? me.bubble.t : ''; mb.textContent = tt; mb.classList.toggle('hidden', !tt);
