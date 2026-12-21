@@ -13,6 +13,7 @@ import { PINS, LISTINGS, ADDED, OFFERS, TOWN_EVENTS, ADMIN_PK, REMOVED } from '.
 import { initLang, tr, nm, learn, LANG, onLang } from './i18n.js';
 import { SPOTS, SPOT_ICON, SPOT_KIND } from './tourism.js';
 import { initWork } from './work.js';
+import { initPeople } from './people.js';
 initLang();
 for (const t of [...KTOWNS, ...DISTRICTS, ...TALUKS, ...SPOTS]) learn(t.ml, t.en);
 for (const [ml, en] of Object.values(SPOT_KIND)) learn(ml, en);
@@ -213,7 +214,7 @@ const vehicles = [];
 const npcs = [];
 const input = { x: 0, y: 0, run: false, keys: new Set(), gas: 0, brake: 0, sl: 0, sr: 0, tilt: 0 };
 const cam = { yaw: 0, pitch: 0.42, dist: 9, lastDrag: 0, first: false };
-let Work = null;
+let Work = null, People = null;
 let net = null, ratings = { shops: {}, mine: {} };
 let started = false;
 
@@ -333,6 +334,10 @@ async function startGame(townId) {
   Work = initWork({ THREE, scene, W, me, Wallet, toast, sfx, $, openPanel, closePanel, myXZ, setWaypoint, clearWaypoint, spawnOwnVehicle, exitVehicle, catOf, mission, addPoints, updateCoins, fmtD,
     makeCharacter, npcLook, normLook, animateCharacter, labelSprite, hasHelmet: () => !!profile.look?.hel, giveHelmet: () => { profile.look.hel = 1; saveProfileLocal(); gearKey = ''; applyGear(); }, isFemale: () => profile.look?.sx === 1, raining: () => raining,
     saveScore: () => saveScoreSoon(), fetchBoard: () => Net.fetchLeaderboard(), homeName, homeId: () => profile.home, townId: () => town.id });
+  People = initPeople({ Net, ACC, profile, saveProfile: saveProfileLocal, town, $, toast, sfx, openPanel, closePanel, remotes, me, myXZ, mySec: () => mySec, placeById, avatarOf, decodeLook,
+    lookKey: () => lookKey(effLook()), lvl: () => Work?.lvl() || 1, homeName, enterSky, exitSky, skyGo, skyOn: () => sky.on, fade, landAt, params, tr, gameUrl: GAME_URL,
+    activity: () => { if (document.body.classList.contains('inArena')) return 'game'; if (me.race) return 'race'; if (sky.on) return 'map'; const j = Work?.job(); if (j) return 'j:' + j.kind; if (me.room) return 'shop'; if (me.bus) return 'busride'; if (me.veh) return me.veh.type; return 'walk'; } });
+  window.__nv.people = People;
   window.__nv.work = Work; window.__nv.view = { scene, camera, render: () => renderer.render(scene, camera) };
   setupNeighbours(); handleArrive();
   if (town.spotOf) setTimeout(spotCard, 1400); handleEventLink(); handlePlayLink();
@@ -592,7 +597,7 @@ function setupInput() {
   $('bMore').onclick = (e) => { e.stopPropagation(); document.body.classList.toggle('drawer'); };
   $('drawer').addEventListener('click', () => document.body.classList.remove('drawer'), true);
   $('c').addEventListener('pointerdown', () => { document.body.classList.remove('drawer'); if (!$('chatBar').classList.contains('hidden') && !$('chatInput').value.trim()) closeChat(); });
-  $('hGoal').onclick = () => Work?.panel(); $('meterX').onclick = () => Work?.stop(); $('bSky').onclick = () => enterSky(); $('bGo').onclick = () => goPanel(); $('bRain').onclick = rainPanel; $('bEvent').onclick = eventPanel; $('bOffer').onclick = () => offerPanel(); $('bMission').onclick = missionPanel; $('bJob').onclick = jobPanel;
+  $('hGoal').onclick = () => Work?.panel(); $('hOnline').onclick = () => People?.panel(); $('bPeople').onclick = () => People?.panel(); $('meterX').onclick = () => Work?.stop(); $('bSky').onclick = () => enterSky(); $('bGo').onclick = () => goPanel(); $('bRain').onclick = rainPanel; $('bEvent').onclick = eventPanel; $('bOffer').onclick = () => offerPanel(); $('bMission').onclick = missionPanel; $('bJob').onclick = jobPanel;
   $('bEat').onclick = eatBite; $('bAddShop').onclick = () => myShopHere();
   $('autoX').onclick = () => stopAuto();
   $('wpX').onclick = () => { stopAuto(); if (me.job) { endJob(); toast('ജോലി നിർത്തി'); } else clearWaypoint(); };
@@ -955,7 +960,8 @@ function goPanel(q = '') {
   const at = hereAt(); const all = [...KTOWNS.map(t => ({ t, spot: false })), ...SPOTS.map(t => ({ t, spot: true }))].filter(x => x.t.id !== town.id)
     .map(x => ({ ...x, km: at ? kmBetween(at, x.t.at) : 0 }));
   const qq = q.trim().toLowerCase(); const hit = x => !qq || x.t.ml.includes(q.trim()) || (x.t.en || '').toLowerCase().includes(qq);
-  const row = x => `<button data-t="${x.t.id}"><span>${x.spot ? (SPOT_ICON[x.t.type] || '📍') : '🏙️'} ${esc(x.t.ml)} <small class="muted">${Math.max(1, Math.round(x.km))} കി.മീ</small></span><b>➜</b></button>`;
+  const on = People?.countByTown() || {};
+  const row = x => `<button data-t="${x.t.id}"><span>${x.spot ? (SPOT_ICON[x.t.type] || '📍') : '🏙️'} ${esc(x.t.ml)} <small class="muted">${Math.max(1, Math.round(x.km))} കി.മീ${on[x.t.id] ? ' • 👥 ' + on[x.t.id] : ''}</small></span><b>➜</b></button>`;
   const near = all.filter(hit).sort((a, b) => a.km - b.km);
   let body = `<h2>🧭 എവിടേക്കും പോകാം</h2><p class="muted small">കേരളത്തിലെ ${KTOWNS.length} ടൗണുകളും ${SPOTS.length} ടൂറിസ്റ്റ് കേന്ദ്രങ്ങളും. തൊട്ടാൽ ഇവിടെ നിന്ന് നേരെ അങ്ങോട്ട്, നിങ്ങളുടെ വണ്ടിയോടെ.</p>
     <input id="goQ" class="msIn" placeholder="സ്ഥലം തിരയൂ… / Search…" value="${esc(q)}"><div class="list" style="margin-top:8px"><button id="goMap"><span>🗺️ കേരള മാപ്പിൽ നോക്കാം</span><b>➜</b></button></div>`;
@@ -1083,10 +1089,11 @@ function skyPeople() {
 function skyPickPerson(r) {
   const gp = r.group.position, d = Math.hypot(gp.x - myXZ().x, gp.z - myXZ().z), pop = $('skyPop'); sky.sel = null;
   const walk = !me.veh && !me.bus && d < 1500;
-  pop.innerHTML = `<b data-notr>👤 ${esc(r.n || '')}</b><small>${fmtD(d)} ദൂരം</small><div><button id="spPer">അടുത്തേക്ക് പോകാം ⬇️</button>${walk ? '<button id="spPerW">നടന്ന് പോകാം 🚶</button>' : ''}</div>`;
+  pop.innerHTML = `<b data-notr>👤 ${esc(r.n || '')}</b><small>${fmtD(d)} ദൂരം</small><div><button id="spPer">അടുത്തേക്ക് പോകാം ⬇️</button>${walk ? '<button id="spPerW">നടന്ന് പോകാം 🚶</button>' : ''}<button id="spPerC">${People?.isFriend(r.pk) ? '⭐' : '☆'} കൂട്ടുകാർ</button></div>`;
   pop.classList.remove('hidden');
   const near = () => { const a = Math.random() * Math.PI * 2; return { x: r.group.position.x + Math.sin(a) * 3, z: r.group.position.z + Math.cos(a) * 3 }; };
   $('spPer').onclick = () => { const q = near(); skyGo(q.x, q.z, r.n || '', true); };
+  $('spPerC').onclick = () => { if (!r.pk) { toast('ഒരു നിമിഷം കഴിഞ്ഞ് നോക്കൂ'); return; } People?.toggleFriend({ pk: r.pk, n: r.n || '', home: r.hm || '' }); skyPickPerson(r); };
   const w = $('spPerW'); if (w) w.onclick = () => { const q = near(); $('skyPop').classList.add('hidden'); exitSky(); startAuto(q.x, q.z, r.n || ''); };
 }
 function updateSkyPeople() {
@@ -1890,7 +1897,7 @@ async function connectNet() {
       const lk = String(d.lk || '') + '|' + (d.gr | 0) + '|' + (r.photo ? 1 : 0); if (lk !== r.lookKey) { r.lookKey = lk; r.look = decodeLook(d.lk) || normLook({}); rebuildRemoteChar(r, d); }
       if ((d.f || 0) !== (r.food || 0)) { r.food = d.f || 0; if (r.char) holdFood(r.char, r.food || null); }
       if (r.char) { r.char.userData.eat = d.e ? (r.char.userData.eat || 0.0001) : r.char.userData.eat; r.char.userData.steer = d.st || 0; }
-      r.room = d.in || 0; r.sit = !!d.sit;
+      r.room = d.in || 0; r.sit = !!d.sit; if (d.pk && /^[0-9a-f]{64}$/.test(d.pk)) r.pk = d.pk;
       r.tx = d.x; r.tz = d.z; r.ty = d.y; r.a = d.a || 0; r.talk = !!d.tk; r.onBus = !!d.b; r.steer = d.st || 0;
       if (d.n && d.n !== r.n) { r.n = String(d.n).slice(0, 20); r.hm = d.hm; r.tagName.innerHTML = `${esc(r.n)} <small>${esc(homeName(r.hm))}</small>`; if (!r.photoSet) r.img.src = avatarOf({ n: r.n, look: r.look }); }
       if (d.hn && d.hn !== r.hn) { if (r.hn !== undefined) sfx.horn(r.vehType || 'car', distVol(r.group.position)); r.hn = d.hn; }
@@ -1922,7 +1929,7 @@ function addRemote(d) {
   const group = new THREE.Group(); scene.add(group);
   const tag = document.createElement('div'); tag.className = 'tag'; tag.innerHTML = '<div class="bub hidden"></div><img><div class="nm"></div>'; $('tags').appendChild(tag);
   const r = { id: d.id, group, tag, img: tag.querySelector('img'), tagName: tag.querySelector('.nm'), bub: tag.querySelector('.bub'), tx: d.x, tz: d.z, ty: d.y, phase: 0, seen: performance.now() };
-  group.position.set(d.x, 0, d.z); remotes.set(d.id, r); r.img.src = avatarOf({ n: d.n });
+  group.position.set(d.x, 0, d.z); remotes.set(d.id, r); r.img.src = avatarOf({ n: d.n }); r.img.onclick = e => { e.stopPropagation(); People?.card(r.id); };
   return r;
 }
 function rebuildRemoteChar(r, d) {

@@ -124,6 +124,22 @@ export async function fetchRainVotes(town, mins = 30) {
   return { yes, no };
 }
 
+// ---------- who is online anywhere in Kerala ----------
+// Each player sends a small "I'm here" note about once a minute: name, home, the town and section they are in,
+// a rough spot, what they're doing and whether others may jump to them. A note older than ~2.5 minutes means offline.
+export const onlineBeat = (acc, p) => publish(acc, K_DATA, [['d', 'nv-on'], ['t', 'nv-on1']], JSON.stringify(p));
+function readOnline(evs) {
+  const out = [];
+  for (const e of newest(evs)) {
+    let o; try { o = JSON.parse(e.content); } catch { continue; } if (!o || typeof o.town !== 'string') continue;
+    out.push({ pk: e.pubkey, pid: e.pubkey.slice(0, 12), t: e.created_at, n: String(o.n || '').slice(0, 20), home: String(o.home || ''), town: o.town.slice(0, 40), s: Math.max(1, o.s | 0),
+      x: +o.x || 0, z: +o.z || 0, act: String(o.act || '').slice(0, 40), open: o.open !== false, lk: typeof o.lk === 'string' ? o.lk.slice(0, 40) : '', lvl: Math.max(0, Math.min(99, o.lvl | 0)) });
+  }
+  return out;
+}
+export async function fetchOnline(mins = 2.5) { return readOnline(await query({ kinds: [K_DATA], '#t': ['nv-on1'], since: Math.floor(Date.now() / 1000) - Math.round(mins * 60), limit: 500 }, 3500)); }
+export async function fetchOnlineOf(pks, mins = 2.5) { if (!pks.length) return []; return readOnline(await query({ kinds: [K_DATA], authors: pks.slice(0, 100), '#t': ['nv-on1'], since: Math.floor(Date.now() / 1000) - Math.round(mins * 60) }, 3000)); }
+
 // ---------- town sections ----------
 // Every phone links straight to every other phone in its room, so a room stays small and smooth.
 // When a town gets busy it opens more sections (ഭാഗം 2, 3, ...) of the same town; friends who

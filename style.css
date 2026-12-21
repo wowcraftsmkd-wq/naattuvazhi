@@ -415,3 +415,15 @@ body.sky #meterHud, body.inroom #meterHud { display: none !important; }
 /* the page itself never moves or bounces on iPhone: only the game reacts to a finger */
 body { position: fixed; inset: 0; width: 100%; }
 #c, #hud, #skyUi, #tags { touch-action: none; }
+
+/* people online */
+#hOnline { pointer-events: auto; cursor: pointer; }
+.tag img { pointer-events: auto; cursor: pointer; }
+#drawer .addshop.people { background: linear-gradient(180deg, #4cc9f0, #2b8fd6); color: #041a2b; }
+.plist { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 8px; }
+.pRow { display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,.06); border: 1px solid var(--line); border-radius: 14px; padding: 6px 8px; }
+.pRow img { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; flex: none; background: #0b1428; }
+.pRow .grow { display: flex; flex-direction: column; min-width: 0; } .pRow .grow b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .pRow small { font-size: 12px; }
+.pRow .pGo { flex: none; padding: 8px 12px; border-radius: 999px; background: linear-gradient(180deg, #ffd46b, #f2a51a); color: #1a1a1a; font-weight: 800; font-size: 14px; }
+.pRow .pGo:disabled { background: rgba(255,255,255,.1); color: var(--mut); }
+.pRow .pStar { flex: none; width: 36px; height: 36px; border-radius: 50%; background: rgba(255,255,255,.08); font-size: 18px; } .pRow .pStar.on { background: rgba(255,201,60,.25); }
