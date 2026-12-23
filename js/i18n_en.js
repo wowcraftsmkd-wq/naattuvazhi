@@ -1585,4 +1585,5 @@ export const EN = {
   "അടുത്ത ലെവൽ": "Next level",
   "നിർത്തിവെച്ചു": "Paused",
   "🐔 തുറക്കാൻ പറ്റിയില്ല. ഒന്നുകൂടി നോക്കൂ": "🐔 Couldn't open it. Try again",
+  "ശബ്ദം കൊണ്ട് കോഴിയെ നടത്താം. പതുക്കെ പറഞ്ഞാൽ നടക്കും, കുറച്ച് ശബ്ദം കൂട്ടിയാൽ ചാടും. ശബ്ദം തുടർന്നാൽ ചിറകടിച്ച് പറക്കും.": "Move the hen with your voice. Talk softly and she walks, raise your voice a little and she jumps. Keep the sound going and she flaps to glide.",
 };

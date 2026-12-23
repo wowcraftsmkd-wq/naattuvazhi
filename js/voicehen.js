@@ -1,5 +1,5 @@
 // കൂവൽ കോഴി (Kooval Kozhi): a voice game. Your voice moves a nadan hen across a Kerala paddy field:
-// hum or talk and she walks, shout and she jumps (louder = higher), keep shouting and she flaps to glide.
+// talk softly and she walks, raise your voice a little and she jumps (louder = higher), keep shouting and she flaps to glide.
 // Paddy bunds, coconut-log bridges over the thodu, a vallam that drifts, crabs, screwpine thorns,
 // crows that swoop and coconuts that drop. Three levels and your best time for each. Opened only from its own
 // button on the side of the game screen (kept on its own on purpose, so it can grow by itself).
@@ -118,7 +118,7 @@ export function openVoiceHen(C) {
     if (touchMode) { raw = touchJump > 0 ? 0.85 : touchWalk ? 0.3 : 0; touchJump = Math.max(0, touchJump - dt); }
     else if (an) { an.getFloatTimeDomainData(buf); let s = 0; for (let i = 0; i < buf.length; i++) s += buf[i] * buf[i]; const rms = Math.sqrt(s / buf.length);
       if (calib) { calib.push(rms); if (calib.length > 40) { calib.sort((a, b) => a - b); floor = Math.max(0.006, calib[Math.floor(calib.length * 0.6)] * 1.4); calib = null; } }
-      raw = clamp((rms - floor) / 0.16, 0, 1); }
+      raw = clamp((rms - floor) / 0.085, 0, 1); } // tuned so a raised voice is enough to jump; soft talk stays a walk
     level += (raw - level) * Math.min(1, dt * (raw > level ? 18 : 6));
     const el = $('henLv'); if (el) el.style.width = (level * 100).toFixed(0) + '%';
   }
@@ -246,7 +246,7 @@ export function openVoiceHen(C) {
   const fmt = ms => (ms / 1000).toFixed(2);
   function menu() {
     st = 'menu'; reset(Math.min(unlocked, 3)); $('henSub').textContent = '';
-    card(`<h2>🐔 ${tr('കൂവൽ കോഴി')}</h2><p>${tr('ശബ്ദം കൊണ്ട് കോഴിയെ നടത്താം. പതുക്കെ പറഞ്ഞാൽ നടക്കും, ഉറക്കെ കൂവിയാൽ ചാടും. ഉറക്കെ തുടർന്നാൽ ചിറകടിച്ച് പറക്കും.')}</p>
+    card(`<h2>🐔 ${tr('കൂവൽ കോഴി')}</h2><p>${tr('ശബ്ദം കൊണ്ട് കോഴിയെ നടത്താം. പതുക്കെ പറഞ്ഞാൽ നടക്കും, കുറച്ച് ശബ്ദം കൂട്ടിയാൽ ചാടും. ശബ്ദം തുടർന്നാൽ ചിറകടിച്ച് പറക്കും.')}</p>
       <div class="hLv">${LEVELS.map(l => `<button data-l="${l.id}" ${l.id > unlocked ? 'disabled' : ''}><b>${l.id}</b><span>${tr(l.ml)}</span><small>${best[l.id] ? '⏱ ' + fmt(best[l.id]) : l.id > unlocked ? '🔒' : '+' + l.coins + ' 🪙'}</small></button>`).join('')}</div>
       <label class="hSel"><input type="checkbox" id="henSelfie" ${selfie ? 'checked' : ''}> 📷 ${tr('സെൽഫി ക്യാമറ പിന്നിൽ (റീൽസിന്)')}</label>
       <p class="muted small">${tr('മൈക്ക് ചോദിക്കും: അനുവദിക്കൂ. ശബ്ദം ഫോണിൽ മാത്രം, എവിടേക്കും അയക്കില്ല.')}</p>
