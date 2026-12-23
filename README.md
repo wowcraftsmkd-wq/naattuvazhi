@@ -53,3 +53,6 @@ Every town builds a highway out towards each neighbouring town (about 650 m), wi
 
 ## Gulf (next update)
 Groundwork is in: see docs/GULF_PLAN.md and js/regions.js. Players can already show they play from the Gulf with their country's flag.
+
+## കൂവൽ കോഴി (voice hen game)
+js/voicehen.js, opened only from the 🐔 button on the right side of the game screen (kept on its own so it can grow by itself). Your voice moves a nadan hen over paddy bunds, coconut-log bridges and a drifting vallam above the canal: talk to walk, shout to jump (louder is higher), keep shouting to flap. Crabs, screwpine thorns, swooping crows with a warning sign, falling coconuts, paddy grains to collect, three levels that unlock in turn, best time per level, coins. The mic sound is only measured on the phone (Web Audio), never sent anywhere. No mic: hold-to-walk and jump buttons. Optional selfie camera behind the course. Game sounds are muted while it is open so the mic doesn't hear them.

@@ -210,7 +210,7 @@ function waLink() {
 
 
 // ================= GAME =================
-let renderer, scene, camera, W, town, sun, hemi, fill, clock, ENV = null, POST = null, envT = 0;
+let renderer, scene, camera, W, town, sun, hemi, fill, clock, ENV = null, POST = null, envT = 0, MASTER = null;
 const me = { pos: new THREE.Vector3(), yaw: 0, char: null, veh: null, bus: null, room: null, sit: null, energy: 100, phase: 0, anim: 0, talking: false, horn: 0, parked: null, race: null, bites: 0, biteVal: 0, eatT: 0, wp: null, job: null };
 const remotes = new Map();
 const vehicles = [];
@@ -612,7 +612,7 @@ function setupInput() {
   $('bMore').onclick = (e) => { e.stopPropagation(); document.body.classList.toggle('drawer'); };
   $('drawer').addEventListener('click', () => document.body.classList.remove('drawer'), true);
   $('c').addEventListener('pointerdown', () => { document.body.classList.remove('drawer'); if (!$('chatBar').classList.contains('hidden') && !$('chatInput').value.trim()) closeChat(); });
-  $('hGoal').onclick = () => Work?.panel(); $('hOnline').onclick = () => People?.panel(); $('hKerala').onclick = () => People?.districtPanel(); $('bPeople').onclick = () => People?.panel(); $('bPaint').onclick = () => playArena('paintball'); $('bPaint').classList.toggle('hidden', pbOff()); $('meterX').onclick = () => Work?.stop(); $('bSky').onclick = () => enterSky(); $('bGo').onclick = () => goPanel(); $('bRain').onclick = rainPanel; $('bEvent').onclick = eventPanel; $('bOffer').onclick = () => offerPanel(); $('bMission').onclick = missionPanel; $('bJob').onclick = jobPanel;
+  $('hGoal').onclick = () => Work?.panel(); $('hOnline').onclick = () => People?.panel(); $('hKerala').onclick = () => People?.districtPanel(); $('bPeople').onclick = () => People?.panel(); $('bPaint').onclick = () => playArena('paintball'); $('bHen').onclick = openHen; $('bPaint').classList.toggle('hidden', pbOff()); $('meterX').onclick = () => Work?.stop(); $('bSky').onclick = () => enterSky(); $('bGo').onclick = () => goPanel(); $('bRain').onclick = rainPanel; $('bEvent').onclick = eventPanel; $('bOffer').onclick = () => offerPanel(); $('bMission').onclick = missionPanel; $('bJob').onclick = jobPanel;
   $('bEat').onclick = eatBite; $('bAddShop').onclick = () => myShopHere();
   $('autoX').onclick = () => stopAuto();
   $('wpX').onclick = () => { stopAuto(); if (me.job) { endJob(); toast('ജോലി നിർത്തി'); } else clearWaypoint(); };
@@ -737,7 +737,7 @@ function closePanel() { $('panel').classList.add('hidden'); if (myShopPin?.visib
 // close the top-most thing that is open; false when nothing was open
 function backLayer() {
   if (!$('panel').classList.contains('hidden')) { closePanel(); return true; }
-  if (busyOverlay()) { const b = ['wgClose', 'atmX', 'arHome', 'cExit', 'fExit', 'arBack'].map(i => document.getElementById(i)).find(x => x && !x.closest('.hidden')); if (b) { b.click(); return true; } }
+  if (busyOverlay()) { const b = ['wgClose', 'atmX', 'arHome', 'cExit', 'fExit', 'arBack', 'henX'].map(i => document.getElementById(i)).find(x => x && !x.closest('.hidden')); if (b) { b.click(); return true; } }
   if (!$('chatBar').classList.contains('hidden')) { closeChat(); return true; }
   if (sky.on) { exitSky(); return true; }
   if (me.room) { leaveShop(); return true; }
@@ -2037,7 +2037,7 @@ let AC = null, eng = null, rainGain = null;
 const sfx = { door() { }, coin() { }, horn() { }, beep() { }, win() { }, bell() { }, pop() { }, crash() { } };
 function initAudio() {
   try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch { return; }
-  const master = AC.createGain(); master.gain.value = 0.7; master.connect(AC.destination);
+  const master = AC.createGain(); master.gain.value = 0.7; master.connect(AC.destination); MASTER = master;
   const tone = (f, dur, type = 'sine', vol = 0.2, at = 0, slide = 0) => { const o = AC.createOscillator(), g = AC.createGain(); o.type = type; o.frequency.setValueAtTime(f, AC.currentTime + at); if (slide) o.frequency.linearRampToValueAtTime(f + slide, AC.currentTime + at + dur); g.gain.setValueAtTime(0, AC.currentTime + at); g.gain.linearRampToValueAtTime(vol, AC.currentTime + at + 0.01); g.gain.exponentialRampToValueAtTime(0.001, AC.currentTime + at + dur); o.connect(g); g.connect(master); o.start(AC.currentTime + at); o.stop(AC.currentTime + at + dur + 0.05); };
   // a street dog's woof and a crow's caw
   sfx.bark = (v = 1) => { tone(520, 0.09, 'sawtooth', 0.11 * v, 0, -260); tone(480, 0.1, 'sawtooth', 0.1 * v, 0.17, -240); };
@@ -2338,9 +2338,18 @@ function camBlock(t, want) {
 
 // what's nearby: shops, vehicles, buses; inside a shop: the shelves, the counter, the seats, the door
 // ---- the football ground, the club's carrom board and the ATM ----
-const busyOverlay = () => document.body.classList.contains('inArena') || !!document.getElementById('atm') || !!Work?.gameOpen();
+const busyOverlay = () => document.body.classList.contains('inArena') || document.body.classList.contains('inHen') || !!document.getElementById('atm') || !!Work?.gameOpen();
 function inGround(p, m = 0) { const g = W.sport?.ground; if (!g) return false; const dx = p.x - g.x, dz = p.z - g.z; const a = dx * Math.cos(g.rot) - dz * Math.sin(g.rot), b = dx * Math.sin(g.rot) + dz * Math.cos(g.rot); return Math.abs(a) < g.w / 2 + m && Math.abs(b) < g.d / 2 + m; }
 function useATM() { if (busyOverlay()) return; closePanel(); openATM({ pid: ACC.pid, name: profile.n, town: town.ml, toast, onDone: () => { updateCoins(); mission('atm'); } }); }
+// 🐔 the voice game: opened only from its own button on the side of the screen, and played on its own screen
+let henOpen = false;
+async function openHen() {
+  if (henOpen || busyOverlay()) return; if (me.veh) exitVehicle(); closePanel(); henOpen = true;
+  try { const M = await import('./voicehen.js');
+    M.openVoiceHen({ toast, onCoins: c => { Wallet.add(c, 'hen'); addPoints(3); updateCoins(); toast(`+${c} കോയിൻ ബാങ്കിലേക്ക്`); },
+      sound: on => { if (MASTER) MASTER.gain.value = on ? 0.7 : 0; }, onClose: () => { henOpen = false; updateCoins(); } });
+  } catch (e) { henOpen = false; toast('🐔 തുറക്കാൻ പറ്റിയില്ല. ഒന്നുകൂടി നോക്കൂ'); }
+}
 function playArena(game) {
   if (busyOverlay()) return; if (me.veh) exitVehicle(); closePanel();
   const shops = W.shops.filter(s => s.real && s.en && s.en.length < 22).map(s => s.en); for (let i = shops.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [shops[i], shops[j]] = [shops[j], shops[i]]; }

@@ -449,3 +449,36 @@ body { position: fixed; inset: 0; width: 100%; }
 #drawer .addshop.invite { background: linear-gradient(180deg, #ff8fab, #e0457b); color: #2b0614; }
 .refBox { display: flex; align-items: center; gap: 12px; background: linear-gradient(135deg, rgba(255,201,60,.18), rgba(224,69,123,.18)); border: 1px solid rgba(255,201,60,.5); border-radius: 14px; padding: 10px 12px; margin-bottom: 8px; }
 .refBox > div:first-child { flex: 1; display: flex; flex-direction: column; } .refN { text-align: center; } .refN b { display: block; font-size: 26px; color: #ffc93c; } .refN small { font-size: 11px; }
+
+/* 🐔 കൂവൽ കോഴി: its own button on the right side, and its own full screen */
+#bHen { position: absolute; right: calc(8px + env(safe-area-inset-right)); top: 50%; transform: translateY(-50%); z-index: 6; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 7px 8px 6px; border-radius: 16px; border: 1px solid rgba(255,255,255,.35); background: linear-gradient(160deg, #f6b545, #d9662b); color: #fff; font-size: 24px; line-height: 1; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
+#bHen span { font: 600 10px/1.1 "Anek Malayalam", sans-serif; white-space: nowrap; }
+body.driving #bHen, body.sky #bHen, body.inroom #bHen, body.inArena #bHen, body.inHen #bHen { display: none; }
+body.inHen #hud, body.inHen #tags, body.inHen #chatBar, body.inHen #joyZone { visibility: hidden; }
+#henWrap { position: fixed; inset: 0; z-index: 60; background: #7cc4f0; touch-action: none; user-select: none; -webkit-user-select: none; font-family: "Anek Malayalam", sans-serif; }
+#henCv { position: absolute; inset: 0; width: 100%; height: 100%; }
+#henVid { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+#henHud { position: absolute; left: 0; right: 0; top: calc(10px + env(safe-area-inset-top)); display: flex; align-items: center; justify-content: space-between; padding: 0 12px; pointer-events: none; }
+#henHud .hMic { display: flex; align-items: center; gap: 6px; background: rgba(0,0,0,.35); border-radius: 999px; padding: 6px 10px; color: #fff; }
+#henHud .hMic b { display: block; width: 64px; height: 8px; border-radius: 4px; background: rgba(255,255,255,.3); overflow: hidden; }
+#henHud .hMic s { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #6cc24a, #f2c230 60%, #e63946); }
+#henWrap.touch .hMic { opacity: .35; }
+#henTime { font: 700 34px/1 system-ui, sans-serif; color: #fff; text-shadow: 0 2px 6px rgba(0,0,0,.45); }
+#henX { pointer-events: auto; width: 40px; height: 40px; border-radius: 50%; border: 0; background: rgba(0,0,0,.4); color: #fff; font-size: 18px; }
+#henSub { position: absolute; top: calc(56px + env(safe-area-inset-top)); left: 0; right: 0; text-align: center; color: #fff; font-weight: 600; text-shadow: 0 1px 4px rgba(0,0,0,.5); pointer-events: none; }
+#henTouch { position: absolute; left: 0; right: 0; bottom: calc(18px + env(safe-area-inset-bottom)); display: flex; justify-content: space-between; padding: 0 14px; gap: 12px; }
+#henTouch button { flex: 1; max-width: 46%; padding: 18px 10px; border-radius: 18px; border: 0; font: 700 17px "Anek Malayalam", sans-serif; color: #fff; background: rgba(11,21,48,.72); }
+#henTouch #henJump { background: rgba(217,102,43,.9); }
+#henCard { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(92vw, 420px); max-height: 86vh; overflow: auto; background: rgba(255,255,255,.96); color: #13202b; border-radius: 22px; padding: 18px 18px 14px; text-align: center; box-shadow: 0 12px 40px rgba(0,0,0,.3); }
+#henCard:empty, #henCard.hidden { display: none; }
+#henCard h2 { margin: 2px 0 6px; font-size: 26px; } #henCard h3 { margin: 4px 0 8px; } #henCard p { margin: 6px 0; line-height: 1.45; }
+#henCard button { padding: 11px 14px; border-radius: 14px; border: 0; font: 600 15px "Anek Malayalam", sans-serif; background: #d9662b; color: #fff; }
+#henCard button.ghost { background: #eef1f4; color: #13202b; }
+#henCard .hRow { display: flex; gap: 8px; justify-content: center; margin-top: 10px; flex-wrap: wrap; }
+#henCard .hLv { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0; }
+#henCard .hLv button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 4px; background: #2f7a2c; }
+#henCard .hLv button b { font-size: 24px; } #henCard .hLv button small { font-size: 12px; opacity: .9; }
+#henCard .hLv button:disabled { background: #b9c2c9; }
+#henCard .hSel { display: flex; gap: 8px; align-items: center; justify-content: center; font-size: 14px; margin: 4px 0; }
+#henCard .hCount { font: 800 72px/1 system-ui, sans-serif; color: #d9662b; }
+#henCard .hFail { width: 64px; height: 64px; margin: 4px auto; border-radius: 50%; background: #e63946; color: #fff; font: 800 38px/64px system-ui, sans-serif; }
