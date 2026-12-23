@@ -39,6 +39,11 @@
   html[lang=en] body { font-family: "Anek Latin", "Anek Malayalam", sans-serif; }
   .langSw button { background: rgba(255,255,255,.08); color: inherit; border: 1px solid rgba(255,255,255,.2); border-radius: 99px; padding: 4px 12px; font: 700 14px "Anek Malayalam", sans-serif; }
   .langSw button.on { background: #ffc93c; color: #111; }
+.phGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }
+.phGrid .ph { position: relative; background: var(--card, #fff); border-radius: 12px; padding: 6px; text-align: center; }
+.phGrid .ph img { width: 80px; height: 80px; border-radius: 50%; object-fit: cover; display: block; margin: 0 auto 4px; }
+.phGrid .ph small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phGrid .ph button { position: absolute; top: 4px; right: 4px; padding: 2px 6px; font-size: 14px; }
 </style>
 </head>
 <body>
@@ -77,6 +82,10 @@
     <div id="ofList"></div>
     <h2>❌ വേണ്ടെന്ന് വെച്ചവ <span class="n" id="nNo">0</span></h2>
     <div id="noList"></div>
+    <h2>🚩 റിപ്പോർട്ട് ചെയ്ത ഫോട്ടോകൾ <span class="n" id="nRep">0</span></h2>
+    <div id="repList"></div>
+    <h2>📷 പുതിയ പ്രൊഫൈൽ ഫോട്ടോകൾ <span class="n" id="nPh">0</span></h2>
+    <div id="phList" class="phGrid"></div>
   </section>
 
   <!-- always: backup -->
@@ -172,7 +181,24 @@ async function load() {
   document.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { const d = ok[+b.dataset.rm]; if (!confirm(d.shop.name + ': ഗെയിമിൽ നിന്ന് മാറ്റണോ?')) return; decide(b, { ok: false, owner: d.owner, req: d.req, town: d.town, name: d.shop.name }, 'മാറ്റി'); });
   document.querySelectorAll('[data-back]').forEach(b => b.onclick = () => { const d = no[+b.dataset.back]; const r = reqBy(d); if (!r) return; decide(b, { ok: true, owner: r.owner, req: r.id, town: r.town, shop: { id: r.shop || '', name: r.name, type: r.type, lat: r.lat, lon: r.lon, photo: r.photo || '' } }, `✔️ ${r.name} ഉറപ്പാക്കി`); });
   document.querySelectorAll('[data-hide]').forEach(b => b.onclick = async () => { const o = offers[+b.dataset.hide]; if (!confirm('ഈ ഓഫർ ഗെയിമിൽ നിന്ന് മാറ്റണോ?')) return; b.disabled = true; const okh = await Net.publishHide(adm, o.id); if (!okh) { b.disabled = false; toast('നെറ്റ് കിട്ടിയില്ല'); return; } toast('ഓഫർ മാറ്റി'); setTimeout(load, 900); });
+  await loadPhotos(adm);
   busy = false; $('reload').textContent = '🔄 പുതിയത് നോക്കാം';
+}
+// players' profile photos: what others reported, and the newest ones to look over. Taking one down hides that photo
+// for everyone (a new photo from the same player shows again, so they can put up a proper one).
+async function loadPhotos(adm) {
+  $('repList').innerHTML = $('phList').innerHTML = '<div class="empty">നോക്കുന്നു…</div>';
+  const [reps, recent, hp] = await Promise.all([Net.fetchPhotoReports(), Net.fetchRecentProfiles(60), Net.fetchHiddenPhotos(adm.pk)]);
+  const profs = await Net.fetchProfiles(reps.map(r => r.pk));
+  const rows = reps.map(r => ({ ...r, prof: profs.get(r.pk) })).filter(r => r.prof?.photo && r.hashes.includes(Net.phash(r.prof.photo)) && !hp.seen.has(Net.phash(r.prof.photo)));
+  $('nRep').textContent = rows.length;
+  $('repList').innerHTML = rows.map((r, i) => `<div class="card mini"><img src="${esc(r.prof.photo)}" alt=""><div class="g"><b>${esc(r.prof.n || r.n)}</b><div class="small" style="color:var(--mut)">${esc(TOWNS[r.prof.home] || r.prof.home || '')} • 🚩 ${r.count} പേർ റിപ്പോർട്ട് ചെയ്തു</div>
+    <div class="row"><button class="no" data-ph="${esc(Net.phash(r.prof.photo))}">🚫 ഫോട്ടോ മാറ്റാം</button><button class="ok" data-keep="${esc(Net.phash(r.prof.photo))}">✅ കുഴപ്പമില്ല</button></div></div></div>`).join('') || '<div class="empty">റിപ്പോർട്ടുകൾ ഒന്നുമില്ല 🙂</div>';
+  const shown = recent.filter(p => !hp.hidden.has(Net.phash(p.photo))).slice(0, 40);
+  $('nPh').textContent = shown.length;
+  $('phList').innerHTML = shown.map(p => `<div class="ph"><img src="${esc(p.photo)}" alt=""><small>${esc(p.n)}</small><button class="no" data-ph="${esc(Net.phash(p.photo))}" title="ഫോട്ടോ മാറ്റാം">🚫</button></div>`).join('') || '<div class="empty">ഫോട്ടോകൾ ഇല്ല</div>';
+  document.querySelectorAll('[data-ph]').forEach(b => b.onclick = async () => { if (!confirm('ഈ ഫോട്ടോ ഗെയിമിൽ നിന്ന് മാറ്റണോ? ആ കളിക്കാരന് കാർട്ടൂൺ മുഖം കാണിക്കും.')) return; b.disabled = true; const ok = await Net.publishHidePhoto(adm, b.dataset.ph, true); toast(ok ? '🚫 ഫോട്ടോ മാറ്റി. കുറച്ച് മിനിറ്റിനുള്ളിൽ എല്ലാവരുടെയും ഗെയിമിൽ നിന്ന് പോകും' : 'നെറ്റ് കിട്ടിയില്ല'); setTimeout(() => loadPhotos(adm), 900); });
+  document.querySelectorAll('[data-keep]').forEach(b => b.onclick = async () => { b.disabled = true; const ok = await Net.publishHidePhoto(adm, b.dataset.keep, false); toast(ok ? '✅ ഫോട്ടോ നിലനിർത്തി' : 'നെറ്റ് കിട്ടിയില്ല'); setTimeout(() => loadPhotos(adm), 900); });
 }
 show();
 </script>

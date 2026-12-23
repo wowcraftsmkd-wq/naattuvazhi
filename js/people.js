@@ -84,7 +84,16 @@ export function initPeople(C) {
     }
     return [...out.values()];
   }
-  const face = p => esc(p.r?.img?.src || C.avatarOf({ n: p.n, look: C.decodeLook(p.lk) || {} }));
+  // profile photos for the lists: fetched a few at a time, kept for the session; reported or removed ones never show
+  const PH = new Map(); // pk -> photo ('' while loading or when there is none)
+  const photoOf = p => { const ph = (p.pk && PH.get(p.pk)) || p.r?.photo || ''; return ph && C.photoOk(ph) ? ph : ''; };
+  const face = p => esc(photoOf(p) || p.r?.img?.src || C.avatarOf({ n: p.n, look: C.decodeLook(p.lk) || {} }));
+  async function loadPhotos(L) {
+    const need = L.map(p => p.pk).filter(pk => pk && !PH.has(pk)).slice(0, 60); if (!need.length) return; need.forEach(pk => PH.set(pk, ''));
+    let m; try { m = await C.Net.fetchProfiles(need); } catch { return; }
+    for (const [pk, o] of m) if (o.photo) PH.set(pk, o.photo);
+    document.querySelectorAll('#panelBody img[data-pk]').forEach(im => { const ph = PH.get(im.dataset.pk); if (ph && C.photoOk(ph)) im.src = ph; });
+  }
 
   // ---------- jumping next to someone ----------
   function jumpTo(p) {
@@ -117,7 +126,7 @@ export function initPeople(C) {
   function render() {
     const all = merged(); const qq = q.trim().toLowerCase(); const hit = p => !qq || p.n.toLowerCase().includes(qq) || placeName(p.town).includes(q.trim());
     const F = all.filter(p => isFriend(p.pk) && hit(p)), here = all.filter(p => p.town === C.town.id && !isFriend(p.pk) && hit(p)), else_ = all.filter(p => p.town !== C.town.id && !isFriend(p.pk) && hit(p));
-    const row = p => `<div class="pRow" data-p="${esc(p.pid)}"><img src="${face(p)}" alt=""><span class="grow"><b data-notr>${esc(p.n)}</b><small class="muted">${esc(placeName(p.town))}${p.s > 1 ? ' • ഭാഗം ' + p.s : ''} • ${esc(actText(p.act))}${p.lvl ? ' • ലെ. ' + p.lvl : ''}</small></span>
+    const row = p => `<div class="pRow" data-p="${esc(p.pid)}"><img src="${face(p)}" data-pk="${esc(p.pk || '')}" alt=""><span class="grow"><b data-notr>${esc(p.n)}</b><small class="muted">${esc(placeName(p.town))}${p.s > 1 ? ' • ഭാഗം ' + p.s : ''} • ${esc(actText(p.act))}${p.lvl ? ' • ലെ. ' + p.lvl : ''}</small></span>
       <button class="pStar ${isFriend(p.pk) ? 'on' : ''}" data-f="${esc(p.pid)}" aria-label="കൂട്ടുകാർ">${isFriend(p.pk) ? '⭐' : '☆'}</button><button class="pGo" data-g="${esc(p.pid)}" ${p.open ? '' : 'disabled'}>${p.open ? 'അടുത്തേക്ക് ✨' : '🔒'}</button></div>`;
     // count by town for the rest of Kerala
     const byTown = {}; for (const p of else_) (byTown[p.town] ||= []).push(p);
@@ -133,7 +142,7 @@ export function initPeople(C) {
       <div class="list"><a id="pInv" class="lrow" target="_blank" rel="noopener"><span>📤 കൂട്ടുകാരെ എന്റെ അടുത്തേക്ക് വിളിക്കാം (WhatsApp)</span><b>💬</b></a></div>
       <p class="muted small">⭐ അമർത്തിയാൽ കൂട്ടുകാരാകും. കൂട്ടുകാർ ഓൺലൈനിൽ വന്നാൽ അറിയിക്കും.</p>`);
     { const m = C.myXZ(); $('pInv').href = 'https://wa.me/?text=' + encodeURIComponent(C.tr(`🎮 ഞാൻ ഇപ്പോൾ നാട്ടുവഴിയിൽ ഉണ്ട് • ${C.town.ml}. ഈ ലിങ്ക് തുറന്നാൽ നേരെ എന്റെ അടുത്ത് എത്താം:`) + ` ${C.gameUrl}?town=${encodeURIComponent(C.town.id)}&go=1&s=${C.mySec()}&nx=${Math.round(m.x)}&nz=${Math.round(m.z)}&nn=${encodeURIComponent(C.profile.n)}&np=${C.ACC.pid}`); }
-    const B = $('panelBody'); const byId = id => all.find(p => p.pid === id);
+    const B = $('panelBody'); const byId = id => all.find(p => p.pid === id); loadPhotos(all);
     const inp = $('pQ'); inp.oninput = () => { q = inp.value; const pos = inp.selectionStart; render(); const i2 = $('pQ'); i2.focus(); try { i2.setSelectionRange(pos, pos); } catch { } };
     B.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { const p = byId(b.dataset.g); if (p) jumpTo(p); });
     B.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { const p = byId(b.dataset.f); if (!p || !p.pk) { toast('ഒരു നിമിഷം കഴിഞ്ഞ് നോക്കൂ'); return; } toggleFriend(p); render(); });
@@ -142,9 +151,12 @@ export function initPeople(C) {
   // a small card for one person (tapping someone in the world or on the overview)
   function card(pid) {
     const p = merged().find(x => x.pid === pid); if (!p) return;
-    C.openPanel(`<div class="meRow"><img class="avatar" src="${face(p)}"><div class="grow"><div class="meName" data-notr>${esc(p.n)}</div><div class="muted">${esc(C.homeName(p.home))} • ${esc(actText(p.act))}</div></div></div>
+    C.openPanel(`<div class="meRow"><img class="avatar" src="${face(p)}" data-pk="${esc(p.pk || '')}"><div class="grow"><div class="meName" data-notr>${esc(p.n)}</div><div class="muted">${esc(C.homeName(p.home))} • ${esc(actText(p.act))}</div></div></div>
       <div class="list"><button id="cGo" ${p.open ? '' : 'disabled'}><span>${p.open ? '✨ അടുത്തേക്ക് പോകാം' : '🔒 ജമ്പ് ഓഫ് ചെയ്തിട്ടുണ്ട്'}</span><b>➜</b></button><button id="cStar"><span>${isFriend(p.pk) ? '⭐ കൂട്ടുകാരുടെ ലിസ്റ്റിൽ • മാറ്റാം' : '☆ കൂട്ടുകാരാക്കാം'}</span><b>⭐</b></button></div>`);
     $('cGo').onclick = () => jumpTo(p); $('cStar').onclick = () => { if (!p.pk) { toast('ഒരു നിമിഷം കഴിഞ്ഞ് നോക്കൂ'); return; } toggleFriend(p); card(pid); };
+    const addReport = () => { const ph = photoOf(p); if (!ph || !p.pk || $('cRep')) return; const b = document.createElement('button'); b.id = 'cRep'; b.innerHTML = '<span>🚩 ഈ ഫോട്ടോ മോശമാണ് • റിപ്പോർട്ട്</span><b>⚠️</b>'; $('cStar').parentNode.appendChild(b);
+      b.onclick = () => { if (!confirm(C.tr('ഈ ഫോട്ടോ റിപ്പോർട്ട് ചെയ്യണോ? അഡ്മിൻ നോക്കി മാറ്റും.'))) return; C.reportPhoto(p.pk, p.n, ph); C.closePanel(); }; };
+    addReport(); loadPhotos([p]).then(addReport);
   }
   function countByTown() { const c = {}; for (const p of list) c[p.town] = (c[p.town] || 0) + 1; return c; }
 

@@ -65,7 +65,10 @@ const ACC = Net.account();
 let profile = null; try { profile = JSON.parse(localStorage.getItem('nv_profile') || 'null'); } catch { }
 if (profile) profile.look = normLook(profile.look || profile);
 const saveProfileLocal = () => localStorage.setItem('nv_profile', JSON.stringify(profile));
-const saveProfile = () => { saveProfileLocal(); Net.saveProfile(ACC, profile); };
+// a child's photo stays on their own phone: others see the cartoon face
+const isKid = p => (p?.look?.age ?? 1) === 0;
+const pubProfile = p => isKid(p) ? { ...p, photo: null, look: { ...p.look, face: 0 } } : p;
+const saveProfile = () => { saveProfileLocal(); Net.saveProfile(ACC, pubProfile(profile)); };
 function defaultAvatar(name, color = '#2a6f97') {
   const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
   const gr = g.createLinearGradient(0, 0, 128, 128); gr.addColorStop(0, color); gr.addColorStop(1, '#0b1530'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
@@ -144,6 +147,7 @@ function setupHome() {
   $('cGo').onclick = async () => {
     const n = $('cName').value.trim().replace(/\s+/g, ' ');
     if (!editingLook && (n.length < 2)) { toast('പേര് കുറഞ്ഞത് 2 അക്ഷരം വേണം'); return; }
+    if (!editingLook && !draft.photo && !$('cGo').dataset.asked) { $('cGo').dataset.asked = '1'; $('create').querySelector('.avatarPick')?.classList.add('want'); $('create').querySelector('.photoRow')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' }); toast(draft.look.age === 0 ? '📷 ഫോട്ടോ ഇടാം: കുട്ടികളുടെ ഫോട്ടോ ഈ ഫോണിൽ മാത്രം. ഇല്ലാതെ കയറാൻ ഒന്നുകൂടി അമർത്തൂ' : '📷 നിങ്ങളുടെ ഫോട്ടോ ഗാലറിയിൽ നിന്ന് ഇടൂ. എല്ലാവർക്കും നിങ്ങളെ തിരിച്ചറിയാം. ഇല്ലാതെ കയറാൻ ഒന്നുകൂടി അമർത്തൂ'); return; }
     if (!editingLook) profile = { n, home: $('cHome').value, created: Date.now() };
     for (const k of ['sk', 'sh', 'lw', 'mu', 'g']) delete profile[k];
     profile.look = normLook(draft.look); if (!draft.photo) profile.look.face = 0; profile.photo = draft.photo || null;
@@ -171,7 +175,7 @@ function setupHome() {
   loadLeaderboard();
 }
 const homeId = () => { const h = fixHome(profile?.home); const t = h && townById(h); return t && t.ready ? h : 'mannarkkad'; };
-function showPhoto(src) { if (src) { $('cAvatar').src = src; $('cAvatarHint').style.display = 'none'; } else { $('cAvatar').removeAttribute('src'); $('cAvatarHint').style.display = ''; } }
+function showPhoto(src) { if (src) { document.querySelector('.avatarPick')?.classList.remove('want'); $('cAvatar').src = src; $('cAvatarHint').style.display = 'none'; } else { $('cAvatar').removeAttribute('src'); $('cAvatarHint').style.display = ''; } }
 function showMe() {
   $('create').classList.add('hidden'); $('me').classList.remove('hidden');
   $('meAvatar').src = avatarOf(profile); $('meName').textContent = profile.n; $('meHome').textContent = 'നാട്: ' + homeName(profile.home); $('meCoins').textContent = Wallet.get();
@@ -337,6 +341,7 @@ async function startGame(townId) {
   toast(town.id === 'mannarkkad' ? 'മണ്ണാർക്കാട്ടേക്ക് സ്വാഗതം!' : 'സ്വാഗതം • ' + town.ml);
   connectNet();
   Net.fetchRatings(town.id).then(r => ratings = r);
+  loadHiddenPhotos(); setInterval(loadHiddenPhotos, 5 * 60e3); photoNudge();
   const fit = () => { renderer.setSize(innerWidth, innerHeight); POST?.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
   makeComposer(renderer, scene, camera).then(p => { POST = p; });
   addEventListener('resize', fit); addEventListener('orientationchange', () => setTimeout(fit, 300));
@@ -347,12 +352,12 @@ async function startGame(townId) {
   Work = initWork({ THREE, scene, W, me, Wallet, toast, sfx, $, openPanel, closePanel, myXZ, setWaypoint, clearWaypoint, spawnOwnVehicle, exitVehicle, catOf, mission, addPoints, updateCoins, fmtD,
     makeCharacter, npcLook, normLook, animateCharacter, labelSprite, hasHelmet: () => !!profile.look?.hel, giveHelmet: () => { profile.look.hel = 1; saveProfileLocal(); gearKey = ''; applyGear(); }, isFemale: () => profile.look?.sx === 1, raining: () => raining,
     saveScore: () => saveScoreSoon(), fetchBoard: () => Net.fetchLeaderboard(), homeName, homeId: () => profile.home, townId: () => town.id });
-  People = initPeople({ DISTRICTS, Net, ACC, profile, saveProfile: saveProfileLocal, town, $, toast, sfx, openPanel, closePanel, remotes, me, myXZ, mySec: () => mySec, placeById, avatarOf, decodeLook,
+  People = initPeople({ DISTRICTS, Net, ACC, profile, saveProfile: saveProfileLocal, town, $, toast, sfx, openPanel, closePanel, remotes, me, myXZ, mySec: () => mySec, placeById, avatarOf, decodeLook, photoOk, reportPhoto,
     lookKey: () => lookKey(effLook()), lvl: () => Work?.lvl() || 1, homeName, enterSky, exitSky, skyGo, skyOn: () => sky.on, fade, landAt, params, tr, gameUrl: GAME_URL,
     activity: () => { if (document.body.classList.contains('inArena')) return 'game'; if (me.race) return 'race'; if (sky.on) return 'map'; const j = Work?.job(); if (j) return 'j:' + j.kind; if (me.room) return 'shop'; if (me.bus) return 'busride'; if (me.veh) return me.veh.type; return 'walk'; } });
   window.__nv.people = People;
   Street = initStreet({ THREE, scene, W, makeCharacter, normLook, npcLook, animateCharacter, setGear, low: GFX === 'low', night: () => W.uNight.value > 0.55, rain: () => raining, at: () => myXZ(), sfx }); window.__nv.street = Street;
-  window.__nv.work = Work; window.__nv.hw = { tick: highwayTick, going: () => hwGoing }; window.__nv.view = { scene, camera, render: () => renderer.render(scene, camera) };
+  window.__nv.work = Work; window.__nv.photo = { panel: photoPanel, report: reportPhoto, ok: photoOk, setHidden: h => { HIDDENP = h; }, load: loadHiddenPhotos, pub: () => pubProfile(profile) }; window.__nv.hw = { tick: highwayTick, going: () => hwGoing }; window.__nv.view = { scene, camera, render: () => renderer.render(scene, camera) };
   setupNeighbours(); handleArrive();
   claimReferral(); setTimeout(() => checkRefs(false), 6000); setInterval(() => checkRefs(false), 300000);
   if (town.spotOf) setTimeout(spotCard, 1400); handleEventLink(); handlePlayLink();
@@ -612,7 +617,7 @@ function setupInput() {
   $('bMore').onclick = (e) => { e.stopPropagation(); document.body.classList.toggle('drawer'); };
   $('drawer').addEventListener('click', () => document.body.classList.remove('drawer'), true);
   $('c').addEventListener('pointerdown', () => { document.body.classList.remove('drawer'); if (!$('chatBar').classList.contains('hidden') && !$('chatInput').value.trim()) closeChat(); });
-  $('hGoal').onclick = () => Work?.panel(); $('hOnline').onclick = () => People?.panel(); $('hKerala').onclick = () => People?.districtPanel(); $('bPeople').onclick = () => People?.panel(); $('bPaint').onclick = () => playArena('paintball'); $('bHen').onclick = openHen; $('bPaint').classList.toggle('hidden', pbOff()); $('meterX').onclick = () => Work?.stop(); $('bSky').onclick = () => enterSky(); $('bGo').onclick = () => goPanel(); $('bRain').onclick = rainPanel; $('bEvent').onclick = eventPanel; $('bOffer').onclick = () => offerPanel(); $('bMission').onclick = missionPanel; $('bJob').onclick = jobPanel;
+  $('hAvatar').onclick = e => { e.stopPropagation(); photoPanel(); }; $('hGoal').onclick = () => Work?.panel(); $('hOnline').onclick = () => People?.panel(); $('hKerala').onclick = () => People?.districtPanel(); $('bPeople').onclick = () => People?.panel(); $('bPaint').onclick = () => playArena('paintball'); $('bHen').onclick = openHen; $('bPaint').classList.toggle('hidden', pbOff()); $('meterX').onclick = () => Work?.stop(); $('bSky').onclick = () => enterSky(); $('bGo').onclick = () => goPanel(); $('bRain').onclick = rainPanel; $('bEvent').onclick = eventPanel; $('bOffer').onclick = () => offerPanel(); $('bMission').onclick = missionPanel; $('bJob').onclick = jobPanel;
   $('bEat').onclick = eatBite; $('bAddShop').onclick = () => myShopHere();
   $('autoX').onclick = () => stopAuto();
   $('wpX').onclick = () => { stopAuto(); if (me.job) { endJob(); toast('ജോലി നിർത്തി'); } else clearWaypoint(); };
@@ -1914,13 +1919,14 @@ function updateFx(dt) {
 function menuPanel() {
   const bag = Object.entries(Wallet.bag());
   openPanel(`<div class="meRow"><img class="avatar" src="${avatarOf(profile)}"><div class="grow"><div class="meName">${esc(profile.n)}</div><div class="muted">നാട്: ${esc(homeName(profile.home))} • ${Wallet.get()} കോയിൻ • ${+localStorage.getItem('nv_pts') || 0} പോയിന്റ് • 📤 ${+localStorage.getItem('nv_refcount') || 0} കൂട്ടുകാരെ കൊണ്ടുവന്നു</div></div></div>
-  <div class="list"><button id="mLook"><span>എന്റെ രൂപം മാറ്റാം</span><b>🧍</b></button><button id="mSky"><span>മാപ്പ് (ആകാശത്ത് നിന്ന്)</span><b>🗺️</b></button><button id="mMine" class="hi"><span>➕ എന്റെ കട ചേർക്കാം</span><b>🏪</b></button><button id="mOwner"><span>🏪 എന്റെ കട • ഓഫർ ഇടാം</span><b>🏷️</b></button><button id="mDrive"><span>ഡ്രൈവിംഗ്: ${MODE_ML[driveMode]}</span><b>🚗</b></button><button id="mGfx"><span>ഗ്രാഫിക്സ്: ${({ low: 'കുറവ് (വേഗം)', med: 'ഇടത്തരം', high: 'കൂടിയത് (ഭംഗി)' })[GFX]}</span><b>🖼️</b></button><button id="mAb"><span>🌍 ഗൾഫിൽ നിന്നാണോ കളിക്കുന്നത്: ${gulfCountry(profile.ab) ? gulfCountry(profile.ab).flag + ' ' + gulfCountry(profile.ab).ml : 'അല്ല'}</span><b>✈️</b></button><button id="mPb"><span>പെയിന്റ്ബോൾ: ${pbOff() ? 'ഓഫ്' : 'ഓൺ'}</span><b>🎨</b></button><button id="mSlap"><span>തമാശ അടി: ${slapOff() ? 'ഓഫ് (ആർക്കും അടിക്കാൻ പറ്റില്ല)' : 'ഓൺ'}</span><b>${slapOff() ? '🚫' : '👋'}</b></button></div>
+  <div class="list"><button id="mPhoto" class="hi"><span>📷 എന്റെ ഫോട്ടോ ${profile.photo ? 'മാറ്റാം' : 'ഇടാം'}</span><b>${profile.photo ? '🖼️' : '+50 🪙'}</b></button><button id="mLook"><span>എന്റെ രൂപം മാറ്റാം</span><b>🧍</b></button><button id="mSky"><span>മാപ്പ് (ആകാശത്ത് നിന്ന്)</span><b>🗺️</b></button><button id="mMine" class="hi"><span>➕ എന്റെ കട ചേർക്കാം</span><b>🏪</b></button><button id="mOwner"><span>🏪 എന്റെ കട • ഓഫർ ഇടാം</span><b>🏷️</b></button><button id="mDrive"><span>ഡ്രൈവിംഗ്: ${MODE_ML[driveMode]}</span><b>🚗</b></button><button id="mGfx"><span>ഗ്രാഫിക്സ്: ${({ low: 'കുറവ് (വേഗം)', med: 'ഇടത്തരം', high: 'കൂടിയത് (ഭംഗി)' })[GFX]}</span><b>🖼️</b></button><button id="mAb"><span>🌍 ഗൾഫിൽ നിന്നാണോ കളിക്കുന്നത്: ${gulfCountry(profile.ab) ? gulfCountry(profile.ab).flag + ' ' + gulfCountry(profile.ab).ml : 'അല്ല'}</span><b>✈️</b></button><button id="mPb"><span>പെയിന്റ്ബോൾ: ${pbOff() ? 'ഓഫ്' : 'ഓൺ'}</span><b>🎨</b></button><button id="mSlap"><span>തമാശ അടി: ${slapOff() ? 'ഓഫ് (ആർക്കും അടിക്കാൻ പറ്റില്ല)' : 'ഓൺ'}</span><b>${slapOff() ? '🚫' : '👋'}</b></button></div>
   <h3>ബാഗ്</h3><div class="muted">${bag.length ? bag.map(([k, n]) => esc(k) + ' ×' + n).join(' • ') : 'ഒന്നുമില്ല. കടകളിൽ കയറി വാങ്ങൂ.'}</div>
   <h3>അക്കൗണ്ട് കോഡ്</h3><div class="muted small">പുതിയ ഫോണിലേക്ക് മാറുമ്പോൾ ഈ കോഡ് വേണം. ആർക്കും കൊടുക്കരുത്.</div><div class="list"><button id="mCode"><span>കോഡ് കോപ്പി ചെയ്യാം</span><b>🔑</b></button></div>
   <h3>സഹായം</h3><div class="muted small">നടക്കാൻ: ഇടത് വട്ടം / WASD • ക്യാമറ: സ്ക്രീൻ വലിക്കൂ • സൂം ഔട്ട് ചെയ്താൽ എല്ലാവരെയും കാണാം • 🚗 വണ്ടി (E) • വണ്ടിയിൽ: സ്റ്റിയറിംഗ് വിരൽ കൊണ്ട് തിരിക്കൂ, വലത് പെഡൽ ഓടാൻ • 👁 ഡ്രൈവർ കാഴ്ച (C) • 📯 ഹോൺ (H) • 🎤 സംസാരിക്കാൻ അമർത്തിപ്പിടിക്കൂ (V) • 💬 ചാറ്റ് (T) • 🏁 റേസ് (R) • 🗺️ മാപ്പ് (M)</div>
   <h3>🌐 ഭാഷ / Language</h3><div class="langSw" data-notr><button data-lang="ml" class="${LANG === 'ml' ? 'on' : ''}">മലയാളം</button><button data-lang="en" class="${LANG === 'en' ? 'on' : ''}">English</button></div>
   <div class="list" style="margin-top:12px"><button id="mHome"><span>ഹോം സ്ക്രീനിലേക്ക്</span><b>🏠</b></button></div>`);
   $('mLook').onclick = () => { location.href = location.pathname; };
+  $('mPhoto').onclick = photoPanel;
   $('mSky').onclick = () => enterSky(); $('mMine').onclick = () => myShopHere(); $('mOwner').onclick = () => ownerPanel(); $('mDrive').onclick = () => { nextDriveMode(); menuPanel(); }; $('mGfx').onclick = () => { const L = ['low', 'med', 'high']; const nx = L[(L.indexOf(GFX) + 1) % 3]; localStorage.setItem('nv_gfx', nx); toast('🖼️ ' + ({ low: 'കുറവ്', med: 'ഇടത്തരം', high: 'കൂടിയത്' })[nx] + '…'); setTimeout(() => { location.href = location.pathname + '?town=' + town.id + '&go=1'; }, 600); };
   $('mPb').onclick = () => { localStorage.setItem('nv_nopb', pbOff() ? '0' : '1'); toast(pbOff() ? '🎨 പെയിന്റ്ബോൾ ഓഫ്' : '🎨 പെയിന്റ്ബോൾ ഓൺ'); $('bPaint').classList.toggle('hidden', pbOff()); menuPanel(); };
   $('mAb').onclick = () => { const L = ['', ...GULF.map(c => c.id)]; profile.ab = L[(L.indexOf(profile.ab || '') + 1) % L.length]; saveProfileLocal(); const c = gulfCountry(profile.ab);
@@ -1940,7 +1946,7 @@ function myState() {
   return { id: ACC.pid, pk: ACC.pk, n: profile.n, hm: profile.home, ab: profile.ab || '', lk: lookKey(effLook()), gr: gearBits(), f: me.char?.userData.held?.userData.model || 0, e: me.char?.userData.eat > 0 ? 1 : 0, in: me.room ? me.room.shop.id : 0, st: v ? +(me.char?.userData.steer || 0).toFixed(2) : 0, sit: me.sit ? 1 : 0,
     x: +p.x.toFixed(2), z: +p.z.toFixed(2), y: +p.y.toFixed(3), a: +me.anim.toFixed(2), v: v ? { t: v.type, id: v.id, c: v.color, s: +v.speed.toFixed(1) } : null, b: me.bus ? 1 : 0, tk: me.talking ? 1 : 0, hn: me.horn, pv: me.parked, sl: me.slap && Date.now() < me.slap.until ? { to: me.slap.to, k: me.slap.k } : 0, ns: slapOff() ? 1 : 0, dz: me.dizzy > 0 ? 1 : 0, ts: Date.now() };
 }
-function myProfileMsg() { return { pid: ACC.pid, pk: ACC.pk, n: profile.n, hm: profile.home, photo: profile.photo || null }; }
+function myProfileMsg() { return { pid: ACC.pid, pk: ACC.pk, n: profile.n, hm: profile.home, photo: isKid(profile) ? null : (profile.photo || null) }; }
 let mySec = 1;
 const secLabel = () => mySec > 1 ? ` · ഭാഗം ${mySec}` : '';
 const inviteQ = () => `?town=${town?.id || homeId() || 'mannarkkad'}${mySec > 1 ? '&s=' + mySec : ''}&ref=${ACC.pk}`;
@@ -1981,8 +1987,61 @@ async function connectNet() {
   setTimeout(() => net.profile(myProfileMsg()), 3000);
 }
 function setRemotePhoto(r, photo) {
-  if (typeof photo !== 'string' || !photo.startsWith('data:image/') || r.photoSet) return; r.img.src = photo; r.photoSet = true; r.photo = photo;
-  if (r.look?.face) withFace(photo, () => { r.lookKey = ''; });
+  if (!photoOk(photo) || r.photo === photo) return; r.img.src = photo; r.photoSet = true; r.photo = photo;
+  if (r.look?.face) withFace(photo, () => { r.lookKey = ''; }); else r.lookKey = '';
+}
+function clearRemotePhoto(r) { r.photo = null; r.photoSet = false; r.img.src = avatarOf({ n: r.n, look: r.look }); r.lookKey = ''; }
+
+// ================= PROFILE PHOTO =================
+// Every player can put up a photo from the gallery (or the camera). It is cut to a circle, made small (160 px) and kept
+// with the profile on the free relays, the same as the name. Players can report a photo; the admin dashboard can
+// take any photo down, and a taken-down photo never shows again. A child's photo stays on their own phone.
+let HIDDENP = new Set(); const myReported = new Set(JSON.parse(localStorage.getItem('nv_prep') || '[]'));
+const photoOk = ph => typeof ph === 'string' && ph.startsWith('data:image/') && ph.length < 60000 && !HIDDENP.has(Net.phash(ph)) && !myReported.has(Net.phash(ph));
+function refreshMyAvatar() { const a = avatarOf(profile); $('hAvatar').src = a; myTag?.querySelector('img')?.setAttribute('src', a); }
+async function loadHiddenPhotos() {
+  try { HIDDENP = (await Net.fetchHiddenPhotos(ADMIN_PK)).hidden; } catch { return; }
+  for (const r of remotes.values()) if (r.photo && !photoOk(r.photo)) clearRemotePhoto(r);
+  if (profile.photo && HIDDENP.has(Net.phash(profile.photo))) { profile.photo = null; profile.look.face = 0; saveProfile(); rebuildMyChar(); refreshMyAvatar(); toast('📷 നിങ്ങളുടെ ഫോട്ടോ അഡ്മിൻ മാറ്റി. വേറെ ഫോട്ടോ ഇടാം'); }
+}
+async function reportPhoto(pk, n, photo) {
+  if (!photo) return; const h = Net.phash(photo); myReported.add(h); localStorage.setItem('nv_prep', JSON.stringify([...myReported].slice(-200)));
+  for (const r of remotes.values()) if (r.photo === photo) clearRemotePhoto(r);
+  const ok = await Net.reportPhoto(ACC, pk, { n, h }); toast(ok ? '🚩 റിപ്പോർട്ട് ചെയ്തു. ഇനി ഈ ഫോട്ടോ നിങ്ങൾക്ക് കാണില്ല. അഡ്മിൻ നോക്കും' : 'നെറ്റ് കിട്ടിയില്ല. ഒന്നുകൂടി നോക്കൂ');
+}
+function photoPanel() {
+  const kid = isKid(profile);
+  openPanel(`<h2>📷 എന്റെ ഫോട്ടോ</h2>
+    <div class="phWrap"><canvas id="phCv" width="240" height="240" class="hidden"></canvas><img id="phNow" src="${esc(avatarOf(profile))}" alt=""></div>
+    <input id="phZoom" class="hidden" type="range" min="1" max="3" step="0.01" value="1"><p id="phDrag" class="muted small hidden">വലിച്ച് നീക്കി മുഖം വട്ടത്തിനുള്ളിലാക്കൂ</p>
+    <p class="muted small">${kid ? 'കുട്ടികളുടെ ഫോട്ടോ ഈ ഫോണിൽ മാത്രം കാണും. മറ്റുള്ളവർക്ക് കാർട്ടൂൺ മുഖം.' : 'ഫോട്ടോ എല്ലാ കളിക്കാർക്കും കാണാം. മോശം ഫോട്ടോ അഡ്മിൻ മാറ്റും.'}</p>
+    <input id="phFile" type="file" accept="image/*" hidden>
+    <div class="list"><button id="phPick" class="hi"><span>🖼️ ${profile.photo ? 'ഫോട്ടോ മാറ്റാം (ഗാലറി / ക്യാമറ)' : 'ഗാലറിയിൽ നിന്ന് ഫോട്ടോ ഇടാം'}</span><b>${localStorage.getItem('nv_photo_bonus') ? '➜' : '+50 🪙'}</b></button>
+    <button id="phSave" class="hidden"><span>✔️ ഈ ഫോട്ടോ ഇടാം</span><b>💾</b></button>
+    <button id="phFace"><span>🙂 കഥാപാത്രത്തിന്റെ മുഖം: ${profile.look.face ? 'എന്റെ ഫോട്ടോ' : 'സാധാരണ മുഖം'}</span><b>🔁</b></button>
+    ${profile.photo ? '<button id="phDel"><span>🗑️ ഫോട്ടോ കളയാം</span><b>✕</b></button>' : ''}</div>`);
+  const cv = $('phCv'), g = cv.getContext('2d'); let img = null, zoom = 1, ox = 0, oy = 0, drag = null, out = null;
+  const draw = () => { if (!img) return; g.fillStyle = '#000'; g.fillRect(0, 0, 240, 240); const s = Math.max(240 / img.width, 240 / img.height) * zoom; const w = img.width * s, h = img.height * s; ox = clamp(ox, 240 - w, 0); oy = clamp(oy, 240 - h, 0); g.drawImage(img, ox, oy, w, h);
+    const o = document.createElement('canvas'); o.width = o.height = 160; o.getContext('2d').drawImage(cv, 0, 0, 240, 240, 0, 0, 160, 160); out = o.toDataURL('image/jpeg', 0.8); };
+  $('phPick').onclick = () => $('phFile').click();
+  $('phFile').onchange = e => { const f = e.target.files?.[0]; if (!f) return; const rd = new FileReader();
+    rd.onload = () => { img = new Image(); img.onload = () => { zoom = 1; const s = Math.max(240 / img.width, 240 / img.height); ox = (240 - img.width * s) / 2; oy = (240 - img.height * s) / 2; $('phZoom').value = 1;
+      for (const id of ['phCv', 'phZoom', 'phDrag', 'phSave']) $(id).classList.remove('hidden'); $('phNow').classList.add('hidden'); draw(); };
+      img.onerror = () => toast('📷 ഈ ഫോട്ടോ പറ്റിയില്ല, വേറെ എടുക്കൂ'); img.src = rd.result; };
+    rd.readAsDataURL(f); };
+  $('phZoom').oninput = e => { const z = +e.target.value; ox = 120 - (120 - ox) * z / zoom; oy = 120 - (120 - oy) * z / zoom; zoom = z; draw(); };
+  cv.onpointerdown = e => { drag = [e.clientX, e.clientY]; cv.setPointerCapture?.(e.pointerId); };
+  cv.onpointermove = e => { if (!drag) return; const k = 240 / (cv.clientWidth || 240); ox += (e.clientX - drag[0]) * k; oy += (e.clientY - drag[1]) * k; drag = [e.clientX, e.clientY]; draw(); };
+  cv.onpointerup = cv.onpointercancel = () => { drag = null; };
+  $('phSave').onclick = () => { if (!out) return; const first = !profile.photo; profile.photo = out; if (first) profile.look.face = 1; saveProfile(); net?.profile(myProfileMsg()); rebuildMyChar(); refreshMyAvatar(); People?.beat?.();
+    if (!localStorage.getItem('nv_photo_bonus')) { localStorage.setItem('nv_photo_bonus', '1'); Wallet.add(50, 'photo'); updateCoins(); toast('📷 ഫോട്ടോ ഇട്ടു! +50 കോയിൻ'); } else toast('📷 ഫോട്ടോ മാറ്റി'); photoPanel(); };
+  $('phFace').onclick = () => { if (!profile.photo) { toast('ആദ്യം ഫോട്ടോ ഇടൂ 📷'); return; } profile.look.face = profile.look.face ? 0 : 1; saveProfile(); rebuildMyChar(); photoPanel(); };
+  if ($('phDel')) $('phDel').onclick = () => { profile.photo = null; profile.look.face = 0; saveProfile(); net?.profile(myProfileMsg()); rebuildMyChar(); refreshMyAvatar(); toast('🗑️ ഫോട്ടോ കളഞ്ഞു'); photoPanel(); };
+}
+// players who joined before photos were asked for: a gentle reminder now and then (not for children)
+function photoNudge() {
+  if (profile.photo || isKid(profile)) return; const last = +localStorage.getItem('nv_photo_nudge') || 0; if (Date.now() - last < 3 * 864e5) return;
+  localStorage.setItem('nv_photo_nudge', Date.now()); setTimeout(() => { if (busyOverlay() || !$('panel').classList.contains('hidden') || me.room) return; photoPanel(); }, 9000);
 }
 const voices = [];
 const HEAR = 10; // metres: how far a voice carries

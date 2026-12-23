@@ -56,3 +56,11 @@ Groundwork is in: see docs/GULF_PLAN.md and js/regions.js. Players can already s
 
 ## കൂവൽ കോഴി (voice hen game)
 js/voicehen.js, opened only from the 🐔 button on the right side of the game screen (kept on its own so it can grow by itself). Your voice moves a nadan hen over paddy bunds, coconut-log bridges and a drifting vallam above the canal: talk to walk, shout to jump (louder is higher), keep shouting to flap. Crabs, screwpine thorns, swooping crows with a warning sign, falling coconuts, paddy grains to collect, three levels that unlock in turn, best time per level, coins. The mic sound is only measured on the phone (Web Audio), never sent anywhere. No mic: hold-to-walk and jump buttons. Optional selfie camera behind the course. Game sounds are muted while it is open so the mic doesn't hear them.
+
+## Profile photos
+- New players are asked for a photo from the gallery (or camera) on the join screen; a second press goes in without one.
+- Anyone can add or change it later: ☰ menu → 📷 എന്റെ ഫോട്ടോ, or tap your own avatar. First photo gives +50 coins. A gentle reminder shows every 3 days to players without one.
+- The photo is cropped to a circle in the phone, shrunk to a 160px JPEG (about 10 KB) and kept in the player's profile on the free Nostr relays. No Firebase Storage, no paid plan.
+- Shown on the name tag, character face (optional), profile, online list, friends and player cards.
+- Children (age set to child) keep their photo on their own phone only; others see a cartoon face.
+- Players can report a photo from a player's card; it disappears for them at once. The admin dashboard lists reported and new photos and can remove one for everyone (by photo, so a new proper photo from the same player shows again).

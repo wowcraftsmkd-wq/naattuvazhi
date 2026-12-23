@@ -107,6 +107,35 @@ export async function fetchOffers(town) {
   const out = []; for (const e of evs) { try { const o = JSON.parse(e.content); if (o && o.id && !o.del) out.push({ ...o, by: e.pubkey }); } catch { } }
   return out;
 }
+// ---------- profile photos: fetched for lists, reported by players, removed by the admin ----------
+// a short fingerprint of a photo, so a removed photo stays removed while a new one shows
+export function phash(s) { let h = 0x811c9dc5; s = String(s || ''); for (let i = 0; i < s.length; i += 7) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16) + ':' + s.length; }
+export async function fetchProfiles(pks) {
+  const out = new Map(); if (!pks.length) return out;
+  const evs = await query({ kinds: [K_DATA], authors: pks.slice(0, 100), '#d': ['naattuvazhi:profile'], limit: 200 }, 3500);
+  for (const e of newest(evs)) { if (out.has(e.pubkey) || !verifyEvent(e)) continue; try { const o = JSON.parse(e.content); out.set(e.pubkey, { n: String(o.n || '').slice(0, 20), home: String(o.home || ''), photo: typeof o.photo === 'string' && o.photo.startsWith('data:image/') && o.photo.length < 60000 ? o.photo : '' }); } catch { } }
+  return out;
+}
+// newest profiles, for the dashboard to look over
+export async function fetchRecentProfiles(n = 60) {
+  const evs = newest(await query({ kinds: [K_DATA], '#t': ['naattuvazhi-p1'], limit: n }, 5000)).filter(verifyEvent);
+  return evs.map(e => { try { const o = JSON.parse(e.content); return { pk: e.pubkey, at: e.created_at, n: String(o.n || '').slice(0, 20), home: String(o.home || ''), photo: typeof o.photo === 'string' && o.photo.startsWith('data:image/') ? o.photo : '' }; } catch { return null; } }).filter(p => p && p.photo);
+}
+export const reportPhoto = (acc, pk, info) => publish(acc, K_DATA, [['d', 'nv-prep:' + pk], ['t', 'nv-prep1'], ['p', pk]], JSON.stringify(info));
+export async function fetchPhotoReports() {
+  const evs = newest(await query({ kinds: [K_DATA], '#t': ['nv-prep1'], limit: 500 }, 5000)).filter(verifyEvent);
+  const by = new Map();
+  for (const e of evs) { const pk = (e.tags.find(t => t[0] === 'p') || [])[1]; if (!pk) continue; let o = {}; try { o = JSON.parse(e.content); } catch { } const r = by.get(pk) || { pk, n: '', hashes: new Set(), by: new Set(), at: 0 }; r.by.add(e.pubkey); if (o.h) r.hashes.add(String(o.h)); if (o.n) r.n = String(o.n).slice(0, 20); r.at = Math.max(r.at, e.created_at); by.set(pk, r); }
+  return [...by.values()].map(r => ({ ...r, count: r.by.size, hashes: [...r.hashes] })).sort((a, b) => b.count - a.count || b.at - a.at);
+}
+export const publishHidePhoto = (adminAcc, h, hide = true) => publish(adminAcc, K_DATA, [['d', 'nv-hidep:' + h], ['t', 'nv-hidep1']], JSON.stringify({ h, hide: !!hide }));
+export async function fetchHiddenPhotos(adminPk) {
+  if (!adminPk) return { hidden: new Set(), seen: new Set() };
+  const evs = newest((await query({ kinds: [K_DATA], authors: [adminPk], '#t': ['nv-hidep1'], limit: 1000 }, 4000)).filter(verifyEvent));
+  const hidden = new Set(), seen = new Set(); for (const e of evs) { try { const o = JSON.parse(e.content); seen.add(o.h); if (o.hide) hidden.add(o.h); } catch { } }
+  return { hidden, seen };
+}
+
 // offers the dashboard took down
 export const publishHide = (adminAcc, offerId) => publish(adminAcc, K_DATA, [['d', 'nv-hide:' + offerId], ['t', 'nv-hide1']], JSON.stringify({ offer: offerId }));
 export async function fetchHidden(adminPk) {

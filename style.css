@@ -484,3 +484,12 @@ body.inHen #hud, body.inHen #tags, body.inHen #chatBar, body.inHen #joyZone { vi
 #henCard .hFail { width: 64px; height: 64px; margin: 4px auto; border-radius: 50%; background: #e63946; color: #fff; font: 800 38px/64px system-ui, sans-serif; }
 #henHud .hMic b { position: relative; }
 #henHud .hMic b::after { content: ""; position: absolute; left: 42%; top: -3px; bottom: -3px; width: 2px; background: #fff; box-shadow: 0 0 3px rgba(0,0,0,.6); } /* past this line she jumps */
+
+/* profile photo: the join screen points to the photo, and the in-game photo panel */
+.avatarPick.want { animation: phWant 1s ease-in-out 3; box-shadow: 0 0 0 4px #ffc93c; }
+@keyframes phWant { 50% { transform: scale(1.08); } }
+#cAvatarHint { font-size: 12px; text-align: center; line-height: 1.2; }
+.phWrap { display: flex; justify-content: center; margin: 6px 0 8px; }
+.phWrap img, .phWrap canvas { width: 160px; height: 160px; border-radius: 50%; object-fit: cover; border: 3px solid #ffc93c; background: #222; touch-action: none; }
+#phZoom { width: 70%; display: block; margin: 0 auto 6px; }
+#hAvatar { cursor: pointer; }
