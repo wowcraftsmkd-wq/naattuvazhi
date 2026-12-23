@@ -493,3 +493,14 @@ body.inHen #hud, body.inHen #tags, body.inHen #chatBar, body.inHen #joyZone { vi
 .phWrap img, .phWrap canvas { width: 160px; height: 160px; border-radius: 50%; object-fit: cover; border: 3px solid #ffc93c; background: #222; touch-action: none; }
 #phZoom { width: 70%; display: block; margin: 0 auto 6px; }
 #hAvatar { cursor: pointer; }
+/* hen game: progress to the coop, record badge, celebrations */
+#henProg { position: absolute; top: calc(84px + env(safe-area-inset-top)); left: 14%; right: 14%; height: 6px; border-radius: 3px; background: rgba(255,255,255,.35); box-shadow: 0 1px 4px rgba(0,0,0,.25); pointer-events: none; }
+#henProg i { position: absolute; top: 50%; left: 0; transform: translate(-50%, -55%); font-style: normal; font-size: 18px; transition: left .1s linear; }
+#henProg b { position: absolute; right: -8px; top: 50%; transform: translate(50%, -55%); font-size: 16px; }
+#henWrap.rec #henTime { visibility: hidden; }
+#henWrap.rec #henHud .hMic::before { content: "● REC"; color: #ff5a64; font: 700 11px system-ui, sans-serif; margin-right: 4px; }
+#henCard .hRec { display: inline-block; margin: 0 auto 4px; padding: 6px 14px; border-radius: 999px; background: linear-gradient(90deg, #ffd23f, #ff8c42); color: #3a1a00; font-weight: 800; font-size: 18px; animation: hRecPop .6s ease-out; }
+@keyframes hRecPop { 0% { transform: scale(.4); } 70% { transform: scale(1.15); } 100% { transform: scale(1); } }
+#henCard .hTea { margin-top: 10px; padding: 10px; border-radius: 14px; background: #fff3e0; color: #5a3010; font-size: 14px; }
+#henCard .hTea button { margin-top: 6px; }
+#henCard #henSave { background: #e63946; }

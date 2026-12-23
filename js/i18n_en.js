@@ -1609,4 +1609,9 @@ export const EN = {
   "🗑️ ഫോട്ടോ കളഞ്ഞു": "🗑️ Photo removed",
   "🚩 ഈ ഫോട്ടോ മോശമാണ് • റിപ്പോർട്ട്": "🚩 Bad photo • report",
   "ഈ ഫോട്ടോ റിപ്പോർട്ട് ചെയ്യണോ? അഡ്മിൻ നോക്കി മാറ്റും.": "Report this photo? The admin will check and remove it.",
+  "കൊക്കരക്കോ!": "Cock-a-doodle-doo!",
+  "തൊണ്ട പോയോ? ഒരു ചുക്കുകാപ്പി കുടിച്ചിട്ട് വാ!": "Lost your voice? Have a chukku kaapi and come back!",
+  "ടച്ച് കൊണ്ട് തുടരാം": "Carry on with touch",
+  "വീഡിയോ സേവ് / ഷെയർ ചെയ്യാം": "Save / share the video",
+  "കളി വീഡിയോ ആയി റെക്കോർഡ് ചെയ്യാം": "Record the run as a video",
 };
