@@ -2241,7 +2241,7 @@ function updateEnvironment(dt) {
   for (const [m, a, b, basic] of W.nightMats) { if (basic) continue; m.emissive.set(a).lerp(new THREE.Color(b), night); }
   W.roadMats.forEach(m => m.roughness = 0.9 - raining * 0.55);
   W.waterMat.color.set(night > 0.5 ? '#123a4c' : town.palette.water);
-  renderer.toneMappingExposure = me.room ? 1.05 : 1.0 + night * 0.4; W.hillMat && W.hillMat.color.set(night > 0.5 ? '#2c4660' : '#557d58');
+  renderer.toneMappingExposure = me.room ? 1.05 : 1.0 + night * 0.65; W.hillMat && W.hillMat.color.set(night > 0.5 ? '#2c4660' : '#557d58');
   // rain drops near the camera
   if (!rainLines) { const n = isTouch ? 700 : 1600; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(n * 6), 3)); rainLines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: '#cfe3ff', transparent: true, opacity: 0.45 })); rainLines.frustumCulled = false; scene.add(rainLines); rainLines.userData.seed = Array.from({ length: n }, () => [Math.random() * 60 - 30, Math.random() * 30, Math.random() * 60 - 30]); }
   rainLines.visible = raining > 0.05; if (AC && rainGain) rainGain.gain.setTargetAtTime(raining * 0.12, AC.currentTime, 0.5);
