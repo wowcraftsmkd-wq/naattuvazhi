@@ -2395,7 +2395,7 @@ function fpsGuard(dt) {
 function camBlock(t, want) {
   const sx = t.x, sz = t.z, sy = 1.6; const dx = want.x - sx, dy = want.y - sy, dz = want.z - sz; const L = Math.hypot(dx, dy, dz); const n = Math.ceil(L / 0.6);
   if (W.nearTrees) { const h2 = dx * dx + dz * dz; let best = 1; // a yard palm between you and the camera: the camera steps in front of it
-    if (h2 > 0.01) for (const tr of W.nearTrees) { const f = ((tr[0] - sx) * dx + (tr[1] - sz) * dz) / h2; if (f <= 0.08 || f >= best) continue; const ex = sx + dx * f - tr[0], ez = sz + dz * f - tr[1]; if (ex * ex + ez * ez < (tr[2] + 0.45) ** 2) best = f; }
+    if (h2 > 0.01) for (const tr of W.nearTrees) { const f = ((tr[0] - sx) * dx + (tr[1] - sz) * dz) / h2; if (f * Math.sqrt(h2) < 3 || f >= best) continue; /* a palm right beside you never pulls the camera in onto your back */ const ex = sx + dx * f - tr[0], ez = sz + dz * f - tr[1]; if (ex * ex + ez * ez < (tr[2] + 0.45) ** 2) best = f; }
     if (best < 1) { const k = Math.max(0.15, best - 0.6 / Math.max(1, L)); want.set(sx + dx * k, sy + dy * k, sz + dz * k); } }
   for (let i = 2; i <= n; i++) {
     const f = i / n, x = sx + dx * f, y = sy + dy * f, z = sz + dz * f;
