@@ -64,3 +64,11 @@ js/voicehen.js, opened only from the 🐔 button on the right side of the game s
 - Shown on the name tag, character face (optional), profile, online list, friends and player cards.
 - Children (age set to child) keep their photo on their own phone only; others see a cartoon face.
 - Players can report a photo from a player's card; it disappears for them at once. The admin dashboard lists reported and new photos and can remove one for everyone (by photo, so a new proper photo from the same player shows again).
+
+## മണ്ണാർക്കാട് സെവൻസ് (Mannarkkad Sevens)
+- The 20 teams of the real 14th All India Sevens in Mannarkkad (names only; colours are the game's own). Data in js/sevens.js.
+- Pick your team (☰ menu → 🏆 മണ്ണാർക്കാട് സെവൻസ്, or at the Mannarkkad ground): that is also your one vote.
+- Team vote board at the ground with live counts; link that opens straight at the vote: `?town=mannarkkad&sevens=vote`.
+- Floodlight cup: quarter-final, semi-final, final (2:30 each) against other teams, penalties on a draw; coins; team points table (win 3, draw 1, cup +5) from every player's record (Nostr events nv-7vote1 / nv-7st1).
+- Sevens nights in matches: floodlights, bamboo galleries with a crowd, chenda, fireworks on goals, Malayalam commentary.
+- Mannarkkad town: floodlit stadium with gallery and entrance arch, Christmas stars on shopfronts, bunting over the main roads near the bus stand, sevens flex boards.

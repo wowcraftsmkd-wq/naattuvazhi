@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { lam, phong, G, grassTex, tileTex, forestTex, paverTex, skyMaterial, waterMaterial } from './gfx.js';
 import { buildCountryside } from './countryside.js';
 import { buildSpot } from './spots.js';
+import { TEAMS as SEVENS_TEAMS } from './sevens.js';
 
 const FONT = '"Anek Malayalam", "Noto Sans Malayalam", sans-serif';
 
@@ -489,12 +490,51 @@ float inR(vec2 p, vec4 r){ return step(r.x,p.x)*step(p.x,r.y)*step(r.z,p.y)*step
       // flag poles at the corners and the ground's own board facing the road
       for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const fx = x + rt[0] * a * gw / 2 + fw[0] * b * gd / 2, fz = z + rt[1] * a * gw / 2 + fw[1] * b * gd / 2; const fp = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.5), postM); fp.position.set(fx, 0.75, fz); scene.add(fp); const fl = new THREE.Mesh(new THREE.PlaneGeometry(0.45, 0.3), new THREE.MeshBasicMaterial({ color: '#ff3b30', side: THREE.DoubleSide })); fl.position.set(fx + 0.22, 1.35, fz); scene.add(fl); }
       const bx = x + fw[0] * (gd / 2 + 3.5), bz = z + fw[1] * (gd / 2 + 3.5);
-      const bt = boardTexture('FOOTBALL GROUND ⚽', 'ഫുട്ബോൾ ഗ്രൗണ്ട് • കളിക്കാൻ ടാപ്പ് ചെയ്യൂ', '#0a5c2e', '#ffffff');
+      const bt = town.id === 'mannarkkad' ? boardTexture('MANNARKKAD SEVENS 🏆', 'മണ്ണാർക്കാട് സെവൻസ് • കളിക്കാൻ ടാപ്പ് ചെയ്യൂ', '#0a5c2e', '#ffffff') : boardTexture('FOOTBALL GROUND ⚽', 'ഫുട്ബോൾ ഗ്രൗണ്ട് • കളിക്കാൻ ടാപ്പ് ചെയ്യൂ', '#0a5c2e', '#ffffff');
       const bb = twoSidedBoard(9, 2.2, bt, W.nightMats); bb.position.set(bx, 3.6, bz); bb.rotation.y = rot; scene.add(bb);
       for (const k of [-3.8, 3.8]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 3.6), lam({ color: '#666' })); p.position.set(bx + rt[0] * k, 1.8, bz + rt[1] * k); scene.add(p); }
       addCollider(bx, bz, 4.2, 0.3, -rot, 3);
       W.places.push({ id: 'ground', x, z, en: 'FOOTBALL GROUND', ml: 'ഫുട്ബോൾ ഗ്രൗണ്ട്', kind: 'ground', rot, w: gw, d: gd });
       W.sport.ground = { x, z, rot, w: gw, d: gd };
+      if (town.id === 'mannarkkad') { // മണ്ണാർക്കാട് സെവൻസ്: floodlight towers, a packed bamboo gallery, the entrance arch and the 20-team vote board
+        const at = (a, b) => [x + rt[0] * a + fw[0] * b, z + rt[1] * a + fw[1] * b];
+        const steel = lam({ color: '#8a9099' }), lampM = new THREE.MeshBasicMaterial({ color: '#fffbe6' });
+        const gc = document.createElement('canvas'); gc.width = gc.height = 128; { const g2 = gc.getContext('2d'); const gr = g2.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,250,225,1)'); gr.addColorStop(0.3, 'rgba(255,240,190,0.45)'); gr.addColorStop(1, 'rgba(255,240,190,0)'); g2.fillStyle = gr; g2.fillRect(0, 0, 128, 128); }
+        const glowM = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(gc), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.2 }); W.sevensGlow = glowM;
+        { const poolM = new THREE.MeshBasicMaterial({ map: glowM.map, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0, color: '#fff6d8' }); W.sevensPool = poolM; // the floodlights' pool of light on the grass at night
+          const pool = new THREE.Mesh(new THREE.PlaneGeometry(gw * 1.25, gd * 1.5), poolM); pool.rotation.x = -Math.PI / 2; pool.rotation.z = rot; pool.position.set(x, 0.09, z); scene.add(pool); }
+        for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const [px, pz] = at(a * (gw / 2 + 3), b * (gd / 2 + 4.6)); const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.34, 18, 8), steel); pole.position.set(px, 9, pz); pole.castShadow = true; scene.add(pole);
+          const head = new THREE.Group(); head.add(new THREE.Mesh(new THREE.BoxGeometry(4.2, 2.5, 0.3), steel)); for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) { const l = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.95), lampM); l.position.set(-1.3 + i * 1.3, -0.56 + j * 1.12, 0.17); head.add(l); }
+          head.position.set(px, 18.6, pz); head.lookAt(x, 0, z); scene.add(head); const sp = new THREE.Sprite(glowM); sp.scale.set(16, 16, 1); sp.position.set(px, 18.6, pz); scene.add(sp); addCollider(px, pz, 0.4, 0.4, 0, 18); }
+        // a bamboo-and-tin gallery behind the benches, full of fans in bright shirts
+        const GL = gw * 0.78, base = gd / 2 + 4.2, wood = lam({ color: '#a77c45' }), tin = lam({ color: '#8d99a3' });
+        for (let k = 0; k < 4; k++) { const [cx, cz] = at(0, -(base + k * 0.95)); const st = new THREE.Mesh(new THREE.BoxGeometry(GL, 0.55 + k * 0.55, 0.95), wood); st.position.set(cx, (0.55 + k * 0.55) / 2, cz); st.rotation.y = rot; st.receiveShadow = true; scene.add(st); }
+        for (const a of [-GL / 2, -GL / 6, GL / 6, GL / 2]) { const [cx, cz] = at(a, -(base + 3.6)); const p = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 5.2, 6), wood); p.position.set(cx, 2.6, cz); scene.add(p); }
+        { const [cx, cz] = at(0, -(base + 1.6)); const roof = new THREE.Mesh(new THREE.BoxGeometry(GL + 1, 0.08, 4.6), tin); roof.position.set(cx, 5.2, cz); roof.rotation.set(0, rot, 0); roof.rotateX(-0.12); scene.add(roof); }
+        { const [cx, cz] = at(0, -(base + 1.4)); addCollider(cx, cz, GL / 2, 2.1, -rot, 3); }
+        const fans = []; for (let k = 0; k < 4; k++) for (let a = -GL / 2 + 0.4; a < GL / 2 - 0.4; a += 0.62) if (Math.random() < 0.88) fans.push([a + (Math.random() - 0.5) * 0.2, k]);
+        const body = new THREE.InstancedMesh(new THREE.BoxGeometry(0.42, 0.62, 0.3), lam({ color: '#ffffff' }), fans.length), headI = new THREE.InstancedMesh(new THREE.SphereGeometry(0.15, 8, 6), lam({ color: '#6b4429' }), fans.length);
+        const SH = ['#f4d35e', '#ee964b', '#f95738', '#ffffff', '#4cc9f0', '#90be6d', '#b5179e', '#e63946', '#3a86ff', '#2ec4b6'].map(c => new THREE.Color(c)); const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot), V = new THREE.Vector3(), S1 = new THREE.Vector3(1, 1, 1);
+        fans.forEach(([a, k], i) => { const [cx, cz] = at(a, -(base + k * 0.95)); const y = 0.55 + k * 0.55; M4.compose(V.set(cx, y + 0.31, cz), Q, S1); body.setMatrixAt(i, M4); body.setColorAt(i, SH[i % SH.length]); M4.compose(V.set(cx, y + 0.78, cz), Q, S1); headI.setMatrixAt(i, M4); });
+        body.instanceMatrix.needsUpdate = true; if (body.instanceColor) body.instanceColor.needsUpdate = true; scene.add(body); scene.add(headI);
+        // the entrance arch on the road side
+        { const [ax, az] = at(-(gw / 2 - 5), gd / 2 + 6.5); const pil = lam({ color: '#d62828' }); for (const k of [-5.2, 5.2]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.7, 6, 0.7), pil); p.position.set(ax + rt[0] * k, 3, az + rt[1] * k); scene.add(p); addCollider(ax + rt[0] * k, az + rt[1] * k, 0.4, 0.4, -rot, 6); }
+          const at2 = boardTexture('MANNARKKAD SEVENS', 'മണ്ണാർക്കാട് സെവൻസ് • ജനുവരി 9', '#b3121b', '#ffffff', { style: 'band', band: '#ffd23f' }); const ab = twoSidedBoard(11, 2.4, at2, W.nightMats); ab.position.set(ax, 6.4, az); ab.rotation.y = rot; scene.add(ab);
+          for (let i = 0; i < 14; i++) { const fl = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.7), new THREE.MeshBasicMaterial({ color: ['#ffd23f', '#e63946', '#3a86ff', '#2ec4b6', '#ffffff'][i % 5], side: THREE.DoubleSide })); fl.position.set(ax + rt[0] * (-5.2 + i * 0.8), 4.9 - Math.sin(i / 13 * Math.PI) * 0.4, az + rt[1] * (-5.2 + i * 0.8)); fl.rotation.y = rot; scene.add(fl); } }
+        // the vote board: every team with its votes, redrawn whenever new counts come in
+        { const [vx, vz] = at(gw / 2 - 7, gd / 2 + 6.5); const vc = document.createElement('canvas'); vc.width = 1024; vc.height = 512; let vt = null;
+          const drawVotes = (cnt = {}) => { const g2 = vc.getContext('2d'); const bgd = g2.createLinearGradient(0, 0, 0, 512); bgd.addColorStop(0, '#0b1a3a'); bgd.addColorStop(1, '#13284f'); g2.fillStyle = bgd; g2.fillRect(0, 0, 1024, 512); g2.fillStyle = '#ffd23f'; g2.fillRect(0, 0, 1024, 70);
+            g2.fillStyle = '#13202b'; g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.font = `800 40px ${FONT}`; g2.fillText('🗳️ ഇഷ്ട ടീം വോട്ട് • VOTE YOUR TEAM', 512, 37);
+            const L = SEVENS_TEAMS.slice().sort((a, b) => (cnt[b.id] || 0) - (cnt[a.id] || 0)); const tot = Math.max(1, ...L.map(t => cnt[t.id] || 0)); g2.textAlign = 'left';
+            L.forEach((t, i) => { const col = i < 10 ? 0 : 1, row = i % 10, x0 = 24 + col * 500, y0 = 80 + row * 39; const n = cnt[t.id] || 0; g2.fillStyle = 'rgba(255,255,255,0.07)'; g2.fillRect(x0, y0, 476, 34); g2.fillStyle = t.c; g2.globalAlpha = 0.55; g2.fillRect(x0, y0, 476 * n / tot, 34); g2.globalAlpha = 1; g2.fillStyle = t.c; g2.fillRect(x0, y0, 8, 34);
+              g2.fillStyle = '#fff'; g2.font = `700 22px ${FONT}`; g2.fillText(`${i + 1}. ${t.s[0]}`, x0 + 18, y0 + 18); g2.textAlign = 'right'; g2.font = `800 23px ${FONT}`; g2.fillStyle = '#ffd23f'; g2.fillText(String(n), x0 + 466, y0 + 18); g2.textAlign = 'left'; });
+            g2.fillStyle = 'rgba(255,255,255,0.75)'; g2.font = `600 19px ${FONT}`; g2.textAlign = 'center'; g2.fillText('അടുത്ത് ചെന്ന് 🗳️ അമർത്തി വോട്ട് ചെയ്യൂ • ഒരാൾക്ക് ഒരു വോട്ട്', 512, 497); if (vt) vt.needsUpdate = true; };
+          drawVotes(); vt = new THREE.CanvasTexture(vc); vt.colorSpace = THREE.SRGBColorSpace; vt.anisotropy = 4; W.sevensBoard = drawVotes;
+          const vb = twoSidedBoard(10.4, 5.2, vt, W.nightMats); vb.position.set(vx, 4.4, vz); vb.rotation.y = rot; scene.add(vb);
+          for (const k of [-4.6, 4.6]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 1.9), lam({ color: '#555' })); p.position.set(vx + rt[0] * k, 0.95, vz + rt[1] * k); scene.add(p); }
+          addCollider(vx, vz, 5.2, 0.3, -rot, 8); W.sport.vote = { x: vx + fw[0] * 2.5, z: vz + fw[1] * 2.5 };
+          W.places.push({ id: 'voteboard', x: vx, z: vz, en: 'TEAM VOTE', ml: 'ടീം വോട്ട്', kind: 'board' }); }
+      }
     }
   }
   if (!town.spot) { // arts & sports club near the bus stand: an open-front shed with a carrom board and a club flag
@@ -867,6 +907,34 @@ float inR(vec2 p, vec4 r){ return step(r.x,p.x)*step(p.x,r.y)*step(r.z,p.y)*step
   sky.renderOrder = -1; scene.add(sky); W.sky = sky; W.skyU = skyU;
 
   W.spawn = [town.spawn[0] * S, town.spawn[1] * S, town.spawn[2]];
+  if (town.id === 'mannarkkad') { // the town in its season: Christmas stars on the shopfronts, bunting over the main roads near the stand, sevens flex boards
+    const bs = W.places.find(p => p.id === 'busstand') || { x: 0, z: 0 };
+    // star lanterns (nakshatram) hanging at shop fronts, lit at night
+    const starShape = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 0.2 : 0.48; const px = Math.cos(a) * r, py = Math.sin(a) * r; if (i) starShape.lineTo(px, py); else starShape.moveTo(px, py); }
+    const starG = new THREE.ExtrudeGeometry(starShape, { depth: 0.12, bevelEnabled: false }); starG.translate(0, 0, -0.06);
+    const SC = ['#ff3b3b', '#ffd23f', '#3ad7ff', '#ff7ad9', '#ffffff', '#7dff7a'].map(c => new THREE.MeshBasicMaterial({ color: c }));
+    const tailM = new THREE.MeshBasicMaterial({ color: '#fff2b0', side: THREE.DoubleSide }); W.stars = [];
+    W.shops.filter((s, i) => i % 2 === 0 && s.door).slice(0, 80).forEach((s, i) => { const ox = s.x - s.door[0], oz = s.z - s.door[1], L = Math.hypot(ox, oz) || 1; const st = new THREE.Group(); st.add(new THREE.Mesh(starG, SC[i % SC.length]));
+      for (const k of [-0.12, 0.12]) { const t = new THREE.Mesh(new THREE.PlaneGeometry(0.06, 0.7), tailM); t.position.set(k, -0.75, 0); st.add(t); }
+      st.position.set(s.door[0] + ox / L * 1.4, 3.1, s.door[1] + oz / L * 1.4); st.rotation.y = s.rot; st.scale.setScalar(1.8); scene.add(st); W.stars.push(st); });
+    // bunting strung across the main roads around the bus stand
+    const pos = [], col = [], rope = []; const BC = ['#e63946', '#ffd23f', '#2a9d8f', '#3a86ff', '#ffffff', '#f77f00'].map(c => new THREE.Color(c));
+    for (const r of W.roads) { if (!r.main || r.highway || !r.gpts) continue; let acc = 0, next = 10;
+      for (let i = 1; i < r.gpts.length; i++) { const [ax, az] = r.gpts[i - 1], [bx, bz] = r.gpts[i]; const sl = Math.hypot(bx - ax, bz - az); if (!sl) continue;
+        while (next <= acc + sl) { const t = (next - acc) / sl, cx = ax + (bx - ax) * t, cz = az + (bz - az) * t; next += 16; if (Math.hypot(cx - bs.x, cz - bs.z) > 140) continue;
+          const nx = -(bz - az) / sl, nz = (bx - ax) / sl, half = r.hw + 1.2, N = 14; let px = 0, pz = 0, py = 0;
+          for (let k = 0; k <= N; k++) { const u = k / N * 2 - 1, x = cx + nx * half * u, z = cz + nz * half * u, y = 5.6 - (1 - u * u) * 0.8; if (k) { rope.push(px, py, pz, x, y, z); const c = BC[k % BC.length]; const mx = (px + x) / 2, mz = (pz + z) / 2; pos.push(px, py, pz, x, y, z, mx, Math.min(py, y) - 0.45, mz); for (let q = 0; q < 3; q++) col.push(c.r, c.g, c.b); } px = x; py = y; pz = z; } }
+        acc += sl; } }
+    if (pos.length) { const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); bg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); scene.add(new THREE.Mesh(bg, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+      const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(rope, 3)); scene.add(new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: '#333333' }))); }
+    // sevens flex boards at the roadside near the stand, the way every tournament fills the town
+    const ft = boardTexture('MANNARKKAD SEVENS • JAN 9', 'മണ്ണാർക്കാട് സെവൻസ് • 20 ടീമുകൾ • ഗ്രൗണ്ടിൽ വോട്ട് ചെയ്യൂ', '#b3121b', '#ffffff', { style: 'band', band: '#ffd23f' }); let placed = 0;
+    for (const r of W.roads) { if (placed >= 5 || !r.main || r.highway || !r.gpts) continue; for (let i = 1; i < r.gpts.length && placed < 5; i += 3) { const [ax, az] = r.gpts[i - 1], [bx, bz] = r.gpts[i]; const sl = Math.hypot(bx - ax, bz - az); if (sl < 8) continue; const cx = (ax + bx) / 2, cz = (az + bz) / 2; const d = Math.hypot(cx - bs.x, cz - bs.z); if (d < 25 || d > 220) continue;
+        const nx = -(bz - az) / sl, nz = (bx - ax) / sl, fx = cx + nx * (r.hw + 2.6), fz = cz + nz * (r.hw + 2.6); if (W.shops.some(s => Math.hypot(s.x - fx, s.z - fz) < 5) || W.roadDist(fx, fz).d < 1.5) continue;
+        const th = Math.atan2(nx, nz); const b = twoSidedBoard(6, 1.6, ft, W.nightMats); b.position.set(fx, 3.4, fz); b.rotation.y = th; scene.add(b);
+        for (const k of [-2.6, 2.6]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 2.6), lam({ color: '#5a5a5a' })); p.position.set(fx + (bx - ax) / sl * k, 1.3, fz + (bz - az) / sl * k); scene.add(p); }
+        addCollider(fx, fz, 2.8, 0.25, -th, 4); placed++; } }
+  }
   W.paths = W.roads.filter(r => !r.highway).map(r => ({ id: r.id, main: r.main, lane: !!r.lane, hw: r.hw, pts: r.gpts, segs: r.segs, L: r.segs.reduce((a, s) => a + s.L, 0) }));
   return W;
 }

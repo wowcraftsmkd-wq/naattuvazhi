@@ -342,6 +342,7 @@ async function startGame(townId) {
   connectNet();
   Net.fetchRatings(town.id).then(r => ratings = r);
   loadHiddenPhotos(); setInterval(loadHiddenPhotos, 5 * 60e3); photoNudge();
+  if (town.id === 'mannarkkad') { const vb = () => Net.fetchVotes().then(v => W.sevensBoard?.(v.count)).catch(() => { }); setTimeout(vb, 4000); setInterval(vb, 3 * 60e3); }
   const fit = () => { renderer.setSize(innerWidth, innerHeight); POST?.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
   makeComposer(renderer, scene, camera).then(p => { POST = p; });
   addEventListener('resize', fit); addEventListener('orientationchange', () => setTimeout(fit, 300));
@@ -360,7 +361,7 @@ async function startGame(townId) {
   window.__nv.work = Work; window.__nv.photo = { panel: photoPanel, report: reportPhoto, ok: photoOk, setHidden: h => { HIDDENP = h; }, load: loadHiddenPhotos, pub: () => pubProfile(profile) }; window.__nv.hw = { tick: highwayTick, going: () => hwGoing }; window.__nv.view = { scene, camera, render: () => renderer.render(scene, camera) };
   setupNeighbours(); handleArrive();
   claimReferral(); setTimeout(() => checkRefs(false), 6000); setInterval(() => checkRefs(false), 300000);
-  if (town.spotOf) setTimeout(spotCard, 1400); handleEventLink(); handlePlayLink();
+  if (town.spotOf) setTimeout(spotCard, 1400); handleEventLink(); handlePlayLink(); if (params.get('sevens')) { const g = W.sport?.ground; if (g && town.id === 'mannarkkad') { const fw = [Math.sin(g.rot), Math.cos(g.rot)]; me.pos.set(g.x + fw[0] * (g.d / 2 + 6), 0, g.z + fw[1] * (g.d / 2 + 6)); collide(me.pos, 0.4); cam.yaw = Math.atan2(me.pos.x - g.x, me.pos.z - g.z); } setTimeout(() => openSevensPanel(params.get('sevens') === 'vote' ? 'vote' : ''), 1600); }
 }
 
 // ---------- my character ----------
@@ -1919,14 +1920,14 @@ function updateFx(dt) {
 function menuPanel() {
   const bag = Object.entries(Wallet.bag());
   openPanel(`<div class="meRow"><img class="avatar" src="${avatarOf(profile)}"><div class="grow"><div class="meName">${esc(profile.n)}</div><div class="muted">നാട്: ${esc(homeName(profile.home))} • ${Wallet.get()} കോയിൻ • ${+localStorage.getItem('nv_pts') || 0} പോയിന്റ് • 📤 ${+localStorage.getItem('nv_refcount') || 0} കൂട്ടുകാരെ കൊണ്ടുവന്നു</div></div></div>
-  <div class="list"><button id="mPhoto" class="hi"><span>📷 എന്റെ ഫോട്ടോ ${profile.photo ? 'മാറ്റാം' : 'ഇടാം'}</span><b>${profile.photo ? '🖼️' : '+50 🪙'}</b></button><button id="mLook"><span>എന്റെ രൂപം മാറ്റാം</span><b>🧍</b></button><button id="mSky"><span>മാപ്പ് (ആകാശത്ത് നിന്ന്)</span><b>🗺️</b></button><button id="mMine" class="hi"><span>➕ എന്റെ കട ചേർക്കാം</span><b>🏪</b></button><button id="mOwner"><span>🏪 എന്റെ കട • ഓഫർ ഇടാം</span><b>🏷️</b></button><button id="mDrive"><span>ഡ്രൈവിംഗ്: ${MODE_ML[driveMode]}</span><b>🚗</b></button><button id="mGfx"><span>ഗ്രാഫിക്സ്: ${({ low: 'കുറവ് (വേഗം)', med: 'ഇടത്തരം', high: 'കൂടിയത് (ഭംഗി)' })[GFX]}</span><b>🖼️</b></button><button id="mAb"><span>🌍 ഗൾഫിൽ നിന്നാണോ കളിക്കുന്നത്: ${gulfCountry(profile.ab) ? gulfCountry(profile.ab).flag + ' ' + gulfCountry(profile.ab).ml : 'അല്ല'}</span><b>✈️</b></button><button id="mPb"><span>പെയിന്റ്ബോൾ: ${pbOff() ? 'ഓഫ്' : 'ഓൺ'}</span><b>🎨</b></button><button id="mSlap"><span>തമാശ അടി: ${slapOff() ? 'ഓഫ് (ആർക്കും അടിക്കാൻ പറ്റില്ല)' : 'ഓൺ'}</span><b>${slapOff() ? '🚫' : '👋'}</b></button></div>
+  <div class="list"><button id="mSevens" class="hi"><span>🏆 മണ്ണാർക്കാട് സെവൻസ്</span><b>⚽</b></button><button id="mPhoto" class="hi"><span>📷 എന്റെ ഫോട്ടോ ${profile.photo ? 'മാറ്റാം' : 'ഇടാം'}</span><b>${profile.photo ? '🖼️' : '+50 🪙'}</b></button><button id="mLook"><span>എന്റെ രൂപം മാറ്റാം</span><b>🧍</b></button><button id="mSky"><span>മാപ്പ് (ആകാശത്ത് നിന്ന്)</span><b>🗺️</b></button><button id="mMine" class="hi"><span>➕ എന്റെ കട ചേർക്കാം</span><b>🏪</b></button><button id="mOwner"><span>🏪 എന്റെ കട • ഓഫർ ഇടാം</span><b>🏷️</b></button><button id="mDrive"><span>ഡ്രൈവിംഗ്: ${MODE_ML[driveMode]}</span><b>🚗</b></button><button id="mGfx"><span>ഗ്രാഫിക്സ്: ${({ low: 'കുറവ് (വേഗം)', med: 'ഇടത്തരം', high: 'കൂടിയത് (ഭംഗി)' })[GFX]}</span><b>🖼️</b></button><button id="mAb"><span>🌍 ഗൾഫിൽ നിന്നാണോ കളിക്കുന്നത്: ${gulfCountry(profile.ab) ? gulfCountry(profile.ab).flag + ' ' + gulfCountry(profile.ab).ml : 'അല്ല'}</span><b>✈️</b></button><button id="mPb"><span>പെയിന്റ്ബോൾ: ${pbOff() ? 'ഓഫ്' : 'ഓൺ'}</span><b>🎨</b></button><button id="mSlap"><span>തമാശ അടി: ${slapOff() ? 'ഓഫ് (ആർക്കും അടിക്കാൻ പറ്റില്ല)' : 'ഓൺ'}</span><b>${slapOff() ? '🚫' : '👋'}</b></button></div>
   <h3>ബാഗ്</h3><div class="muted">${bag.length ? bag.map(([k, n]) => esc(k) + ' ×' + n).join(' • ') : 'ഒന്നുമില്ല. കടകളിൽ കയറി വാങ്ങൂ.'}</div>
   <h3>അക്കൗണ്ട് കോഡ്</h3><div class="muted small">പുതിയ ഫോണിലേക്ക് മാറുമ്പോൾ ഈ കോഡ് വേണം. ആർക്കും കൊടുക്കരുത്.</div><div class="list"><button id="mCode"><span>കോഡ് കോപ്പി ചെയ്യാം</span><b>🔑</b></button></div>
   <h3>സഹായം</h3><div class="muted small">നടക്കാൻ: ഇടത് വട്ടം / WASD • ക്യാമറ: സ്ക്രീൻ വലിക്കൂ • സൂം ഔട്ട് ചെയ്താൽ എല്ലാവരെയും കാണാം • 🚗 വണ്ടി (E) • വണ്ടിയിൽ: സ്റ്റിയറിംഗ് വിരൽ കൊണ്ട് തിരിക്കൂ, വലത് പെഡൽ ഓടാൻ • 👁 ഡ്രൈവർ കാഴ്ച (C) • 📯 ഹോൺ (H) • 🎤 സംസാരിക്കാൻ അമർത്തിപ്പിടിക്കൂ (V) • 💬 ചാറ്റ് (T) • 🏁 റേസ് (R) • 🗺️ മാപ്പ് (M)</div>
   <h3>🌐 ഭാഷ / Language</h3><div class="langSw" data-notr><button data-lang="ml" class="${LANG === 'ml' ? 'on' : ''}">മലയാളം</button><button data-lang="en" class="${LANG === 'en' ? 'on' : ''}">English</button></div>
   <div class="list" style="margin-top:12px"><button id="mHome"><span>ഹോം സ്ക്രീനിലേക്ക്</span><b>🏠</b></button></div>`);
   $('mLook').onclick = () => { location.href = location.pathname; };
-  $('mPhoto').onclick = photoPanel;
+  $('mPhoto').onclick = photoPanel; $('mSevens').onclick = () => openSevensPanel();
   $('mSky').onclick = () => enterSky(); $('mMine').onclick = () => myShopHere(); $('mOwner').onclick = () => ownerPanel(); $('mDrive').onclick = () => { nextDriveMode(); menuPanel(); }; $('mGfx').onclick = () => { const L = ['low', 'med', 'high']; const nx = L[(L.indexOf(GFX) + 1) % 3]; localStorage.setItem('nv_gfx', nx); toast('🖼️ ' + ({ low: 'കുറവ്', med: 'ഇടത്തരം', high: 'കൂടിയത്' })[nx] + '…'); setTimeout(() => { location.href = location.pathname + '?town=' + town.id + '&go=1'; }, 600); };
   $('mPb').onclick = () => { localStorage.setItem('nv_nopb', pbOff() ? '0' : '1'); toast(pbOff() ? '🎨 പെയിന്റ്ബോൾ ഓഫ്' : '🎨 പെയിന്റ്ബോൾ ഓൺ'); $('bPaint').classList.toggle('hidden', pbOff()); menuPanel(); };
   $('mAb').onclick = () => { const L = ['', ...GULF.map(c => c.id)]; profile.ab = L[(L.indexOf(profile.ab || '') + 1) % L.length]; saveProfileLocal(); const c = gulfCountry(profile.ab);
@@ -2205,7 +2206,7 @@ function updateEnvironment(dt) {
   raining += (rainVote - raining) * Math.min(1, dt * 0.15); // rain only when most players in the town want it
   updateRiverSound();
   updateNightSound(dt);
-  W.uNight.value = night;
+  W.uNight.value = night; if (W.stars) { const t = performance.now() / 1000; for (let i = 0; i < W.stars.length; i++) W.stars[i].rotation.z = Math.sin(t * 1.3 + i) * 0.09; } if (W.sevensGlow) { W.sevensGlow.opacity = 0.05 + night * 0.6; W.sevensPool.opacity = night * 0.5; }
   const p = me.veh ? me.veh.mesh.position : me.pos;
   sun.position.set(p.x + Math.cos(ang) * 120, Math.max(8, sunUp * 160), p.z + 60); sun.target.position.copy(p);
   sun.intensity = (1 - night) * 2.4 * (1 - raining * 0.5) + 0.05; sun.color.setHSL(0.1, 0.6, 0.5 + 0.35 * clamp(sunUp * 2, 0, 1));
@@ -2409,6 +2410,16 @@ async function openHen() {
       sound: on => { if (MASTER) MASTER.gain.value = on ? 0.7 : 0; }, onClose: () => { henOpen = false; updateCoins(); } });
   } catch (e) { henOpen = false; toast('🐔 തുറക്കാൻ പറ്റിയില്ല. ഒന്നുകൂടി നോക്കൂ'); }
 }
+// 🏆 മണ്ണാർക്കാട് സെവൻസ്: the team you play for (your vote), the floodlight cup and the points table
+async function openSevensPanel(view) {
+  if (busyOverlay()) return; if (me.veh) exitVehicle();
+  try { const M = await import('./sevens.js');
+    const shops = W.shops.filter(s => s.real && s.en && s.en.length < 22).map(s => s.en).sort(() => Math.random() - 0.5).slice(0, 8);
+    M.openSevens({ acc: ACC, profile, toast, openPanel, closePanel, town, adBoards: shops, view, voteUrl: GAME_URL + '?town=mannarkkad&sevens=vote', onVote: v => { if (v) W.sevensBoard?.(v.count); }, gameUrl: GAME_URL,
+      onCoins: c => { Wallet.add(c, 'sevens'); addPoints(c >= 100 ? 10 : 4); updateCoins(); toast(`+${c} കോയിൻ ബാങ്കിലേക്ക്`); },
+      onCup: () => { sfx.win?.(); addPoints(25); }, onClose: () => updateCoins(), playFriendly: () => playArena('football') });
+  } catch (e) { console.warn(e); toast('🏆 തുറക്കാൻ പറ്റിയില്ല. ഒന്നുകൂടി നോക്കൂ'); }
+}
 function playArena(game) {
   if (busyOverlay()) return; if (me.veh) exitVehicle(); closePanel();
   const shops = W.shops.filter(s => s.real && s.en && s.en.length < 22).map(s => s.en); for (let i = shops.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [shops[i], shops[j]] = [shops[j], shops[i]]; }
@@ -2511,12 +2522,13 @@ function updatePrompt() {
     const stand = W.places.find(pl => (pl.id === 'busstand' || pl.id === 'ksrtc') && Math.hypot(pl.x - me.pos.x, pl.z - me.pos.z) < 16);
     const sp = W.sport || {}; const at = (sp.atms || []).some(a => Math.hypot(a.x - me.pos.x, a.z - me.pos.z) < 3.2);
     const cl = sp.club && Math.hypot(sp.club.x - me.pos.x, sp.club.z - me.pos.z) < 6.5;
-    const gr = sp.ground && inGround(me.pos, 6);
+    const gr = sp.ground && inGround(me.pos, 6); const vb = sp.vote && Math.hypot(me.pos.x - sp.vote.x, me.pos.z - sp.vote.z) < 6;
     const wkp = Work?.prompt();
     if (wkp) show = wkp;
     else if (at) show = ['🏧 ATM', useATM];
     else if (cl) show = ['🎯 ക്യാരംസ്', () => playArena('carrom')];
-    else if (gr) show = ['⚽ ഫുട്ബോൾ', () => playArena('football')];
+    else if (vb) show = ['🗳️ ടീം വോട്ട്', () => openSevensPanel('vote')];
+    else if (gr) show = town.id === 'mannarkkad' ? ['🏆 സെവൻസ്', () => openSevensPanel()] : ['⚽ ഫുട്ബോൾ', () => playArena('football')];
     else if (best) show = [CATS[catOf(best)].room ? `🚪 ${best.ml}` : `🏪 ${best.ml}`, () => CATS[catOf(best)].room ? enterShop(best) : shopPanel(best)];
     else if (stand) show = ['🎫 ബസ് ടിക്കറ്റ്', busPanel];
     else if (v) show = [`${({auto:'🛺',car:'🚗',bike:'🏍️',jeep:'🚙',bus:'🚌'})[v.type] || '🚗'} കയറാം`, () => enterVehicle(v)];

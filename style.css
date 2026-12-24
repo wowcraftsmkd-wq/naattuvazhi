@@ -504,3 +504,34 @@ body.inHen #hud, body.inHen #tags, body.inHen #chatBar, body.inHen #joyZone { vi
 #henCard .hTea { margin-top: 10px; padding: 10px; border-radius: 14px; background: #fff3e0; color: #5a3010; font-size: 14px; }
 #henCard .hTea button { margin-top: 6px; }
 #henCard #henSave { background: #e63946; }
+
+/* ===== മണ്ണാർക്കാട് സെവൻസ് ===== */
+.svHead { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; } .svHead h2 { margin: 0; }
+.svTro { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; font-size: 30px; background: radial-gradient(circle at 30% 30%, #ffe27a, #d99a07); box-shadow: 0 4px 14px rgba(217,154,7,.45); flex: none; }
+.svMy { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 16px; background: linear-gradient(120deg, var(--c), var(--c2)); color: #fff; margin: 8px 0; }
+.svMy .grow { display: flex; flex-direction: column; } .svMy small { color: rgba(255,255,255,.85) !important; } .svMy .svJ { font-size: 26px; }
+.svMy button { flex: none; width: auto; padding: 8px 12px; border-radius: 12px; border: 0; background: rgba(255,255,255,.2); color: #fff; font: 600 14px "Anek Malayalam", sans-serif; }
+.svTable { display: flex; flex-direction: column; gap: 3px; margin: 6px 0; }
+.svTable > div { display: grid; grid-template-columns: 26px 12px 1fr auto 60px; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 10px; background: rgba(127,127,127,.08); font-size: 14px; }
+.svTable > div.me { outline: 2px solid #ffc93c; } .svTable i { font-style: normal; opacity: .7; text-align: right; } .svTable s { width: 12px; height: 12px; border-radius: 3px; display: block; } .svTable small { opacity: .75; text-align: right; }
+.svPick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.svPick button { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 10px 10px 26px; border-radius: 14px; border: 2px solid transparent; background: rgba(127,127,127,.1); color: inherit; text-align: left; font: 600 14px/1.25 "Anek Malayalam", "Anek Latin", sans-serif; }
+.svPick button s { position: absolute; left: 8px; top: 10px; bottom: 10px; width: 8px; border-radius: 4px; background: linear-gradient(var(--c), var(--c2)); }
+.svPick button small { font-size: 11px; opacity: .7; font-weight: 500; } .svPick button em { font-style: normal; font-size: 12px; opacity: .8; }
+.svPick button.on { border-color: #ffc93c; background: rgba(255,201,60,.15); }
+.svCard .svBig { font-size: 54px; line-height: 1; } .svVs { display: flex; flex-direction: column; gap: 4px; align-items: center; margin: 10px 0; }
+.svVs span { padding: 8px 14px; border-radius: 12px; background: var(--c); color: #fff; font-weight: 700; } .svVs i { font-style: normal; opacity: .7; }
+.svBr { display: flex; gap: 6px; justify-content: center; margin: 10px 0; flex-wrap: wrap; } .svBr > div { padding: 6px 8px; border-radius: 10px; background: rgba(127,127,127,.12); font-size: 12px; display: flex; flex-direction: column; align-items: center; }
+.svBr > div.done { background: rgba(60,180,90,.2); } .svBr > div.now { outline: 2px solid #ffc93c; }
+.svChamp { background: radial-gradient(circle at 50% 0%, #fff6cf, #fff 60%) !important; }
+#arComm { position: absolute; left: 50%; bottom: calc(132px + env(safe-area-inset-bottom)); transform: translateX(-50%); max-width: 86vw; padding: 7px 14px; border-radius: 14px; background: rgba(0,0,0,.62); color: #ffe9a8; font: 600 14px/1.35 "Anek Malayalam", sans-serif; text-align: center; pointer-events: none; opacity: 0; }
+#arComm.on { animation: commIn 5s ease forwards; } @keyframes commIn { 0% { opacity: 0; transform: translate(-50%, 8px); } 8%, 80% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; } }
+.penDots { position: absolute; top: calc(52px + env(safe-area-inset-top)); left: 0; right: 0; text-align: center; color: #fff; font-size: 14px; display: flex; flex-direction: column; gap: 2px; pointer-events: none; text-shadow: 0 1px 3px #000; }
+.penMsg { position: absolute; left: 0; right: 0; top: 64%; text-align: center; color: #fff; font: 700 18px "Anek Malayalam", sans-serif; text-shadow: 0 2px 6px #000; pointer-events: none; }
+.penBtns { position: absolute; left: 50%; bottom: calc(28px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: grid; grid-template-columns: repeat(3, 64px); gap: 10px; }
+.penBtns button { height: 56px; border-radius: 16px; border: 0; background: rgba(255,255,255,.92); font-size: 26px; }
+.svVotes { display: flex; flex-direction: column; gap: 5px; margin: 8px 0; }
+.svVotes button { position: relative; overflow: hidden; display: grid; grid-template-columns: 24px 1fr auto; gap: 8px; align-items: center; padding: 9px 10px; border-radius: 12px; border: 2px solid transparent; background: rgba(127,127,127,.1); color: inherit; text-align: left; font: 600 14px/1.25 "Anek Malayalam", "Anek Latin", sans-serif; }
+.svVotes button::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: var(--p); background: var(--c); opacity: .22; }
+.svVotes button > * { position: relative; } .svVotes i { font-style: normal; opacity: .7; } .svVotes span { display: flex; flex-direction: column; } .svVotes small { font-size: 11px; opacity: .7; font-weight: 500; } .svVotes em { font-style: normal; font-weight: 800; }
+.svVotes button.on { border-color: #ffc93c; }

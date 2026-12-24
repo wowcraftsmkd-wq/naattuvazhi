@@ -136,6 +136,22 @@ export async function fetchHiddenPhotos(adminPk) {
   return { hidden, seen };
 }
 
+// ---- the sevens: one favourite team per player (the vote), and each player's cup record ----
+export const saveVote = (acc, v) => publish(acc, K_DATA, [['d', 'nv-7vote'], ['t', 'nv-7vote1']], JSON.stringify(v));
+export async function fetchVotes() {
+  const evs = await query({ kinds: [K_DATA], '#t': ['nv-7vote1'], limit: 5000 }, 4500); const last = new Map();
+  for (const e of evs) { const o = last.get(e.pubkey); if (!o || e.created_at > o.created_at) last.set(e.pubkey, e); }
+  const count = {}; const mine = {}; for (const [pk, e] of last) { try { const v = JSON.parse(e.content); if (v && typeof v.team === 'string' && v.team.length < 24) { count[v.team] = (count[v.team] || 0) + 1; mine[pk] = v.team; } } catch { } }
+  return { count, voters: last.size, byPk: mine };
+}
+export const saveSevensStats = (acc, s) => publish(acc, K_DATA, [['d', 'nv-7st'], ['t', 'nv-7st1']], JSON.stringify(s));
+export async function fetchSevensStats() {
+  const evs = await query({ kinds: [K_DATA], '#t': ['nv-7st1'], limit: 3000 }, 4500); const last = new Map();
+  for (const e of evs) { const o = last.get(e.pubkey); if (!o || e.created_at > o.created_at) last.set(e.pubkey, e); }
+  const out = []; for (const [pk, e] of last) { try { const v = JSON.parse(e.content); if (v && typeof v.team === 'string') out.push({ pk, n: String(v.n || '').slice(0, 24), team: v.team, town: String(v.town || '').slice(0, 24), w: v.w | 0, d: v.d | 0, l: v.l | 0, gf: v.gf | 0, cups: v.cups | 0 }); } catch { } }
+  return out;
+}
+
 // offers the dashboard took down
 export const publishHide = (adminAcc, offerId) => publish(adminAcc, K_DATA, [['d', 'nv-hide:' + offerId], ['t', 'nv-hide1']], JSON.stringify({ offer: offerId }));
 export async function fetchHidden(adminPk) {

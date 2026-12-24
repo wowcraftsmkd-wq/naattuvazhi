@@ -137,16 +137,16 @@ const COMM_GOAL = ['ഗോൾ!!! എന്തൊരു ഷോട്ട്!', '�
 const COMM_MISS = ['അയ്യോ! തലനാരിഴയ്ക്ക് പുറത്ത്!', 'കീപ്പറുടെ കിടിലൻ സേവ്!', 'പോസ്റ്റിൽ തട്ടി!'];
 
 function football(m) {
-  const P = PITCH[m.mode] || PITCH[7], N = m.mode, HL = P.L / 2, HW = P.W / 2, GH = P.g / 2;
-  const cv = $('arCv'), g = cv.getContext('2d'); const hud = $('arHud');
+  const P = PITCH[m.mode] || PITCH[7], N = m.mode, HL = P.L / 2, HW = P.W / 2, GH = P.g / 2; const TM = m.teams || TEAM, SV = !!m.sevens, BK = m.botK || 1;
+  const cv = $('arCv'), g = cv.getContext('2d'); const hud = $('arHud'); const atmo = SV ? makeAtmo(m, () => TM) : null;
   // players: humans alternate teams in lobby order, computer players fill the rest
   const pl = [];
   for (let t = 0; t < 2; t++) for (let i = 0; i < N; i++) pl.push({ team: t, slot: i, pid: null, n: '', bot: true, x: 0, y: 0, vx: 0, vy: 0, fx: t ? -1 : 1, fy: 0, num: i === 0 ? 1 : i + 1, cd: 0, em: null });
-  m.ps.forEach((p, k) => { const t = k % 2, i = Math.floor(k / 2); const slot = i === 0 ? (N > 1 ? 1 : 0) : i === 1 && N > 1 ? 0 : i; // humans play outfield first, keeper last
+  const cnt = [0, 0]; m.ps.forEach((p, k) => { const t = p.t === 0 || p.t === 1 ? p.t : k % 2, i = cnt[t]++; const slot = i === 0 ? (N > 1 ? 1 : 0) : i === 1 && N > 1 ? 0 : i; // humans play outfield first, keeper last
     const q = pl.find(o => o.team === t && o.slot === slot && o.bot) || pl.find(o => o.team === t && o.bot); if (q) { q.bot = false; q.pid = p.pid; q.n = p.n; } });
   const meI = pl.findIndex(p => p.pid === m.me.pid); const ME = pl[meI];
   const ball = { x: 0, y: 0, vx: 0, vy: 0, own: -1, last: -1, spin: 0 };
-  const st = { a: 0, b: 0, t: m.mode === 11 ? 300 : 240, ph: 'ko', phT: 3, ev: 0, evTxt: '', over: false };
+  const st = { a: 0, b: 0, t: m.dur || (m.mode === 11 ? 300 : 240), ph: 'ko', phT: 3, ev: 0, evTxt: '', over: false };
   const formPos = (p, bx = 0) => { const f = FORM[N][p.slot] || [0.5, 0]; const side = p.team ? 1 : -1; // team 0 defends -x
     let x = side * (HL - f[0] * HL); if (p.slot !== 0) x += (bx - x) * 0.3; return { x: clamp(x, -HL + 1, HL - 1), y: f[1] * HW * 0.8 }; };
   const resetKO = () => { for (const p of pl) { const f = formPos(p); p.x = f.x * (p.slot === 0 ? 1 : 0.92); p.y = f.y; if (Math.sign(p.x) === 0) p.x = p.team ? 2 : -2; if (p.team === 0) p.x = Math.min(p.x, -1.2); else p.x = Math.max(p.x, 1.2); p.vx = p.vy = 0; } ball.x = ball.y = ball.vx = ball.vy = 0; ball.own = -1; st.ph = 'ko'; st.phT = 2.5; };
@@ -157,11 +157,11 @@ function football(m) {
   const kd = e => { if (e.repeat) return; keys.add(e.code); if (e.code === 'KeyJ') doPass(); if (e.code === 'KeyK' || e.code === 'Space') inp.shootHeld = true; };
   const ku = e => { keys.delete(e.code); if ((e.code === 'KeyK' || e.code === 'Space') && inp.shootHeld) { inp.shootHeld = false; doShoot(); } };
   addEventListener('keydown', kd); addEventListener('keyup', ku);
-  hud.innerHTML = `<div class="arTop"><span class="tA">${TEAM[0].ml} <b id="fA">0</b></span><span id="fT">4:00</span><span class="tB"><b id="fB">0</b> ${TEAM[1].ml}</span></div>
+  hud.innerHTML = `<div class="arTop"><span class="tA">${TM[0].ml} <b id="fA">0</b></span><span id="fT">4:00</span><span class="tB"><b id="fB">0</b> ${TM[1].ml}</span></div>
     <button id="fExit" class="arX">✕</button><div class="arEm">${EMOJI.map(e => `<button data-e="${e}">${e}</button>`).join('')}</div>
-    <div id="fStick" class="arStick"><i></i></div>
+    <div id="fStick" class="arStick"><i></i></div>${SV ? '<div id="arComm"></div>' : ''}
     <div class="arBtns"><button id="fPass">പാസ്</button><button id="fShoot" class="big">ഷൂട്ട്</button></div>
-    <div class="arHint muted small">${ME ? `നിങ്ങൾ <b style="color:${TEAM[ME.team].c}">${TEAM[ME.team].ml}</b> ടീമിൽ, ${ME.slot === 0 ? 'ഗോളി' : 'നമ്പർ ' + ME.num}. ഇടത്ത് വലിച്ച് ഓടാം, ഫുൾ വലിച്ചാൽ സ്പ്രിന്റ്.` : ''}</div>`;
+    <div class="arHint muted small">${ME ? `നിങ്ങൾ <b style="color:${TM[ME.team].c}">${TM[ME.team].ml}</b> ടീമിൽ, ${ME.slot === 0 ? 'ഗോളി' : 'നമ്പർ ' + ME.num}. ഇടത്ത് വലിച്ച് ഓടാം, ഫുൾ വലിച്ചാൽ സ്പ്രിന്റ്.` : ''}</div>`;
   // stick
   const stick = $('fStick'), knob = stick.querySelector('i'); let sid = null, so = null;
   const sDown = e => { sid = e.pointerId; so = { x: e.clientX, y: e.clientY }; stick.style.left = (e.clientX - 60) + 'px'; stick.style.top = (e.clientY - 60) + 'px'; stick.classList.add('on'); e.preventDefault(); };
@@ -212,13 +212,13 @@ function football(m) {
     const side = p.team ? 1 : -1, gx = side * HL, oppG = -gx; const nearestMate = (() => { let b = null, bd = 1e9; for (const q of pl) if (q.team === p.team && q.slot !== 0) { const d = Math.hypot(q.x - ball.x, q.y - ball.y); if (d < bd) { bd = d; b = q; } } return b; })();
     if (ball.own === i) { // with the ball
       const toG = Math.hypot(oppG - p.x, 0 - p.y);
-      if (toG < Math.min(24, HL * 0.55) && Math.random() < dt * 2.5) { kickBall(i, oppG - p.x, rnd(-GH * 0.85, GH * 0.85) - p.y, rnd(19, 29), true); return; }
+      if (toG < Math.min(24, HL * 0.55) && Math.random() < dt * 2.5 * (p.team ? BK : 1)) { kickBall(i, oppG - p.x, rnd(-GH * 0.85, GH * 0.85) - p.y, rnd(19, 29), true); return; }
       const press = pl.some(q => q.team !== p.team && Math.hypot(q.x - p.x, q.y - p.y) < 2.4);
       if ((press && Math.random() < dt * 3) || Math.random() < dt * 0.35 || p.slot === 0) { let best = null, bs = -1e9; for (const q of pl) { if (q === p || q.team !== p.team) continue; const fwd = (q.x - p.x) * -side, d = Math.hypot(q.x - p.x, q.y - p.y); const open = Math.min(...pl.filter(o => o.team !== p.team).map(o => Math.hypot(o.x - q.x, o.y - q.y))); const s = fwd * 0.5 + open * 1.2 - d * 0.15; if (s > bs && d > 4) { bs = s; best = q; } } if (best) { const d = Math.hypot(best.x - p.x, best.y - p.y); kickBall(i, best.x + best.vx * 0.4 - p.x, best.y + best.vy * 0.4 - p.y, clamp(8 + d * 0.75, 10, 24), true); return; } }
-      moveToward(p, oppG, clamp(p.y * 0.7, -HW * 0.6, HW * 0.6), 5.6, dt); return;
+      moveToward(p, oppG, clamp(p.y * 0.7, -HW * 0.6, HW * 0.6), 5.6 * (p.team ? BK : 1), dt); return;
     }
     if (p.slot === 0) { const ty = clamp(ball.y * 0.55, -GH * 0.9, GH * 0.9); const danger = Math.hypot(ball.x - gx, ball.y) < 10; moveToward(p, danger ? ball.x : gx - side * 1.2, danger ? ball.y : ty, danger ? 7 : 5, dt); return; }
-    if (p === nearestMate) { moveToward(p, ball.x + ball.vx * 0.35, ball.y + ball.vy * 0.35, 6.2, dt); return; }
+    if (p === nearestMate) { moveToward(p, ball.x + ball.vx * 0.35, ball.y + ball.vy * 0.35, 6.2 * (p.team ? BK : 1), dt); return; }
     const f = formPos(p, ball.x); moveToward(p, f.x, f.y + (ball.y - f.y) * 0.25, 4.8, dt);
   }
   function step(dt) {
@@ -261,7 +261,7 @@ function football(m) {
       // a human client picks up a loose ball at their feet right away (the host agrees a moment later)
       if (!host && ME && ball.own < 0 && ME.cd <= 0 && nearBall(ME, 0.95) && Math.hypot(ball.vx, ball.vy) < 15) { ball.own = meI; ball.last = meI; }
     }
-    ball.spin += Math.hypot(ball.vx, ball.vy) * dt;
+    ball.spin += Math.hypot(ball.vx, ball.vy) * dt; if (SV) atmo.tick(dt, st, ball, HL);
     if (host) {
       if (st.ph === 'play') { st.t -= dt; if (st.t <= 0) { st.t = 0; st.ph = 'end'; S.whistle(true); finish(); } }
       else if (st.ph === 'ko' || st.ph === 'goal') { st.phT -= dt; if (st.phT <= 0) { if (st.ph === 'goal') resetKO(); else { st.ph = 'play'; S.whistle(); } } }
@@ -271,7 +271,8 @@ function football(m) {
   function emit(type, extra = '') { evSeq = (evSeq + 1) % 1e6; st.ev = net.host() + ':' + evSeq; onEvent(type, extra); lastEv = { t: type, x: extra }; }
   let lastEv = { t: '', x: '' };
   function onEvent(type, extra) {
-    if (type === 'goal') { const [t, who] = String(extra).split('|'); const mine = ME && +t === ME.team; banner(`<div class="big">ഗോൾ!</div><div>${esc(who)} • ${TEAM[+t]?.ml || ''}</div><div class="small">${pick(COMM_GOAL)}</div>`, 2800); S.cheer(); S.whistle(); if (mine) navigator.vibrate?.(80); }
+    if (SV) atmo.event(type, extra);
+    if (type === 'goal') { const [t, who] = String(extra).split('|'); const mine = ME && +t === ME.team; banner(`<div class="big">ഗോൾ!</div><div>${esc(who)} • ${TM[+t]?.ml || ''}</div><div class="small">${pick(COMM_GOAL)}</div>`, 2800); S.cheer(); S.whistle(); if (mine) navigator.vibrate?.(80); }
     else if (type === 'save' || type === 'miss') { banner(`<div>${pick(COMM_MISS)}</div>`, 1400); S.ooh(); }
   }
   // network ticks
@@ -287,16 +288,16 @@ function football(m) {
     const vw = view.portrait ? 26 : 38; view.scale = (view.portrait ? w : w) / vw;
     const focus = ME || { x: ball.x, y: ball.y }; const fx = clamp(focus.x * 0.6 + ball.x * 0.4, -HL - 2, HL + 2), fy = clamp(focus.y * 0.6 + ball.y * 0.4, -HW - 2, HW + 2);
     view.cx += (fx - view.cx) * 0.12; view.cy += (fy - view.cy) * 0.12;
-    g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#1f4d22'; g.fillRect(0, 0, w, h);
+    g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = SV ? '#081009' : '#1f4d22'; g.fillRect(0, 0, w, h);
     g.translate(w / 2, h / 2);
     if (view.portrait) g.rotate(ME && ME.team === 1 ? Math.PI / 2 : -Math.PI / 2);
     g.scale(view.scale, view.scale); g.translate(-view.cx, -view.cy);
     // stands and boards
-    g.fillStyle = '#3b3b3b'; g.fillRect(-HL - 8, -HW - 8, P.L + 16, P.W + 16);
+    if (SV) atmo.stands(g, HL, HW, P); else { g.fillStyle = '#3b3b3b'; g.fillRect(-HL - 8, -HW - 8, P.L + 16, P.W + 16); }
     g.fillStyle = '#2e7d32'; g.fillRect(-HL - 4, -HW - 4, P.L + 8, P.W + 8);
     for (let i = 0; i < 12; i++) { g.fillStyle = i % 2 ? '#3a8f3e' : '#33873a'; g.fillRect(-HL + i * P.L / 12, -HW, P.L / 12, P.W); }
     // ad boards with real town shop names (and Creator Kerala) along both touchlines
-    const ads = ['CREATOR KERALA', ...shops];
+    const ads = SV ? ['MANNARKKAD SEVENS', 'CREATOR KERALA', ...shops] : ['CREATOR KERALA', ...shops];
     g.font = '700 1.1px "Anek Malayalam", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     for (let side of [-1, 1]) for (let i = 0; i < Math.ceil(P.L / 9); i++) { const x = -HL + 4.5 + i * 9; if (x > HL) break; const a = ads[(i + (side > 0 ? 3 : 0)) % ads.length]; g.fillStyle = i % 2 ? '#0b1530' : '#ffffff'; g.fillRect(x - 4.2, side * (HW + 2.2) - 0.7, 8.4, 1.4); g.fillStyle = i % 2 ? '#ffffff' : '#0b1530'; g.save(); g.translate(x, side * (HW + 2.2)); if (side < 0) g.rotate(Math.PI); g.fillText(String(a).slice(0, 18), 0, 0.05); g.restore(); }
     // lines
@@ -308,7 +309,7 @@ function football(m) {
       g.strokeStyle = '#fff'; g.lineWidth = 0.25; g.beginPath(); g.moveTo(s * HL, -GH); g.lineTo(s * (HL + 1.6), -GH); g.lineTo(s * (HL + 1.6), GH); g.lineTo(s * HL, GH); g.stroke(); g.lineWidth = 0.15; }
     // players
     const now = performance.now();
-    for (let i = 0; i < pl.length; i++) { const p = pl[i]; const T = TEAM[p.team];
+    for (let i = 0; i < pl.length; i++) { const p = pl[i]; const T = TM[p.team];
       g.fillStyle = 'rgba(0,0,0,0.28)'; g.beginPath(); g.ellipse(p.x + 0.15, p.y + 0.2, 0.6, 0.45, 0, 0, 7); g.fill();
       if (p === ME) { g.strokeStyle = '#ffd400'; g.lineWidth = 0.18; g.beginPath(); g.arc(p.x, p.y, 0.95, 0, 7); g.stroke(); g.fillStyle = '#ffd400'; g.beginPath(); g.moveTo(p.x + p.fx * 1.5, p.y + p.fy * 1.5); g.lineTo(p.x + p.fx * 1.05 - p.fy * 0.35, p.y + p.fy * 1.05 + p.fx * 0.35); g.lineTo(p.x + p.fx * 1.05 + p.fy * 0.35, p.y + p.fy * 1.05 - p.fx * 0.35); g.fill(); }
       g.fillStyle = p.slot === 0 ? (p.team ? '#ffb703' : '#2ec4b6') : T.c; g.beginPath(); g.arc(p.x, p.y, 0.55, 0, 7); g.fill(); g.strokeStyle = T.c2; g.lineWidth = 0.1; g.stroke();
@@ -319,6 +320,7 @@ function football(m) {
       if (p.em && p.em.until > now) { g.font = '1.3px sans-serif'; g.fillText(p.em.e, 0, -2.6); }
       g.restore();
     }
+    if (SV) atmo.lights(g, HL, HW);
     // ball
     g.fillStyle = 'rgba(0,0,0,0.3)'; g.beginPath(); g.ellipse(ball.x + 0.12, ball.y + 0.15, 0.3, 0.22, 0, 0, 7); g.fill();
     g.fillStyle = '#fff'; g.beginPath(); g.arc(ball.x, ball.y, 0.3, 0, 7); g.fill(); g.fillStyle = '#222'; for (let k = 0; k < 3; k++) { const a = ball.spin * 1.7 + k * 2.1; g.beginPath(); g.arc(ball.x + Math.cos(a) * 0.15, ball.y + Math.sin(a) * 0.15, 0.08, 0, 7); g.fill(); }
@@ -327,8 +329,9 @@ function football(m) {
     // mini map
     g.setTransform(1, 0, 0, 1, 0, 0); const mw = Math.min(w * 0.28, 220 * devicePixelRatio), mh = mw * P.W / P.L, mx = w / 2 - mw / 2, my = h - mh - 14 * devicePixelRatio;
     g.globalAlpha = 0.8; g.fillStyle = '#2e7d32'; g.fillRect(mx, my, mw, mh); g.strokeStyle = '#fff'; g.lineWidth = devicePixelRatio; g.strokeRect(mx, my, mw, mh);
-    for (const p of pl) { g.fillStyle = p === ME ? '#ffd400' : TEAM[p.team].c; g.beginPath(); g.arc(mx + (p.x + HL) / P.L * mw, my + (p.y + HW) / P.W * mh, (p === ME ? 3.2 : 2.2) * devicePixelRatio, 0, 7); g.fill(); }
+    for (const p of pl) { g.fillStyle = p === ME ? '#ffd400' : TM[p.team].c; g.beginPath(); g.arc(mx + (p.x + HL) / P.L * mw, my + (p.y + HW) / P.W * mh, (p === ME ? 3.2 : 2.2) * devicePixelRatio, 0, 7); g.fill(); }
     g.fillStyle = '#fff'; g.beginPath(); g.arc(mx + (ball.x + HL) / P.L * mw, my + (ball.y + HW) / P.W * mh, 2 * devicePixelRatio, 0, 7); g.fill(); g.globalAlpha = 1;
+    if (SV) atmo.screen(g, w, h);
     // hud text
     $('fA').textContent = st.a; $('fB').textContent = st.b; const s = Math.max(0, Math.ceil(st.t)); $('fT').textContent = st.ph === 'ko' ? 'കിക്കോഫ്…' : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   }
@@ -336,17 +339,23 @@ function football(m) {
   let last = performance.now(), raf = 0, alive = true, ntT = 0;
   function loop(t) { if (!alive) return; const dt = Math.min(0.05, (t - last) / 1000); last = t; step(dt); ntT += dt; if (ntT > 0.075) { ntT = 0; netTick(); } draw(); raf = requestAnimationFrame(loop); }
   raf = requestAnimationFrame(loop); S.whistle();
-  banner(`<div class="big">${m.mode === 7 ? 'സെവൻസ്' : m.mode + 's'}</div><div>${TEAM[0].ml} vs ${TEAM[1].ml}</div><div class="small">${m.solo || m.ps.length < 2 ? 'കമ്പ്യൂട്ടർ ടീമുകളോടൊപ്പം' : m.ps.length + ' കളിക്കാർ + കമ്പ്യൂട്ടർ'}</div>`, 2400);
+  banner(`<div class="big">${m.title || (m.mode === 7 ? 'സെവൻസ്' : m.mode + 's')}</div><div>${TM[0].ml} vs ${TM[1].ml}</div><div class="small">${m.solo || m.ps.length < 2 ? 'കമ്പ്യൂട്ടർ ടീമുകളോടൊപ്പം' : m.ps.length + ' കളിക്കാർ + കമ്പ്യൂട്ടർ'}</div>`, 2400);
   function finish() {
     if (st.over) return; st.over = true; const my = ME ? (ME.team ? st.b : st.a) : 0, op = ME ? (ME.team ? st.a : st.b) : 0;
+    if (m.onResult) { // the cup: penalties on a draw, then the cup decides what comes next
+      const done = (pen) => { const mineWon = pen ? pen.win === (ME ? ME.team : 0) : my > op; end(false); m.onResult({ res: mineWon ? 'win' : 'loss', a: st.a, b: st.b, pen }); };
+      if (st.a === st.b && m.knockout) setTimeout(() => { alive = false; cancelAnimationFrame(raf); $('arHud').innerHTML = ''; shootout(m, TM, ME ? ME.team : 0, pen => done(pen)); }, 1600);
+      else setTimeout(() => done(null), 1600);
+      return;
+    }
     const res = my > op ? 'win' : my === op ? 'draw' : 'loss'; const humans = m.ps.length; const base = { win: 150, draw: 60, loss: 30 }[res]; const coins = Math.round((base + Math.min(5, my) * 20) * (humans > 1 ? 1 : 0.4));
-    $('arLobby').classList.remove('hidden'); $('arLobby').innerHTML = `<div class="arCard"><h2>${res === 'win' ? 'ജയിച്ചു! 🏆' : res === 'draw' ? 'സമനില 🤝' : 'തോറ്റു, അടുത്ത തവണ 💪'}</h2><div class="arScore"><span style="color:${TEAM[0].c}">${TEAM[0].ml} ${st.a}</span> – <span style="color:${TEAM[1].c}">${st.b} ${TEAM[1].ml}</span></div><p>+${coins} കോയിൻ${humans > 1 ? '' : ' (കമ്പ്യൂട്ടറിനോട്)'}</p><button class="primary" id="arAgain">വീണ്ടും കളിക്കാം</button><button id="arHome">ടൗണിലേക്ക്</button></div>`;
+    $('arLobby').classList.remove('hidden'); $('arLobby').innerHTML = `<div class="arCard"><h2>${res === 'win' ? 'ജയിച്ചു! 🏆' : res === 'draw' ? 'സമനില 🤝' : 'തോറ്റു, അടുത്ത തവണ 💪'}</h2><div class="arScore"><span style="color:${TM[0].c}">${TM[0].ml} ${st.a}</span> – <span style="color:${TM[1].c}">${st.b} ${TM[1].ml}</span></div><p>+${coins} കോയിൻ${humans > 1 ? '' : ' (കമ്പ്യൂട്ടറിനോട്)'}</p><button class="primary" id="arAgain">വീണ്ടും കളിക്കാം</button><button id="arHome">ടൗണിലേക്ക്</button></div>`;
     if (res === 'win') S.cheer();
     m.onEnd?.({ coins, game: 'football', res });
     $('arAgain').onclick = () => { end(false); openLobby(m); }; $('arHome').onclick = () => end(true);
   }
-  function end(back) { alive = false; cancelAnimationFrame(raf); net.leave(); removeEventListener('keydown', kd); removeEventListener('keyup', ku); removeEventListener('pointermove', sMove); removeEventListener('pointerup', sUp); removeEventListener('pointercancel', sUp); $('arHud').innerHTML = ''; $('arLobby').classList.add('hidden'); if (back) { showOverlay(false); m.onClose?.(); } }
-  football.debug = { pl, ball, st, ME, step, net }; // for tests
+  function end(back) { alive = false; cancelAnimationFrame(raf); net.leave(); atmo?.stop(); removeEventListener('keydown', kd); removeEventListener('keyup', ku); removeEventListener('pointermove', sMove); removeEventListener('pointerup', sUp); removeEventListener('pointercancel', sUp); $('arHud').innerHTML = ''; $('arLobby').classList.add('hidden'); if (back) { showOverlay(false); m.onClose?.(); } }
+  football.debug = { pl, ball, st, ME, step, net, draw }; // for tests
 }
 
 // ======================================================================
@@ -729,3 +738,106 @@ function paintball(m) {
   paintball.debug = { pl, st, ME, step, balls, shoot, onHit, finish }; // for tests
 }
 export const _pbDebug = () => paintball.debug; // tests
+
+// ======================================================================
+// SEVENS NIGHT: floodlights, packed galleries, chenda, fireworks and a commentator
+// ======================================================================
+function makeAtmo(m, getTM) {
+  const crowd = []; let exc = 0, fw = [], lastAtk = 0, late = false, tAll = 0;
+  const comm = (txt) => { const el = $('arComm'); if (!el) return; el.textContent = txt; el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); };
+  // chenda: a melam that keeps going, faster and louder after a goal
+  const PAT = 'X.x.X.xxX.x.Xx.x'; let bi = 0;
+  const drum = setInterval(() => { const c = PAT[bi++ % PAT.length]; const hot = exc > 0.3; if (c === 'X') { S.tone(95, 0.12, 'sine', hot ? 0.16 : 0.09, 60); S.noise(0.05, hot ? 0.06 : 0.035, 1800, 4200); } else if (c === 'x') S.noise(0.04, hot ? 0.05 : 0.025, 2500, 6000); }, 190);
+  const murmur = setInterval(() => S.noise(2.4, 0.02 + exc * 0.05, 300, 1400), 2000);
+  setTimeout(() => comm(tr('ഫ്ലഡ്‌ലൈറ്റിന് കീഴിൽ മണ്ണാർക്കാട് സെവൻസ്! ഗാലറി നിറഞ്ഞു, ചെണ്ട മുഴങ്ങുന്നു…')), 400);
+  return {
+    stop() { clearInterval(drum); clearInterval(murmur); },
+    event(type, extra) {
+      const TM = getTM();
+      if (type === 'goal') { const [t, who] = String(extra).split('|'); exc = 1; comm(tr('ഗോൾ!!! ') + who + ' • ' + (TM[+t]?.ml || '') + tr('. ഗാലറിയിൽ വെടിക്കെട്ട്!'));
+        for (let k = 0; k < 4; k++) setTimeout(() => { const x = 0.15 + Math.random() * 0.7, y = 0.12 + Math.random() * 0.3, col = pick(['#ffd23f', '#ff5964', '#35a7ff', '#6bf178', '#ffffff', '#ff9f1c']); for (let i = 0; i < 46; i++) { const a = Math.random() * Math.PI * 2, sp = 0.12 + Math.random() * 0.25; fw.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, t: 0, c: col }); } S.tone(180, 0.25, 'sawtooth', 0.05, 60); S.noise(0.4, 0.08, 400, 3000); }, k * 380); }
+      else if (type === 'save') { exc = Math.max(exc, 0.5); comm(pick([tr('എന്തൊരു സേവ്! ഗോളി പറന്നു!'), tr('കീപ്പർ രക്ഷിച്ചു! ഗാലറി എഴുന്നേറ്റു!')])); }
+      else if (type === 'miss') { exc = Math.max(exc, 0.4); comm(pick([tr('അയ്യോ! പോസ്റ്റിന് തൊട്ടുപുറത്ത്!'), tr('ഷോട്ട് ബാറിന് മുകളിലൂടെ! ഗാലറിയിൽ നെടുവീർപ്പ്.')])); }
+    },
+    tick(dt, st, ball, HL) {
+      tAll += dt; exc = Math.max(0, exc - dt * 0.18); const TM = getTM();
+      if (st.ph === 'play' && Math.abs(ball.x) > HL - 14 && tAll - lastAtk > 7) { lastAtk = tAll; const t = ball.x > 0 ? 0 : 1; exc = Math.max(exc, 0.35); comm(pick([`${TM[t].ml} ${tr('മുന്നേറുന്നു… ബോക്സിനടുത്ത്!')}`, `${tr('അപകടം!')} ${TM[t].ml} ${tr('ഗോൾമുഖത്ത്!')}`, `${TM[t].ml}${tr('യുടെ മിന്നൽ നീക്കം!')}`])); }
+      if (!late && st.ph === 'play' && st.t < 30) { late = true; comm(tr('അവസാന 30 സെക്കൻഡ്! ഗാലറി മുഴുവൻ എഴുന്നേറ്റ് നിൽക്കുന്നു!')); }
+    },
+    stands(g, HL, HW, P) { // bamboo galleries on all four sides, packed with fans
+      if (!crowd.length) { for (const side of [-1, 1]) for (let r = 0; r < 5; r++) for (let x = -HL - 6; x < HL + 6; x += 0.9) crowd.push({ x: x + Math.random() * 0.3, y: side * (HW + 4.5 + r * 1.1), r, c: pick(['#f4d35e', '#ee964b', '#f95738', '#ffffff', '#4cc9f0', '#90be6d', '#b5179e', '#e9edc9']), ph: Math.random() * 6.28 });
+        for (const side of [-1, 1]) for (let r = 0; r < 3; r++) for (let y = -HW - 3; y < HW + 3; y += 0.9) crowd.push({ x: side * (HL + 5 + r * 1.1), y: y + Math.random() * 0.3, r, c: pick(['#f4d35e', '#f95738', '#ffffff', '#4cc9f0', '#90be6d']), ph: Math.random() * 6.28 }); }
+      g.fillStyle = '#3a2a18'; g.fillRect(-HL - 9, -HW - 10.5, P.L + 18, 6.5); g.fillRect(-HL - 9, HW + 4, P.L + 18, 6.5); g.fillRect(-HL - 8.5, -HW - 4, 4.4, P.W + 8); g.fillRect(HL + 4.1, -HW - 4, 4.4, P.W + 8);
+      g.strokeStyle = 'rgba(200,160,90,0.35)'; g.lineWidth = 0.08; for (let r = 0; r < 6; r++) for (const side of [-1, 1]) { const y = side * (HW + 4 + r * 1.1); g.beginPath(); g.moveTo(-HL - 9, y); g.lineTo(HL + 9, y); g.stroke(); }
+      g.fillStyle = '#2e7d32'; g.fillRect(-HL - 4, -HW - 4, P.L + 8, P.W + 8);
+      const t = performance.now() / 1000; for (const c of crowd) { const j = Math.max(0, Math.sin(t * (4 + exc * 6) + c.ph)) * (0.08 + exc * 0.35); g.fillStyle = c.c; g.beginPath(); g.arc(c.x, c.y - j, 0.32, 0, 7); g.fill(); g.fillStyle = '#3b2314'; g.beginPath(); g.arc(c.x, c.y - j - 0.12, 0.17, 0, 7); g.fill(); }
+      // flags waving in the galleries
+      for (let i = 0; i < 10; i++) { const x = -HL + (i + 0.5) * P.L / 10, side = i % 2 ? -1 : 1, y = side * (HW + 6.5); const wv = Math.sin(t * 3 + i) * 0.4; g.strokeStyle = '#ddd'; g.lineWidth = 0.08; g.beginPath(); g.moveTo(x, y); g.lineTo(x, y - side * 2.2); g.stroke(); const TM = getTM(); g.fillStyle = TM[i % 2].c; g.beginPath(); g.moveTo(x, y - side * 2.2); g.lineTo(x + 1.3 + wv * 0.3, y - side * (2.0 + wv * 0.1)); g.lineTo(x, y - side * 1.5); g.fill(); }
+    },
+    lights(g, HL, HW) { // four floodlight towers pouring light on the pitch
+      g.save(); g.globalCompositeOperation = 'lighter';
+      for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const x = sx * (HL + 6), y = sy * (HW + 9); const gr = g.createRadialGradient(x, y, 0, x, y, HL * 1.2); gr.addColorStop(0, 'rgba(255,250,220,0.22)'); gr.addColorStop(1, 'rgba(255,250,220,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, HL * 1.2, 0, 7); g.fill(); g.fillStyle = 'rgba(255,255,240,0.95)'; g.fillRect(x - 1.2, y - 0.5, 2.4, 1); }
+      g.restore();
+    },
+    screen(g, w, h) { // fireworks over the ground after a goal
+      if (!fw.length) return; g.save(); g.globalCompositeOperation = 'lighter';
+      for (const p of fw) { p.t += 0.016; p.x += p.vx * 0.016; p.y += p.vy * 0.016; p.vy += 0.25 * 0.016; const a = Math.max(0, 1 - p.t / 1.6); g.fillStyle = p.c; g.globalAlpha = a; g.beginPath(); g.arc(p.x * w, p.y * h, Math.max(1.5, w * 0.004), 0, 7); g.fill(); }
+      g.restore(); fw = fw.filter(p => p.t < 1.6);
+    },
+  };
+}
+
+// ======================================================================
+// PENALTY SHOOTOUT (a knockout draw): you take your team's kicks and keep goal for the others' kicks
+// ======================================================================
+function shootout(m, TM, myTeam, onDone) {
+  const cv = $('arCv'), g = cv.getContext('2d'), hud = $('arHud'); const k = [[], []]; let turn = 0, phase = 'aim', anim = null, alive = true, raf = 0, msg = '';
+  hud.innerHTML = `<div class="arTop"><span class="tA">${esc(TM[0].ml)} <b id="pA">0</b></span><span>${tr('പെനാൽറ്റി')}</span><span class="tB"><b id="pB">0</b> ${esc(TM[1].ml)}</span></div><div id="pDots" class="penDots"></div><div id="pMsg" class="penMsg"></div><div id="pBtns" class="penBtns"></div>`;
+  const goals = t => k[t].filter(Boolean).length;
+  const decided = () => { const a = goals(0), b = goals(1), na = k[0].length, nb = k[1].length; if (na <= 5 && nb <= 5) { if (a + (5 - na) < b || b + (5 - nb) < a) return true; return na === 5 && nb === 5 && a !== b; } return na === nb && a !== b; };
+  const shooter = () => (k[0].length <= k[1].length ? 0 : 1);
+  const COL = [-1, 0, 1];
+  function ui() {
+    $('pA').textContent = goals(0); $('pB').textContent = goals(1);
+    $('pDots').innerHTML = [0, 1].map(t => `<div><b style="color:${TM[t].c}">${esc(TM[t].ml)}</b> ${Array.from({ length: Math.max(5, k[t].length) }, (_, i) => k[t][i] === undefined ? '⚪' : k[t][i] ? '🟢' : '🔴').join('')}</div>`).join('');
+    const sh = shooter(); const mine = sh === myTeam; $('pMsg').textContent = msg || (mine ? tr('നിങ്ങളുടെ കിക്ക്: എവിടേക്ക് അടിക്കണം?') : tr('നിങ്ങളാണ് ഗോളി: ഏത് വശത്തേക്ക് ചാടണം?'));
+    $('pBtns').innerHTML = phase !== 'aim' ? '' : (mine ? [['⬉', 0, 1], ['⬆', 1, 1], ['⬈', 2, 1], ['⬋', 0, 0], ['⬇', 1, 0], ['⬊', 2, 0]] : [['⬅', 0, 0], ['⏺', 1, 0], ['➡', 2, 0]]).map(([l, c, hi]) => `<button data-c="${c}" data-h="${hi}">${l}</button>`).join('');
+    $('pBtns').querySelectorAll('button').forEach(b => b.onclick = () => take(+b.dataset.c, +b.dataset.h));
+  }
+  function take(c, hi) {
+    if (phase !== 'aim') return; ac(); const sh = shooter(); const mine = sh === myTeam; let ballC, ballH, kc, scored;
+    if (mine) { ballC = c; ballH = hi; kc = Math.random() < 0.3 ? 1 : pick([0, 2]); const miss = Math.random() < (hi ? 0.14 : 0.05); scored = !miss && !(kc === ballC && (ballH === 0 || Math.random() < 0.55)); msg = miss ? tr('പുറത്തേക്ക്! അയ്യോ…') : scored ? tr('ഗോൾ! വലയിൽ!') : tr('ഗോളി തടുത്തു!'); }
+    else { kc = c; ballC = Math.random() < 0.22 ? 1 : pick([0, 2]); ballH = Math.random() < 0.4 ? 1 : 0; const miss = Math.random() < 0.1; scored = !miss && !(kc === ballC && Math.random() < 0.85); msg = miss ? tr('പുറത്തേക്ക്! രക്ഷപ്പെട്ടു!') : scored ? tr('ഗോൾ… അവർ അടിച്ചു') : tr('നിങ്ങൾ തടുത്തു! കിടിലൻ സേവ്!'); }
+    phase = 'anim'; anim = { t: 0, ballC, ballH, kc, scored, sh }; S.kick(1); ui();
+  }
+  function after() {
+    const a = anim; k[a.sh].push(a.scored); if (a.scored) S.cheer(); else S.ooh(); anim = null;
+    if (decided()) { phase = 'done'; const win = goals(0) > goals(1) ? 0 : 1; msg = `${TM[win].ml} ${tr('ജയിച്ചു!')} (${goals(0)}–${goals(1)})`; ui(); S.whistle(true); setTimeout(() => { alive = false; cancelAnimationFrame(raf); hud.innerHTML = ''; onDone({ win, pa: goals(0), pb: goals(1) }); }, 2200); return; }
+    setTimeout(() => { msg = ''; phase = 'aim'; ui(); }, 1100); ui();
+  }
+  function draw() {
+    const w = cv.width = innerWidth * devicePixelRatio, h = cv.height = innerHeight * devicePixelRatio; g.setTransform(1, 0, 0, 1, 0, 0);
+    const sky = g.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, '#05080f'); sky.addColorStop(0.55, '#10202a'); sky.addColorStop(0.56, '#2f7d32'); sky.addColorStop(1, '#1d5a22'); g.fillStyle = sky; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 420; i++) { const hs = k2 => { const v = Math.sin(i * 12.9898 + k2 * 78.233) * 43758.5453; return v - Math.floor(v); }; const x = hs(1) * w, y = h * (0.2 + hs(2) * 0.2); g.fillStyle = ['#f4d35e', '#f95738', '#fff', '#4cc9f0'][i % 4]; g.globalAlpha = 0.6; g.beginPath(); g.arc(x, y + Math.sin(performance.now() / 300 + i) * 2, w * 0.007, 0, 7); g.fill(); } g.globalAlpha = 1;
+    for (const x of [0.08, 0.92]) { const gr = g.createRadialGradient(w * x, h * 0.12, 0, w * x, h * 0.12, w * 0.5); gr.addColorStop(0, 'rgba(255,250,220,0.5)'); gr.addColorStop(1, 'rgba(255,250,220,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); }
+    const gw = Math.min(w * 0.8, h * 0.75), gx = (w - gw) / 2, gh = gw * 0.33, gy = h * 0.56 - gh;
+    g.fillStyle = 'rgba(8,14,20,0.85)'; g.fillRect(gx, gy, gw, gh);
+    g.strokeStyle = 'rgba(255,255,255,0.3)'; g.lineWidth = 1; for (let i = 0; i <= 20; i++) { g.beginPath(); g.moveTo(gx + gw * i / 20, gy); g.lineTo(gx + gw * i / 20, gy + gh); g.stroke(); } for (let i = 0; i <= 7; i++) { g.beginPath(); g.moveTo(gx, gy + gh * i / 7); g.lineTo(gx + gw, gy + gh * i / 7); g.stroke(); }
+    g.strokeStyle = '#fff'; g.lineWidth = gw * 0.02; g.beginPath(); g.moveTo(gx, gy + gh); g.lineTo(gx, gy); g.lineTo(gx + gw, gy); g.lineTo(gx + gw, gy + gh); g.stroke();
+    const sh = anim ? anim.sh : shooter(); const keeperTeam = 1 - sh; const kt = anim ? Math.min(1, anim.t / 0.45) : 0;
+    const kx = gx + gw / 2 + (anim ? (anim.kc - 1) * gw * 0.3 * kt : Math.sin(performance.now() / 400) * gw * 0.03), ky = gy + gh * 0.55 - (anim && anim.kc !== 1 ? gh * 0.15 * kt : 0), kr = anim && anim.kc !== 1 ? (anim.kc - 1) * 1.1 * kt : 0;
+    g.save(); g.translate(kx, ky); g.rotate(kr); g.fillStyle = TM[keeperTeam].c2 || '#333'; g.fillRect(-gw * 0.035, -gh * 0.25, gw * 0.07, gh * 0.5); g.fillStyle = '#ffb703'; g.fillRect(-gw * 0.07, -gh * 0.22, gw * 0.14, gh * 0.06); g.fillStyle = '#6b4226'; g.beginPath(); g.arc(0, -gh * 0.33, gw * 0.03, 0, 7); g.fill(); g.restore();
+    let bx = w / 2, by = h * 0.86, br = gw * 0.035;
+    if (anim) { const t = Math.min(1, anim.t / 0.5); const tx = gx + gw / 2 + (anim.ballC - 1) * gw * 0.36, ty = gy + gh * (anim.ballH ? 0.22 : 0.78); bx = bx + (tx - bx) * t; by = by + (ty - by) * t - Math.sin(t * Math.PI) * gh * 0.2; br *= 1 - t * 0.45; }
+    g.fillStyle = 'rgba(0,0,0,0.3)'; g.beginPath(); g.ellipse(bx, h * 0.87, br, br * 0.35, 0, 0, 7); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.arc(bx, by, br, 0, 7); g.fill(); g.fillStyle = '#222'; g.beginPath(); g.arc(bx + br * 0.3, by - br * 0.2, br * 0.3, 0, 7); g.fill();
+  }
+  let last = performance.now();
+  function loop(t) { if (!alive) return; const dt = Math.min(0.05, (t - last) / 1000); last = t; if (anim) { anim.t += dt; if (anim.t > 0.9 && !anim.done) { anim.done = true; after(); } } draw(); raf = requestAnimationFrame(loop); }
+  banner(`<div class="big">${tr('പെനാൽറ്റി!')}</div><div>${tr('സമനില. ഇനി ഷൂട്ടൗട്ട്')}</div>`, 2000); S.whistle(true); ui(); raf = requestAnimationFrame(loop);
+  shootout.debug = { take, draw, state: () => ({ k, phase, msg }) };
+}
+// a card on the arena screen (used by the sevens cup between matches)
+export function arenaCard(html) { showOverlay(true); const L = $('arLobby'); L._h = ''; L.classList.remove('hidden'); L.innerHTML = html; return L; }
+export function arenaClose() { const L = $('arLobby'); if (L) L.classList.add('hidden'); showOverlay(false); }
+export function playMatch(m) { showOverlay(true); $('arLobby').classList.add('hidden'); football(m); }
+export { shootout };
