@@ -87,20 +87,12 @@ function smoothNormals(g) {
 }
 
 function roadTexture(main) {
-  const c = document.createElement('canvas'); c.width = 256; c.height = 512; const g = c.getContext('2d'); const R = Math.random;
-  g.fillStyle = '#4a4c50'; g.fillRect(0, 0, 256, 512);
-  // aggregate: lighter stones and dark tar in the asphalt
-  for (let i = 0; i < 9000; i++) { const v = R() < 0.5 ? 255 : 0; g.fillStyle = `rgba(${v},${v},${v},${R() * 0.09})`; const s = 1 + R() * 2; g.fillRect(R() * 256, R() * 512, s, s); }
-  // tyre tracks: worn darker, smoother lines where wheels run
-  for (const x of main ? [44, 88, 168, 212] : [70, 186]) { const gr = g.createLinearGradient(x - 18, 0, x + 18, 0); gr.addColorStop(0, 'rgba(20,20,22,0)'); gr.addColorStop(0.5, 'rgba(20,20,22,0.16)'); gr.addColorStop(1, 'rgba(20,20,22,0)'); g.fillStyle = gr; g.fillRect(x - 18, 0, 36, 512); }
-  // patch repairs and cracks
-  for (let i = 0; i < 2; i++) { g.fillStyle = `rgba(30,30,32,${0.1 + R() * 0.1})`; const w = 20 + R() * 50, h = 20 + R() * 60; g.fillRect(20 + R() * 180, R() * 440, w, h); }
-  g.strokeStyle = 'rgba(20,20,20,0.35)'; g.lineWidth = 1;
-  for (let i = 0; i < 7; i++) { let x = R() * 256, y = R() * 512; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 6; k++) { x += (R() - 0.5) * 22; y += R() * 16; g.lineTo(x, y); } g.stroke(); }
-  // markings, a little worn
-  const paint = (col, x, y, w, h) => { g.fillStyle = col; g.fillRect(x, y, w, h); for (let i = 0; i < w * h / 6; i++) { g.fillStyle = 'rgba(74,76,80,0.55)'; g.fillRect(x + R() * w, y + R() * h, 1.5, 1.5); } };
-  paint('#e9e6dc', 8, 0, 5, 512); paint('#e9e6dc', 243, 0, 5, 512);
-  if (main) paint('#f2c230', 124, 0, 8, 240); else paint('#d9d6cc', 125, 0, 6, 180);
+  // painted-style road: clean smooth tarmac with a soft sheen where the wheels run, crisp kerb lines and lane paint
+  const c = document.createElement('canvas'); c.width = 256; c.height = 512; const g = c.getContext('2d');
+  const bg = g.createLinearGradient(0, 0, 256, 0); bg.addColorStop(0, '#4f535b'); bg.addColorStop(0.5, '#5a5f68'); bg.addColorStop(1, '#4f535b'); g.fillStyle = bg; g.fillRect(0, 0, 256, 512);
+  for (const x of main ? [50, 92, 164, 206] : [72, 184]) { const gr = g.createLinearGradient(x - 16, 0, x + 16, 0); gr.addColorStop(0, 'rgba(30,32,38,0)'); gr.addColorStop(0.5, 'rgba(30,32,38,0.18)'); gr.addColorStop(1, 'rgba(30,32,38,0)'); g.fillStyle = gr; g.fillRect(x - 16, 0, 32, 512); }
+  g.fillStyle = '#f4f1e8'; g.fillRect(6, 0, 6, 512); g.fillRect(244, 0, 6, 512);
+  if (main) { g.fillStyle = '#f6c431'; g.fillRect(124, 0, 8, 250); } else { g.fillStyle = '#ecebe4'; g.fillRect(125, 0, 6, 190); }
   const t = new THREE.CanvasTexture(c); t.wrapS = THREE.ClampToEdgeWrapping; t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 
@@ -255,10 +247,10 @@ export async function buildWorld(scene, town, quality) {
 
   // road surfaces
   const mainTex = roadTexture(true), sideTex = roadTexture(false);
-  const roadMatMain = new THREE.MeshStandardMaterial({ map: mainTex, roughness: 0.9, metalness: 0 });
-  const roadMatSide = new THREE.MeshStandardMaterial({ map: sideTex, roughness: 0.92, metalness: 0 });
+  const roadMatMain = lam({ map: mainTex, roughness: 0.9, metalness: 0 });
+  const roadMatSide = lam({ map: sideTex, roughness: 0.92, metalness: 0 });
   W.roadMats = [roadMatMain, roadMatSide];
-  const laneMat = new THREE.MeshStandardMaterial({ color: '#8f8a80', roughness: 0.95, metalness: 0 }); W.roadMats.push(laneMat);
+  const laneMat = lam({ color: '#8f8a80', roughness: 0.95, metalness: 0 }); W.roadMats.push(laneMat);
   const pmats = new Map(); const paverMat = w => { const k = Math.round(w); if (!pmats.has(k)) { const t = paverTex().clone(); t.repeat.set(k / 2.2, k / 2.2); t.needsUpdate = true; pmats.set(k, lam({ map: t, color: '#e4ddd0', roughness: 0.95 })); } return pmats.get(k); };
   for (const r of W.roads) {
     if (r.lane) { // a narrow concrete lane with red laterite earth on both sides
@@ -320,15 +312,15 @@ float inR(vec2 p, vec4 r){ return step(r.x,p.x)*step(p.x,r.y)*step(r.z,p.y)*step
         vec3 wc = mix(glass, vec3(1.0,0.8,0.45), lit);
         // plaster: blotchy, with monsoon streaks running down under each window and a darker line at each floor slab
         float pn = vn(vWP.xz * 0.9 + vWP.y * 0.7) * 0.6 + vn(vWP.xz * 4.0 + vWP.y * 3.0) * 0.4;
-        diffuseColor.rgb *= mix(0.86, 1.04, pn);
+        diffuseColor.rgb *= mix(0.95, 1.02, pn);
         float streak = inside * step(0.26, fx) * step(fx, 0.74) * step(fy, 0.25) * (1.0 - fy / 0.25) * (0.4 + 0.6 * vn(vec2(fx * 18.0 + ci * 7.0, fl)));
-        diffuseColor.rgb *= 1.0 - 0.18 * streak;
+        diffuseColor.rgb *= 1.0 - 0.08 * streak;
         diffuseColor.rgb *= 1.0 - 0.12 * vert * step(0.5, fl) * (1.0 - smoothstep(0.0, 0.06, fy));
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93,0.92,0.88), frame * 0.95);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.72,0.7,0.66), sill * (1.0 - win) * 0.9);
         diffuseColor.rgb = mix(diffuseColor.rgb, wc, win * 0.95);
         // weathering near the ground, like monsoon splash, and stains on the terrace
-        diffuseColor.rgb *= mix(0.72, 1.0, smoothstep(0.0, 1.2, vWP.y)) * mix(1.0, 0.92, step(0.5, vLN.y) * vn(vWP.xz * 0.6));`)
+        diffuseColor.rgb *= mix(0.84, 1.0, smoothstep(0.0, 0.9, vWP.y)) * mix(1.0, 0.92, step(0.5, vLN.y) * vn(vWP.xz * 0.6));`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.12, win * (1.0 - lit));')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += wc * win * lit * 0.9;');
   };
@@ -444,7 +436,7 @@ float inR(vec2 p, vec4 r){ return step(r.x,p.x)*step(p.x,r.y)*step(r.z,p.y)*step
   W.busMeshes = [];
   for (const b of bigPlots) {
     const { p, x, z, w, d, rot } = b; const fwd = [Math.sin(rot), Math.cos(rot)], right = [Math.cos(rot), -Math.sin(rot)];
-    const pad = new THREE.Mesh(new THREE.PlaneGeometry(w, d), lam({ color: p.kind === 'bus' ? '#b7b2a8' : '#a7a299', map: (() => { const t = (p.kind === 'bus' ? concreteTex() : paverTex()).clone(); t.repeat.set(w / (p.kind === 'bus' ? 8 : 3), d / (p.kind === 'bus' ? 8 : 3)); t.needsUpdate = true; return t; })() }));
+    const pad = new THREE.Mesh(new THREE.PlaneGeometry(w, d), lam({ color: p.kind === 'bus' ? '#d8d1c3' : '#b9b3a8', map: (() => { const t = (p.kind === 'bus' ? concreteTex() : paverTex()).clone(); t.repeat.set(w / (p.kind === 'bus' ? 8 : 3), d / (p.kind === 'bus' ? 8 : 3)); t.needsUpdate = true; return t; })() }));
     pad.rotation.x = -Math.PI / 2; pad.rotation.z = rot; pad.position.set(x, 0.07, z); pad.receiveShadow = true; scene.add(pad);
     // back building (shopping complex / office) with the main board
     const bx = x - fwd[0] * (d / 2 - 6), bz = z - fwd[1] * (d / 2 - 6);
@@ -922,7 +914,7 @@ float inR(vec2 p, vec4 r){ return step(r.x,p.x)*step(p.x,r.y)*step(r.z,p.y)*step
     for (const o of occ) mark(o[0], o[1], o[2] + 0.4);
     for (const b of bigPlots) mark(b.x, b.z, Math.max(b.w, b.d) / 2 + 2);
     for (const p of W.places) if (p.w && p.d) mark(p.x, p.z, Math.max(p.w, p.d) / 2 + 1);
-    W.grassAt = (x, z) => { const i = Math.floor((x - gx0) / GC), j = Math.floor((z - gz0) / GC); return i >= 0 && j >= 0 && i < GWd && j < GHt && !bare[j * GWd + i] && !CS.inPond?.(x, z, 1); };
+    W.bare = []; W.grassAt = (x, z) => { for (const b of W.bare) if ((x - b[0]) ** 2 + (z - b[1]) ** 2 < b[2] * b[2]) return false; const i = Math.floor((x - gx0) / GC), j = Math.floor((z - gz0) / GC); return i >= 0 && j >= 0 && i < GWd && j < GHt && !bare[j * GWd + i] && !CS.inPond?.(x, z, 1); };
     const cross = (w, h, rect, nq) => { const ps = []; for (let k = 0; k < nq; k++) { const g = new THREE.PlaneGeometry(w, h); g.translate(0, h / 2, 0); g.rotateY(k * Math.PI / nq + (k % 2) * 0.3); const n = g.attributes.normal; for (let j = 0; j < n.count; j++) n.setXYZ(j, 0, 1, 0); ps.push([g, '#ffffff', null, rect]); } return mergeColored(ps); };
     const NT = quality === 'low' ? 1800 : 3200, RAD = quality === 'low' ? 34 : 46;
     const tuftIM = new THREE.InstancedMesh(cross(0.9, 0.55, FOL.tuft, 2), vcMat, NT); tuftIM.count = 0; tuftIM.frustumCulled = false; tuftIM.receiveShadow = true; scene.add(tuftIM);
@@ -1072,7 +1064,7 @@ export function makeVehicle(type, color) {
     addSteerWheel(g, -0.75, 1.72, 4.88, 0.27, 1.05, '#151515');
     return g;
   }
-  const g = new THREE.Group(); const L = (c) => lam({ color: c }); const P = (c) => G.q === 'low' ? new THREE.MeshPhongMaterial({ color: c, shininess: 90 }) : new THREE.MeshStandardMaterial({ color: c, roughness: 0.28, metalness: 0.25, envMapIntensity: 1.3 }); // glossy paint that catches the sky
+  const g = new THREE.Group(); const L = (c) => lam({ color: c }); const P = (c) => G.q === 'low' ? lam({ color: c, shininess: 90 }) : lam({ color: c, roughness: 0.28, metalness: 0.25, envMapIntensity: 1.3 }); // glossy paint that catches the sky
   const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; };
   g.userData.wheels = []; g.userData.front = [];
   const wheel = (r, w, x, y, z) => { const m = add(wheelGeo(r, w), tyreMat, x, y, z); g.userData.wheels.push(m); return m; };

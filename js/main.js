@@ -3,7 +3,7 @@ import { TOWNS, townById, fixHome } from './towns.js';
 import { DISTRICTS, KTOWNS, TALUKS } from './kerala.js';
 import { openKeralaMap, closeKeralaMap, keralaMapOpen } from './keralamap.js';
 import { buildWorld, makeVehicle, VEHICLES, STEER, makeBus, boardTexture } from './world.js';
-import { SKIN, TOPS, BOTTOMS, FEET, HAIR, HAIR_W, AGES, AGES_W, topsFor, botsFor, fitsLook, normLook, lookKey, decodeLook, faceTexture, makeCharacter, animateCharacter, setGear, holdFood, showHead } from './character.js';
+import { SKIN, TOPS, BOTTOMS, FEET, HAIR, HAIR_W, AGES, AGES_W, topsFor, botsFor, fitsLook, normLook, lookKey, decodeLook, faceTexture, makeCharacter, addOutline, animateCharacter, setGear, holdFood, showHead } from './character.js';
 import { buildRoom } from './interior.js';
 import * as Net from './net.js';
 import { CATS, catOf, Wallet, QUIZ, todaysMissions } from './shops.js';
@@ -13,6 +13,7 @@ import { GULF, KERALA_AIRPORTS, gulfCountry } from './regions.js';
 import { openATM } from './atm.js';
 import { PINS, LISTINGS, ADDED, OFFERS, TOWN_EVENTS, ADMIN_PK, REMOVED } from './listings.js';
 import { initLang, tr, nm, learn, LANG, onLang } from './i18n.js';
+import { initRides } from './rides.js';
 import { SPOTS, SPOT_ICON, SPOT_KIND } from './tourism.js';
 import { initWork } from './work.js';
 import { initPeople } from './people.js';
@@ -87,7 +88,7 @@ function withFace(photo, cb) {
   if (e.ok) cb(); else e.wait.push(cb);
 }
 function faceTex(photo, sk) { const e = photo && faceCache.get(photo); return e?.ok ? (e.tex[sk] ||= faceTexture(e.img, sk)) : null; }
-function charFor(look, photo) { const f = look.face ? faceTex(photo, look.sk) : null; return makeCharacter(look, f ? { face: f } : {}); }
+function charFor(look, photo) { const f = look.face ? faceTex(photo, look.sk) : null; return addOutline(makeCharacter(look, f ? { face: f } : {})); }
 
 // ================= HOME SCREEN =================
 const draft = { look: normLook({ sx: 0, age: 1, sk: 2, top: 1, bot: 0, ft: 1, mu: 1 }), photo: null };
@@ -224,7 +225,7 @@ const npcs = [];
 const input = { x: 0, y: 0, run: false, keys: new Set(), gas: 0, brake: 0, sl: 0, sr: 0, tilt: 0 };
 const cam = { yaw: 0, pitch: 0.34, dist: 8.5, lastDrag: 0, first: false };
 let Work = null, People = null, Street = null;
-let net = null, ratings = { shops: {}, mine: {} };
+let net = null, ratings = { shops: {}, mine: {} }; let Rides = null;
 let started = false;
 
 // Shops whose spot the Creator Kerala team pinned by GPS, owner names they verified, owner-added shops,
@@ -293,7 +294,7 @@ async function startGame(townId) {
   renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: GFX !== 'low', // smooth edges on phones too: on an iPhone's GPU this costs almost nothing
     powerPreference: 'high-performance', stencil: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, GFX === 'low' ? 1 : GFX === 'med' ? 1.5 : 2)); renderer.setSize(innerWidth, innerHeight);
-  renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+  renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.NeutralToneMapping ?? THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0; // keeps the painted colours clean and bright
   renderer.shadowMap.enabled = GFX !== 'low'; renderer.shadowMap.type = THREE.PCFSoftShadowMap; setGfx(GFX, renderer);
   scene = new THREE.Scene(); scene.fog = new THREE.Fog('#cfe8f5', 120, 620);
   camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.3, 2200);
@@ -360,6 +361,12 @@ async function startGame(townId) {
     lookKey: () => lookKey(effLook()), lvl: () => Work?.lvl() || 1, homeName, enterSky, exitSky, skyGo, skyOn: () => sky.on, fade, landAt, params, tr, gameUrl: GAME_URL,
     activity: () => { if (document.body.classList.contains('inArena')) return 'game'; if (me.race) return 'race'; if (sky.on) return 'map'; const j = Work?.job(); if (j) return 'j:' + j.kind; if (me.room) return 'shop'; if (me.bus) return 'busride'; if (me.veh) return me.veh.type; return 'walk'; } });
   window.__nv.people = People;
+  Rides = initRides({ scene, W, me, toast, audio: () => AC,
+    seatMe(mesh, seat) { me.rideSeat = { mesh, seat }; rebuildMyChar(); },
+    unseatMe(x, z, yaw) { me.rideSeat = null; me.pos.set(x, 0, z); collide(me.pos, 0.4); me.yaw = yaw; rebuildMyChar(); me.char.position.copy(me.pos); cam.yaw = yaw + Math.PI; },
+    sitPose: ch => animateCharacter(ch, 0, 0, true) });
+  Rides.place(town); window.__nv.rides = Rides;
+  for (const [id, k] of [['bUp', 'up'], ['bDown', 'down']]) { const b = $(id); if (!b) continue; const on = v => e => { e.preventDefault(); input[k] = v; b.classList.toggle('on', v); }; b.onpointerdown = on(true); b.onpointerup = b.onpointercancel = b.onpointerleave = on(false); }
   Street = initStreet({ THREE, scene, W, makeCharacter, normLook, npcLook, animateCharacter, setGear, low: GFX === 'low', night: () => W.uNight.value > 0.55, rain: () => raining, at: () => myXZ(), sfx }); window.__nv.street = Street;
   window.__nv.work = Work; window.__nv.photo = { panel: photoPanel, report: reportPhoto, ok: photoOk, setHidden: h => { HIDDENP = h; }, load: loadHiddenPhotos, pub: () => pubProfile(profile) }; window.__nv.hw = { tick: highwayTick, going: () => hwGoing }; window.__nv.view = { scene, camera, render: () => renderer.render(scene, camera) };
   setupNeighbours(); handleArrive();
@@ -373,8 +380,8 @@ function rebuildMyChar() {
   const held = me.char?.userData.held?.userData.model;
   if (me.char) me.char.parent?.remove(me.char);
   me.char = charFor(effLook(), profile.photo);
-  (me.veh ? me.veh.mesh : scene).add(me.char);
-  if (me.veh) seat(me.char, me.veh.type);
+  (me.veh ? me.veh.mesh : me.rideSeat ? me.rideSeat.mesh : scene).add(me.char);
+  if (me.veh) seat(me.char, me.veh.type); else if (me.rideSeat) { const s = me.rideSeat.seat; me.char.position.set(s[0], s[1], s[2]); me.char.rotation.set(0, 0, 0); }
   if (held) holdFood(me.char, held);
   if (me.veh && cam.first) showHead(me.char, false);
   applyGear();
@@ -454,7 +461,7 @@ function applySteer(mesh, type, s) {
   const st = u.steer, S = STEER[type]; if (st && S) { if (u.steerAxis === 'y') st.rotation.y = -s * S.max; else st.rotation.z = s * S.max; }
 }
 function enterVehicle(v) {
-  if (me.bus || me.room) return; if (me.char.userData.held) { toast('കയ്യിലുള്ളത് കഴിച്ച് തീർത്തു 😋'); finishFood(); }
+  if (me.bus || me.room || Rides?.active()) return; if (me.char.userData.held) { toast('കയ്യിലുള്ളത് കഴിച്ച് തീർത്തു 😋'); finishFood(); }
   me.veh = v; v.driver = ACC.pid; v.speed = 0; me.char.parent?.remove(me.char); rebuildMyChar();
   drive.type = v.type; drive.grip = STEER[v.type].grip; drive.max = STEER[v.type].max; drive.ang = 0;
   outState = ''; v.pull = false; updateOutBtn(v);
@@ -476,6 +483,7 @@ function exitVehicle() {
   if (me.job?.pax && me.job.stage === 'ride') { toast('യാത്രക്കാരൻ ഇറങ്ങിപ്പോയി'); endJob(); }
 }
 function spawnOwnVehicle(type) {
+  if (Rides?.active()) { toast('ആദ്യം ഇറങ്ങൂ'); return null; }
   if (me.room) { const R = dropRoom(); me.pos.set(R.out.x, 0, R.out.z); }
   if (me.bus) leaveBus();
   const id = 'own-' + ACC.pid; let v = vehicles.find(x => x.id === id);
@@ -1097,6 +1105,7 @@ function startAuto(x, z, name) { me.auto = { x, z, name, t: 0, best: 1e9, stuck:
 function stopAuto() { if (!me.auto) return; me.auto = null; $('autoHud').classList.add('hidden'); clearWaypoint(); }
 // put you exactly on a spot you picked (next to the pond, in the field…), never in the water or inside a wall
 function landAt(x, z, name) {
+  Rides?.forceExit();
   if (me.room) dropRoom(); if (me.bus) leaveBus();
   if (me.veh) { const rp = roadPlace(x, z, me.veh.yaw) || { x, z, yaw: me.veh.yaw }; Object.assign(me.veh, { x: rp.x, z: rp.z, yaw: rp.yaw, speed: 0 }); placeVeh(me.veh); cam.yaw = rp.yaw + Math.PI; return; }
   const q = W.roadDist(x, z); let px = x, pz = z; const wet = (a, b) => blockedByWater(a, b) || W.country?.inPond?.(a, b, 0.6);
@@ -1950,7 +1959,7 @@ function saveScoreSoon(force) { const now = Date.now(); if (!force && now - last
 function myState() {
   const v = me.veh; const p = v ? { x: v.x, z: v.z, y: v.yaw } : { x: me.pos.x, z: me.pos.z, y: me.yaw };
   return { id: ACC.pid, pk: ACC.pk, n: profile.n, hm: profile.home, ab: profile.ab || '', lk: lookKey(effLook()), gr: gearBits(), f: me.char?.userData.held?.userData.model || 0, e: me.char?.userData.eat > 0 ? 1 : 0, in: me.room ? me.room.shop.id : 0, st: v ? +(me.char?.userData.steer || 0).toFixed(2) : 0, sit: me.sit ? 1 : 0,
-    x: +p.x.toFixed(2), z: +p.z.toFixed(2), y: +p.y.toFixed(3), a: +me.anim.toFixed(2), v: v ? { t: v.type, id: v.id, c: v.color, s: +v.speed.toFixed(1) } : null, b: me.bus ? 1 : 0, tk: me.talking ? 1 : 0, hn: me.horn, pv: me.parked, sl: me.slap && Date.now() < me.slap.until ? { to: me.slap.to, k: me.slap.k } : 0, ns: slapOff() ? 1 : 0, dz: me.dizzy > 0 ? 1 : 0, ts: Date.now() };
+    x: +p.x.toFixed(2), z: +p.z.toFixed(2), y: +p.y.toFixed(3), a: +me.anim.toFixed(2), v: v ? { t: v.type, id: v.id, c: v.color, s: +v.speed.toFixed(1) } : null, rd: Rides?.state() || undefined, b: me.bus ? 1 : 0, tk: me.talking ? 1 : 0, hn: me.horn, pv: me.parked, sl: me.slap && Date.now() < me.slap.until ? { to: me.slap.to, k: me.slap.k } : 0, ns: slapOff() ? 1 : 0, dz: me.dizzy > 0 ? 1 : 0, ts: Date.now() };
 }
 function myProfileMsg() { return { pid: ACC.pid, pk: ACC.pk, n: profile.n, hm: profile.home, photo: isKid(profile) ? null : (profile.photo || null) }; }
 let mySec = 1;
@@ -1978,7 +1987,7 @@ async function connectNet() {
       r.tx = d.x; r.tz = d.z; r.ty = d.y; r.a = d.a || 0; r.talk = !!d.tk; r.onBus = !!d.b; r.steer = d.st || 0;
       if (d.n && (d.n !== r.n || (d.ab || '') !== (r.ab || ''))) { r.n = String(d.n).slice(0, 20); r.hm = d.hm; r.ab = /^[a-z]{2}$/.test(d.ab || '') ? d.ab : ''; r.tagName.innerHTML = `${gulfCountry(r.ab) ? gulfCountry(r.ab).flag + ' ' : ''}${esc(r.n)} <small>${esc(homeName(r.hm))}</small>`; if (!r.photoSet) r.img.src = avatarOf({ n: r.n, look: r.look }); }
       if (d.hn && d.hn !== r.hn) { if (r.hn !== undefined) sfx.horn(r.vehType || 'car', distVol(r.group.position)); r.hn = d.hn; }
-      setRemoteVehicle(r, d.v);
+      setRemoteVehicle(r, d.v); Rides?.remote(r, d.rd);
       r.ns = !!d.ns; r.dz = !!d.dz; onRemoteSlap(r, d.sl);
       if (d.pv && d.pv.ts > (r.pvTs || 0)) { r.pvTs = d.pv.ts; const pv = vehicles.find(x => x.id === d.pv.id); if (pv && pv.driver !== ACC.pid && !pv.own) { pv.x = d.pv.x; pv.z = d.pv.z; pv.yaw = d.pv.yaw; placeVeh(pv); } }
       if (!r.profileAsked && d.pk) { r.profileAsked = true; Net.fetchProfile(d.pk).then(p => { if (p?.photo) setRemotePhoto(r, p.photo); }); }
@@ -2232,7 +2241,7 @@ function updateEnvironment(dt) {
   for (const [m, a, b, basic] of W.nightMats) { if (basic) continue; m.emissive.set(a).lerp(new THREE.Color(b), night); }
   W.roadMats.forEach(m => m.roughness = 0.9 - raining * 0.55);
   W.waterMat.color.set(night > 0.5 ? '#123a4c' : town.palette.water);
-  renderer.toneMappingExposure = me.room ? 1.1 : 1.05 + night * 0.45; W.hillMat && W.hillMat.color.set(night > 0.5 ? '#2c4660' : '#557d58');
+  renderer.toneMappingExposure = me.room ? 1.05 : 1.0 + night * 0.4; W.hillMat && W.hillMat.color.set(night > 0.5 ? '#2c4660' : '#557d58');
   // rain drops near the camera
   if (!rainLines) { const n = isTouch ? 700 : 1600; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(n * 6), 3)); rainLines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: '#cfe3ff', transparent: true, opacity: 0.45 })); rainLines.frustumCulled = false; scene.add(rainLines); rainLines.userData.seed = Array.from({ length: n }, () => [Math.random() * 60 - 30, Math.random() * 30, Math.random() * 60 - 30]); }
   rainLines.visible = raining > 0.05; if (AC && rainGain) rainGain.gain.setTargetAtTime(raining * 0.12, AC.currentTime, 0.5);
@@ -2280,7 +2289,10 @@ function frame() {
   updateTraffic(dt); updatePushed(dt); updateFx(dt);
   const inp = readInput(); const panelOpen = !$('panel').classList.contains('hidden') || document.activeElement === $('chatInput') || sky.on || busyOverlay();
   const ix = panelOpen ? 0 : inp.x, iy = panelOpen ? 0 : inp.y;
-  if (me.bus) {
+  if (Rides?.active()) { // flying the helicopter or taking the thoni down the river
+    Rides.step(dt, ix, iy, t, cam.yaw, !panelOpen && (input.up || input.keys.has('KeyE') || input.keys.has('PageUp')), !panelOpen && (input.down || input.keys.has('KeyQ') || input.keys.has('PageDown')));
+    const p = Rides.xz(); me.pos.set(p.x, 0, p.z); me.yaw = p.y; if (me.char) animateCharacter(me.char, 0, 0, true, t);
+  } else if (me.bus) {
     me.pos.copy(me.bus.pos); me.yaw = Math.atan2(me.bus.dir.x, me.bus.dir.z);
   } else if (me.veh) {
     driveStep(me.veh, inp, dt, ix, iy); if (me.char) animateCharacter(me.char, 0, 0, true, t);
@@ -2320,7 +2332,7 @@ function frame() {
   if (me.eatT > 0) { me.eatT -= dt; const u = me.char.userData; u.eat = me.eatT > 0 ? 1 - me.eatT / 0.9 : 0; }
   me.room?.room.update(t);
   $('hEnergy').style.width = me.energy + '%';
-  updateRace(); updateSlap(dt, t);
+  updateRace(); updateSlap(dt, t); Rides?.idle(dt);
   // remotes
   const now = performance.now(); const myRoom = me.room?.shop.id || 0;
   for (const r of remotes.values()) {
@@ -2328,7 +2340,8 @@ function frame() {
     const k = Math.min(1, dt * 8); const gp = r.group.position; const moved = Math.hypot(r.tx - gp.x, r.tz - gp.z);
     if (moved > 60) gp.set(r.tx, 0, r.tz); else { gp.x += (r.tx - gp.x) * k; gp.z += (r.tz - gp.z) * k; }
     r.group.rotation.y = lerpA(r.group.rotation.y, r.ty, k); r.group.visible = !r.onBus && (r.room || 0) === myRoom;
-    if (r.char && !r.veh) { r.phase += dt * (3 + r.a * 14); animateCharacter(r.char, r.phase, Math.min(1, r.a * 2), r.sit, t); slapPose(r.char, r, dt, t); }
+    if (r.rideMesh) Rides?.remoteStep(r, dt);
+    else if (r.char && !r.veh) { r.phase += dt * (3 + r.a * 14); animateCharacter(r.char, r.phase, Math.min(1, r.a * 2), r.sit, t); slapPose(r.char, r, dt, t); }
     if (r.veh) { r.veh.userData.wheels?.forEach(w => w.rotation.x += dt * 8); applySteer(r.veh, r.vehType, r.steer || 0); if (r.char) animateCharacter(r.char, 0, 0, true, t); }
   }
   // voices: only players within 10 m are heard, full when close, fading smoothly to silence at 10 m
@@ -2342,27 +2355,27 @@ function frame() {
     camera.position.set(v.x + sx * c + sz * si, ey, v.z - sx * si + sz * c);
     camera.lookAt(camera.position.x + si * 10, ey - 0.6, camera.position.z + c * 10);
   } else {
-    const target = me.veh ? me.veh.mesh.position : me.bus ? me.bus.pos : me.pos;
+    const riding = !!Rides?.active(); const target = riding ? Rides.camTarget() : me.veh ? me.veh.mesh.position : me.bus ? me.bus.pos : me.pos; const ty = riding ? target.y : 0;
     // chase camera: swings round behind you a moment after a bend, pulls back a little as you speed up
     const vsp = me.veh ? Math.abs(me.veh.speed) : 0;
     // after you look around with a finger, the camera eases back behind you by itself
     const sinceDrag = now - cam.lastDrag;
-    if ((me.veh || me.bus) && sinceDrag > 900) { const moving = !me.veh || Math.abs(me.veh.speed) > 0.6; const behind = (me.veh ? me.veh.yaw + (me.veh.speed < -0.5 ? Math.PI : 0) : me.yaw) + Math.PI; const ease = Math.min(1, (sinceDrag - 900) / 800);
+    if ((me.veh || me.bus || riding) && sinceDrag > 900) { const moving = !me.veh || Math.abs(me.veh.speed) > 0.6; const behind = (me.veh ? me.veh.yaw + (me.veh.speed < -0.5 ? Math.PI : 0) : me.yaw) + Math.PI; const ease = Math.min(1, (sinceDrag - 900) / 800);
       if (moving) cam.yaw = lerpA(cam.yaw, behind, Math.min(1, dt * ease * (me.veh ? 3.2 + vsp * 0.08 : 2.2))); }
     else if (!me.veh && !me.bus && !me.room && !me.sit && sinceDrag > 1200 && me.walkLen > 0.2 && me.walkFwd > -0.35) {
       // walking: like the big third-person games, the camera slowly swings round behind the way you are walking (never while you walk towards it)
       cam.yaw = lerpA(cam.yaw, me.yaw + Math.PI, Math.min(1, dt * 1.1 * me.walkLen * clamp(me.walkFwd + 0.15, 0, 1) * Math.min(1, (sinceDrag - 1200) / 1000)));
     }
-    const dist = me.room ? cam.dist : me.bus ? Math.max(cam.dist, 16) : me.veh ? Math.max(cam.dist, me.veh.type === 'bus' ? 17 : 8) + vsp * 0.1 : cam.dist;
+    const dist = riding ? Math.max(cam.dist, Rides.camDist()) : me.room ? cam.dist : me.bus ? Math.max(cam.dist, 16) : me.veh ? Math.max(cam.dist, me.veh.type === 'bus' ? 17 : 8) + vsp * 0.1 : cam.dist;
     const portrait = innerHeight > innerWidth * 1.05; // an upright phone sees little to the sides, so it gets a wider view and looks further ahead
     const fovT = (me.veh ? 60 + Math.min(14, vsp * 0.4) : 60) + (portrait && !me.room ? 9 : 0); if (Math.abs(camera.fov - fovT) > 0.2) { camera.fov += (fovT - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix(); }
     const eye = me.room ? 1.45 : 1.6; const pitch = me.room ? Math.min(cam.pitch, 0.6) : cam.pitch;
-    const want = new THREE.Vector3(target.x + Math.sin(cam.yaw) * Math.cos(pitch) * dist, eye + Math.sin(pitch) * dist, target.z + Math.cos(cam.yaw) * Math.cos(pitch) * dist);
+    const want = new THREE.Vector3(target.x + Math.sin(cam.yaw) * Math.cos(pitch) * dist, ty + eye + Math.sin(pitch) * dist, target.z + Math.cos(cam.yaw) * Math.cos(pitch) * dist);
     if (me.room) { const b = me.room.room.bounds; want.x = clamp(want.x, b.minX + 0.2, b.maxX - 0.2); want.z = clamp(want.z, b.minZ + 0.2, b.maxZ + 0.2); want.y = Math.min(want.y, me.room.room.height - 0.3); }
-    else camBlock(target, want);
+    else if (!riding || ty < 2) camBlock(target, want);
     camera.position.lerp(want, Math.min(1, dt * (me.veh ? 6 : 10)));
     if (me.veh) { const la = Math.min(5, vsp * 0.25); cam.look ||= new THREE.Vector3(); cam.look.lerp(tmpV.set(target.x + Math.sin(me.veh.yaw) * la * Math.sign(me.veh.speed || 1), eye, target.z + Math.cos(me.veh.yaw) * la * Math.sign(me.veh.speed || 1)), Math.min(1, dt * 8)); camera.lookAt(cam.look); }
-    else { cam.look = null; const ah = me.room || me.sit ? 0 : portrait ? 2.4 : 1.2; camera.lookAt(target.x - Math.sin(cam.yaw) * ah, eye + (me.room ? 0 : portrait ? 0.55 : 0.25), target.z - Math.cos(cam.yaw) * ah); }
+    else { cam.look = null; const ah = me.room || me.sit ? 0 : portrait ? 2.4 : 1.2; camera.lookAt(target.x - Math.sin(cam.yaw) * ah, ty + eye + (me.room ? 0 : portrait ? 0.55 : 0.25), target.z - Math.cos(cam.yaw) * ah); }
   }
   if (cam.shake > 0.005 && !sky.on) { const k = cam.shake; camera.position.x += (Math.random() - 0.5) * k; camera.position.y += (Math.random() - 0.5) * k * 0.6; camera.position.z += (Math.random() - 0.5) * k; cam.shake *= Math.pow(0.004, dt); }
   updateEnvironment(dt);
@@ -2513,6 +2526,7 @@ function updatePrompt() {
   const pb = $('promptBtn'); let show = null;
   if (sky.on) { $('prompt').classList.add('hidden'); return; }
   if (me.bus) show = ['🚏 ഇറങ്ങാം', leaveBus];
+  else if (Rides?.active()) show = Rides.exitPrompt();
   else if (me.room) {
     const R = me.room.room, p = me.pos; let best = null, bd = 1e9;
     { // walking back out through the doorway leaves the shop (once you have been inside, so you don't bounce straight out)
@@ -2533,8 +2547,9 @@ function updatePrompt() {
     const sp = W.sport || {}; const at = (sp.atms || []).some(a => Math.hypot(a.x - me.pos.x, a.z - me.pos.z) < 3.2);
     const cl = sp.club && Math.hypot(sp.club.x - me.pos.x, sp.club.z - me.pos.z) < 6.5;
     const gr = sp.ground && inGround(me.pos, 6); const vb = sp.vote && Math.hypot(me.pos.x - sp.vote.x, me.pos.z - sp.vote.z) < 6;
-    const wkp = Work?.prompt();
+    const wkp = Work?.prompt(); const rdp = Rides?.prompt();
     if (wkp) show = wkp;
+    else if (rdp) show = rdp;
     else if (at) show = ['🏧 ATM', useATM];
     else if (cl) show = ['🎯 ക്യാരംസ്', () => playArena('carrom')];
     else if (vb) show = ['🗳️ ടീം വോട്ട്', () => openSevensPanel('vote')];

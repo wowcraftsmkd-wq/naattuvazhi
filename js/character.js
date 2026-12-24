@@ -532,3 +532,13 @@ export function holdFood(ch, model) {
 
 // hide the head when the camera sits inside it (driver's view)
 export function showHead(ch, on) { (ch.userData.headParts || []).forEach(m => m.visible = on && !(ch.userData.extra?.helmet?.includes(m) && !ch.userData.helmetOn)); }
+
+// a soft dark ink line round the body, like a drawn character: each part gets a back-facing copy pushed out a
+// little along its normals. It shares the part's geometry, so the mundu's sway and every pose carry over.
+const INK = new THREE.MeshBasicMaterial({ color: '#2a1d14', side: THREE.BackSide });
+INK.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed += normalize(normal) * 0.014;'); };
+export function addOutline(g) {
+  const parts = []; g.traverse(o => { if (o.isMesh && !o.userData.ink && !o.material?.transparent && o.geometry?.attributes?.normal) parts.push(o); });
+  for (const o of parts) { const m = new THREE.Mesh(o.geometry, INK); m.userData.ink = true; m.castShadow = false; m.raycast = () => { }; o.add(m); }
+  return g;
+}

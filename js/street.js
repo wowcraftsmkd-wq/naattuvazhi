@@ -1,3 +1,4 @@
+import { lam } from './gfx.js';
 // ================= STREET LIFE: people walking, stray dogs, crows =================
 // Town people walk along the footpaths (fewer at night, umbrellas in the rain), a few stray dogs wander, sit and bark
 // when you pass, and crows peck about in front of the shops, call, and fly off when you come close. All of it moves by the clock, so every phone sees the same street.
@@ -22,7 +23,7 @@ export function initStreet(C) {
   // ---------- stray dogs ----------
   const DOGC = ['#8a5a2b', '#2b2b2b', '#c9a26b', '#ffffff', '#6b4a2b', '#a87b4a'];
   function makeDog(col) {
-    const g = new THREE.Group(); const m = new THREE.MeshStandardMaterial({ color: col, roughness: 0.9 }); const dk = new THREE.MeshStandardMaterial({ color: '#222', roughness: 0.8 });
+    const g = new THREE.Group(); const m = lam({ color: col, roughness: 0.9 }); const dk = lam({ color: '#222', roughness: 0.8 });
     const body = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.26, 0.72), m); body.position.y = 0.46; g.add(body);
     const head = new THREE.Group(); head.position.set(0, 0.62, 0.42); g.add(head);
     head.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.2, 0.24), m)));
@@ -38,7 +39,7 @@ export function initStreet(C) {
 
   // ---------- crows on the roofs ----------
   const crows = [];
-  const crowMat = new THREE.MeshStandardMaterial({ color: '#1b1b1f', roughness: 0.6 }), beakMat = new THREE.MeshStandardMaterial({ color: '#333' });
+  const crowMat = lam({ color: '#1b1b1f', roughness: 0.6 }), beakMat = lam({ color: '#333' });
   const roofs = (W.shops || []).filter((s, i) => i % 9 === 4).slice(0, C.low ? 8 : 16);
   for (const s of roofs) {
     const g = new THREE.Group(); const body = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), crowMat); body.scale.set(0.8, 0.8, 1.4); g.add(body);

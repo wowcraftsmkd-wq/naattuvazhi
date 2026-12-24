@@ -536,3 +536,9 @@ body.inHen #hud, body.inHen #tags, body.inHen #chatBar, body.inHen #joyZone { vi
 .svVotes button::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: var(--p); background: var(--c); opacity: .22; }
 .svVotes button > * { position: relative; } .svVotes i { font-style: normal; opacity: .7; } .svVotes span { display: flex; flex-direction: column; } .svVotes small { font-size: 11px; opacity: .7; font-weight: 500; } .svVotes em { font-style: normal; font-weight: 800; }
 .svVotes button.on { border-color: #ffc93c; }
+
+/* helicopter: climb and descend under the right thumb */
+#rideBtns { display: none; position: absolute; right: calc(18px + env(safe-area-inset-right)); bottom: calc(120px + env(safe-area-inset-bottom)); flex-direction: column; gap: 14px; z-index: 6; }
+body.ride-heli #rideBtns { display: flex; }
+#rideBtns button { width: 74px; height: 74px; border-radius: 50%; border: 3px solid rgba(255,255,255,.85); background: rgba(20,60,40,.72); color: #fff; font-size: 34px; font-weight: 900; touch-action: none; -webkit-user-select: none; user-select: none; box-shadow: 0 6px 18px rgba(0,0,0,.35); }
+#rideBtns button.on { background: rgba(217,162,27,.95); color: #1a1a1a; }

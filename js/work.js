@@ -1,3 +1,4 @@
+import { lam } from './gfx.js';
 // ================= WORK: earn coins, grow a level, keep a daily streak =================
 // Every job pays in game coins only (no real money). One loop for everyone:
 // pick a job → do it → coins + work points → today's goal → streak bonus → level up → spend on your own auto, bike, rod, boat, plots.
@@ -232,7 +233,7 @@ export function initWork(C) {
     const to = roadside(doorOf(d)); const dd = dist(p, to);
     Object.assign(J, { stage: 'ride', to, dname: placeName(d), dd, left: Math.round(dd / 7 + 45), t0: performance.now() });
     // a food box on the back of the bike
-    if (me.veh) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.38, 0.42), new THREE.MeshStandardMaterial({ color: '#e63946', roughness: 0.7 })); b.position.set(0, 1.2, -0.55); me.veh.mesh.add(b); J.box = b; }
+    if (me.veh) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.38, 0.42), lam({ color: '#e63946', roughness: 0.7 })); b.position.set(0, 1.2, -0.55); me.veh.mesh.add(b); J.box = b; }
     C.sfx.bell(); toast(`🍱 എടുത്തു. എത്തിക്കേണ്ടത്: ${J.cust} • ${J.dname}`); C.setWaypoint(to.x, to.z, J.cust + ' • ' + J.dname);
   }
   function deliverDrop() {
@@ -328,17 +329,17 @@ export function initWork(C) {
     if (!g) {
       g = new THREE.Group(); g.position.set(pl.x, 0, pl.z);
       // your own plot: dark wet soil with a raised mud bund round it, standing clear of the field around
-      const soil = new THREE.Mesh(new THREE.BoxGeometry(9, 0.55, 9), new THREE.MeshStandardMaterial({ color: '#5a3b20', roughness: 1 })); soil.position.y = 0.275; g.add(soil);
-      const bm = new THREE.MeshStandardMaterial({ color: '#8a6a3a', roughness: 1 });
+      const soil = new THREE.Mesh(new THREE.BoxGeometry(9, 0.55, 9), lam({ color: '#5a3b20', roughness: 1 })); soil.position.y = 0.275; g.add(soil);
+      const bm = lam({ color: '#8a6a3a', roughness: 1 });
       for (const [bx, bz, bw, bd] of [[0, 4.7, 10, 0.6], [0, -4.7, 10, 0.6], [4.7, 0, 0.6, 10], [-4.7, 0, 0.6, 10]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(bw, 0.8, bd), bm); b.position.set(bx, 0.4, bz); g.add(b); }
-      const flag = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.4, 6), bm); flag.position.set(-4.7, 1.2, -4.7); g.add(flag); const cl = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.5), new THREE.MeshStandardMaterial({ color: '#2bd4ff', side: THREE.DoubleSide })); cl.position.set(-4.3, 2.1, -4.7); g.add(cl);
+      const flag = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.4, 6), bm); flag.position.set(-4.7, 1.2, -4.7); g.add(flag); const cl = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.5), lam({ color: '#2bd4ff', side: THREE.DoubleSide })); cl.position.set(-4.3, 2.1, -4.7); g.add(cl);
       const crop = new THREE.Group(); g.add(crop); g.userData.crop = crop;
-      const mat = new THREE.MeshStandardMaterial({ color: '#58b33a', roughness: 0.9 }); g.userData.mat = mat;
+      const mat = lam({ color: '#58b33a', roughness: 0.9 }); g.userData.mat = mat;
       const n = c === 'banana' ? 4 : 49;
       for (let i = 0; i < n; i++) {
         const x = c === 'banana' ? (i % 2 - 0.5) * 4 : (i % 7 - 3) * 1.15, z = c === 'banana' ? (Math.floor(i / 2) - 0.5) * 4 : (Math.floor(i / 7) - 3) * 1.15;
         let m;
-        if (c === 'banana') { m = new THREE.Group(); const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.24, 2.8, 6), new THREE.MeshStandardMaterial({ color: '#8aa04a' })); tr.position.y = 1.3; m.add(tr); for (let l = 0; l < 5; l++) { const lf = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 2.4), mat); mat.side = THREE.DoubleSide; lf.position.set(0, 2.5, 0); lf.rotation.set(-0.9, l * 1.26, 0); lf.translateY(0.8); m.add(lf); } }
+        if (c === 'banana') { m = new THREE.Group(); const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.24, 2.8, 6), lam({ color: '#8aa04a' })); tr.position.y = 1.3; m.add(tr); for (let l = 0; l < 5; l++) { const lf = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 2.4), mat); mat.side = THREE.DoubleSide; lf.position.set(0, 2.5, 0); lf.rotation.set(-0.9, l * 1.26, 0); lf.translateY(0.8); m.add(lf); } }
         else { m = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.3, 5), mat); m.position.y = 0.65; }
         const h = new THREE.Group(); h.position.set(x, 0.55, z); h.add(m); crop.add(h);
       }
@@ -530,9 +531,9 @@ export function initWork(C) {
       if (CAMS.some(c => Math.hypot(c.x - x0, c.z - z0) < 350)) continue;
       const side = R() < 0.5 ? 1 : -1, nx = -s.dz * side, nz = s.dx * side, x = x0 + nx * (r.hw + 1.6), z = z0 + nz * (r.hw + 1.6);
       const g = new THREE.Group(); g.position.set(x, 0, z);
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 6, 8), new THREE.MeshStandardMaterial({ color: '#9aa3ad', metalness: 0.5, roughness: 0.4 })); pole.position.y = 3; g.add(pole);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 6, 8), lam({ color: '#9aa3ad', metalness: 0.5, roughness: 0.4 })); pole.position.y = 3; g.add(pole);
       const arm = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, r.hw * 0.9), pole.material); arm.position.set(-nx * r.hw * 0.45, 5.9, -nz * r.hw * 0.45); arm.rotation.y = Math.atan2(nx, nz); g.add(arm);
-      const box = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.36, 0.7), new THREE.MeshStandardMaterial({ color: '#f2c230', roughness: 0.5 })); box.position.set(-nx * r.hw * 0.85, 5.6, -nz * r.hw * 0.85); box.rotation.y = Math.atan2(s.dx, s.dz); g.add(box);
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.36, 0.7), lam({ color: '#f2c230', roughness: 0.5 })); box.position.set(-nx * r.hw * 0.85, 5.6, -nz * r.hw * 0.85); box.rotation.y = Math.atan2(s.dx, s.dz); g.add(box);
       const led = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), new THREE.MeshBasicMaterial({ color: '#ff2a2a' })); led.position.copy(box.position).add(new THREE.Vector3(0, -0.12, 0)); g.add(led);
       const sign = C.labelSprite('⚠️ AI ക്യാമറ • 50', 'rgba(255,255,255,.95)', '#c1121f'); sign.scale.set(5, 1.25, 1); sign.position.set(0, 4.1, 0); g.add(sign);
       scene.add(g); CAMS.push({ x: x0, z: z0, g, led, last: 0 });

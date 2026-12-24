@@ -6,18 +6,18 @@ export const G = { q: 'med', aniso: 1, uTime: { value: 0 } };
 export function setGfx(q, renderer) { G.q = q; if (renderer) G.aniso = Math.min(q === 'high' ? 8 : 4, renderer.capabilities.getMaxAnisotropy?.() || 1); }
 export const hiQ = () => G.q !== 'low';
 
-// One material maker for the whole world: matte lit 3D material on Medium/High, the cheap one on Low.
+// One material maker for the whole world. The look is a clean painted style (toon light in three soft steps)
+// rather than half-real: flat confident colours, a clear sunlit side and a cool shade side, the way the best-looking
+// phone games are lit. It is also cheaper than full physical light, so phones run it smoothly.
+const TOON = (() => { const d = new Uint8Array([105, 105, 105, 255, 170, 170, 170, 255, 225, 225, 225, 255, 255, 255, 255, 255]); const t = new THREE.DataTexture(d, 4, 1, THREE.RGBAFormat); t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; return t; })();
+const NOT_TOON = ['roughness', 'metalness', 'flatShading', 'shininess', 'specular', 'envMapIntensity', 'envMap', 'roughnessMap', 'metalnessMap', 'reflectivity'];
 export function lam(o = {}) {
-  if (G.q === 'low') return new THREE.MeshLambertMaterial(o);
-  return new THREE.MeshStandardMaterial({ roughness: 0.88, metalness: 0, ...o });
+  const p = { ...o }; for (const k of NOT_TOON) delete p[k];
+  return new THREE.MeshToonMaterial({ gradientMap: TOON, ...p });
 }
-
-// shiny things (paint, glass, chrome): the old Phong look on Low, real reflections of the sky on Medium/High
-export function phong(o = {}) {
-  if (G.q === 'low') return new THREE.MeshPhongMaterial(o);
-  const { shininess = 30, specular, ...r } = o; void specular;
-  return new THREE.MeshStandardMaterial({ roughness: Math.min(0.9, Math.max(0.08, 1 - shininess / 130)), metalness: 0.1, ...r });
-}
+// paint, glass and chrome share the same painted light, so nothing looks pasted in from another game
+export function phong(o = {}) { return lam(o); }
+export const toonGradient = TOON;
 
 // ---------- textures drawn in code ----------
 function cv(n) { const c = document.createElement('canvas'); c.width = c.height = n; return c; }
@@ -30,17 +30,16 @@ const cache = {};
 
 // grass: soft clumps, blades and bare earth, near white so the ground's own colour shows through
 export function grassTex() {
+  // painted grass: broad soft patches of two greens and a few bright tufts, no pixel noise
   if (cache.grass) return cache.grass;
   const N = 512, c = cv(N), g = c.getContext('2d'), R = rnd(7);
-  g.fillStyle = '#dfe4d2'; g.fillRect(0, 0, N, N);
-  for (let i = 0; i < 260; i++) { const x = R() * N, y = R() * N, r = 10 + R() * 40; const gr = g.createRadialGradient(x, y, 0, x, y, r); const l = R() < 0.55 ? 'rgba(150,170,120,' : 'rgba(255,255,235,'; gr.addColorStop(0, l + (0.5 * R()) + ')'); gr.addColorStop(1, l + '0)'); g.fillStyle = gr; for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) { g.save(); g.translate(ox, oy); g.fillRect(x - r, y - r, r * 2, r * 2); g.restore(); } }
-  for (let i = 0; i < 26; i++) { const x = R() * N, y = R() * N, r = 4 + R() * 12; g.fillStyle = `rgba(190,165,120,${0.25 + R() * 0.25})`; g.beginPath(); g.ellipse(x, y, r, r * (0.5 + R() * 0.5), R() * 3, 0, 7); g.fill(); }
-  g.lineWidth = 1.2;
-  for (let i = 0; i < 9000; i++) { const x = R() * N, y = R() * N, h = 3 + R() * 7, a = -1.2 + R() * 0.8; const v = 150 + R() * 105 | 0; g.strokeStyle = `rgba(${v - 40},${v},${v - 70},${0.35 + R() * 0.4})`; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * h * 0.4, y - h); g.stroke(); }
+  g.fillStyle = '#e6ecd8'; g.fillRect(0, 0, N, N);
+  for (let i = 0; i < 70; i++) { const x = R() * N, y = R() * N, r = 40 + R() * 90; const light = R() < 0.5; for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) { const gr = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r); gr.addColorStop(0, light ? 'rgba(255,255,235,0.22)' : 'rgba(150,175,120,0.2)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x + ox - r, y + oy - r, r * 2, r * 2); } }
+  g.lineWidth = 2; g.lineCap = 'round';
+  for (let i = 0; i < 900; i++) { const x = R() * N, y = R() * N, h = 5 + R() * 7; g.strokeStyle = R() < 0.5 ? 'rgba(255,255,230,0.18)' : 'rgba(120,150,90,0.18)'; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (R() - 0.5) * 4, y - h); g.stroke(); }
   return (cache.grass = finish(c));
 }
 
-// Mangalore tiles: rows of curved clay tiles, each a little different
 export function tileTex() {
   if (cache.tile) return cache.tile;
   const N = 256, c = cv(N), g = c.getContext('2d'), R = rnd(11);
@@ -117,10 +116,10 @@ export function paverTex() {
 export function concreteTex() {
   if (cache.concrete) return cache.concrete;
   const N = 256, c = cv(N), g = c.getContext('2d'), R = rnd(17);
-  g.fillStyle = '#a19c92'; g.fillRect(0, 0, N, N);
-  for (let i = 0; i < 6000; i++) { const v = R(); g.fillStyle = v < 0.5 ? `rgba(0,0,0,${0.03 + R() * 0.05})` : `rgba(255,255,255,${0.02 + R() * 0.05})`; g.fillRect(R() * N, R() * N, 1 + R() * 2, 1 + R() * 2); }
+  g.fillStyle = '#b3aea4'; g.fillRect(0, 0, N, N);
+  for (let i = 0; i < 1200; i++) { const v = R(); g.fillStyle = v < 0.5 ? `rgba(0,0,0,${0.03 + R() * 0.05})` : `rgba(255,255,255,${0.02 + R() * 0.05})`; g.fillRect(R() * N, R() * N, 1 + R() * 2, 1 + R() * 2); }
   for (let i = 0; i < 2; i++) { g.fillStyle = 'rgba(60,55,48,0.35)'; g.fillRect(0, i * N / 2, N, 2); g.fillRect(i * N / 2, 0, 2, N); }
-  for (let i = 0; i < 9; i++) { const x = R() * N, y = R() * N, r = 6 + R() * 22; const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(30,28,24,${0.12 + R() * 0.18})`); gr.addColorStop(1, 'rgba(30,28,24,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
+  for (let i = 0; i < 5; i++) { const x = R() * N, y = R() * N, r = 10 + R() * 26; const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(30,28,24,${0.05 + R() * 0.06})`); gr.addColorStop(1, 'rgba(30,28,24,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
   return (cache.concrete = finish(c));
 }
 
@@ -163,7 +162,7 @@ export function skyMaterial(skyU) {
 // ---------- water: moving ripples that catch the sky ----------
 export function waterMaterial(color) {
   if (G.q === 'low') return new THREE.MeshPhongMaterial({ color, shininess: 90, specular: 0x88bbdd, transparent: true, opacity: 0.92 });
-  const m = new THREE.MeshStandardMaterial({ color, roughness: 0.06, metalness: 0.15, transparent: true, opacity: 0.9, envMapIntensity: 1.2 });
+  const m = new THREE.MeshStandardMaterial({ color, roughness: 0.06, metalness: 0.15, transparent: true, opacity: 0.9, envMapIntensity: 1.2 }); // water stays glossy: sky and sun shine on it
   m.onBeforeCompile = sh => {
     sh.uniforms.uTime = G.uTime;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWw;').replace('#include <project_vertex>', '#include <project_vertex>\nvWw=(modelMatrix*vec4(transformed,1.0)).xyz;');
