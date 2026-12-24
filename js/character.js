@@ -560,7 +560,7 @@ const RIG = { m: null, f: null, clips: null, loading: null, hip: { m: [0.17, 0.1
 export const rigReady = () => !!(RIG.m && RIG.f && RIG.clips?.m);
 export function loadRig(base = 'models/') {
   if (RIG.loading) return RIG.loading;
-  const L = new GLTFLoader(); const get = u => new Promise((res, rej) => L.load(base + u, res, undefined, rej));
+  const L = new GLTFLoader(); const get = u => new Promise((res, rej) => L.load(base + u + '?v=20261224b', res, undefined, rej));
   RIG.loading = Promise.all([get('char_m.glb'), get('char_f.glb'), get('anims.glb')]).then(([m, f, a]) => {
     RIG.m = m; RIG.f = f; RIG.clips = {};
     // the animations were made on a skeleton whose bones point other ways, so each clip is moved over pose by pose:
@@ -596,22 +596,22 @@ function bodyMat(src, L, sx) {
   const m = lam({ map: src.map }); m.name = 'rigBody';
   const skin = new THREE.Color(SKIN[L.sk] || SKIN[2]), base = new THREE.Color(sx ? '#a86d48' : '#9a6440');
   const U = { uTop: { value: o.top }, uLow: { value: o.low }, uFeet: { value: o.feet || new THREE.Color(0, 0, 0) }, uHasFeet: { value: o.feet ? 1 : 0 }, uSkin: { value: new THREE.Vector3(skin.r / base.r, skin.g / base.g, skin.b / base.b).clampScalar(0.55, 1.9) },
-    uC: { value: new THREE.Vector4(o.sleeve, o.neck, o.hem, o.vneck) }, uPat: { value: o.pat }, uPat2: { value: o.pat2 }, uWhole: { value: o.whole }, uHide: { value: 0 }, uSkinC: { value: skin.clone().multiplyScalar(0.92) } };
+    uC: { value: new THREE.Vector4(o.sleeve, o.neck, o.hem, o.vneck) }, uPat: { value: o.pat }, uPat2: { value: o.pat2 }, uWhole: { value: o.whole }, uHide: { value: 0 }, uHideLo: { value: 0.13 }, uHideHi: { value: 0.97 }, uLowMin: { value: 0.085 }, uSkinC: { value: skin.clone().multiplyScalar(0.92) } };
   m.userData.U = U;
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBind;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBind = position;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBind; uniform vec3 uTop, uLow, uFeet, uSkin, uPat2; uniform float uHasFeet, uPat, uWhole, uHide; uniform vec4 uC; uniform vec3 uSkinC;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBind; uniform vec3 uTop, uLow, uFeet, uSkin, uPat2; uniform float uHasFeet, uPat, uWhole, uHide, uHideLo, uHideHi, uLowMin; uniform vec4 uC; uniform vec3 uSkinC;')
       .replace('#include <map_fragment>', `#include <map_fragment>
         float y = vBind.y, ax = abs(vBind.x), fz = vBind.z;
-        if (uHide > 0.5 && y < 0.97 && y > 0.13 && ax < 0.3) discard; // under the mundu or saree only the cloth shows, so a leg never pokes through it
+        if (uHide > 0.5 && y < uHideHi && y > uHideLo && ax < 0.3) discard; // under the mundu or saree only the cloth shows, so a leg never pokes through it
         float lum = dot(diffuseColor.rgb, vec3(0.33));
         float head = step(1.53, y) * step(ax, 0.16);
         float neckCut = mix(uC.y, uC.y - 0.07 * smoothstep(0.0, 0.07, 0.07 - ax) * step(0.0, fz), uC.w);
         float hand = step(0.74, ax);
         float topLim = mix(neckCut, 1.62, smoothstep(0.075, 0.1, ax)); // the neckline is cut only at the throat: the shoulders stay covered up to the top
         float topA = step(uC.z, y) * step(y, topLim) * step(ax, uC.x) * (1.0 - head);
-        float lowA = step(y, uC.z) * step(0.085, y);
+        float lowA = step(y, uC.z) * step(uLowMin, y);
         float feetA = step(y, 0.085) * uHasFeet;
         if (uWhole > 0.5) { topA = (1.0 - head) * (1.0 - hand) * step(0.05, y); lowA = 0.0; }
         vec3 shade = vec3(0.9 + 0.14 * lum);
@@ -632,7 +632,7 @@ function bodyMat(src, L, sx) {
         col = mix(col, uFeet * shade, feetA);
         diffuseColor.rgb = col;`);
   };
-  m.customProgramCacheKey = () => 'rigBody3';
+  m.customProgramCacheKey = () => 'rigBody4';
   return m;
 }
 export function makeRigCharacter(L0) {
@@ -657,6 +657,7 @@ export function makeRigCharacter(L0) {
   else if (k === 'saree') { sk = makeSkirt(matT('saree-' + L.top, sareeTex(T.c, T.bd), { side: THREE.DoubleSide }), 0.98, 0.2, 0.27, false, 26); }
   else if (B.skirt) { sk = makeSkirt(mat(B.c, { side: THREE.DoubleSide }), 0.9, 0.2, 0.27, false, 22); }
   if (sk) { model.traverse(o => { if (o.material?.name === 'rigBody') o.material.userData.U.uHide.value = 1; }); const s = hipR / 0.215 * 0.86; sk.scale.set(s, 1, s); sk.userData.s0 = s; sk.position.y = 1.02; sk.userData.give = 0.75; sk.userData.cap = 1.7; g.add(sk); u.skirts.push(sk); u.skirtMesh = sk; }
+  if (!sk && B.pants) addRigPants(model, L, B);
   u.tight = !sk || !!L.md;
   if (L.age === 0) g.scale.setScalar(0.66);
   // animations
@@ -695,6 +696,44 @@ export function animateRig(ch, phase, amt, seated, t) {
 
 // hair, moustache and beard: drawn by the game and tied to the head bone, so they follow every nod and turn
 const HAIRC = ['#1b1410', '#2b1d14', '#b9b4ad'];
+// trousers, track pants and shorts: real cloth tubes round each leg, tied to the hip, thigh and shin bones so they bend at the knee,
+// a little looser than the leg (formal pants hang straight, jeans sit closer); the bare body under them is not drawn
+const _m4 = new THREE.Matrix4(), _v = new THREE.Vector3();
+function addRigPants(model, L, B) {
+  let body = null; model.traverse(o => { if (o.isSkinnedMesh && o.material?.name === 'rigBody') body = o; }); if (!body) return;
+  const sk = body.skeleton, bi = n => sk.bones.findIndex(b => b.name === n), bpos = i => { _m4.copy(sk.boneInverses[i]).invert(); return new THREE.Vector3().setFromMatrixPosition(_m4); };
+  const iP = bi('pelvis'); if (iP < 0) return; const pos = body.geometry.attributes.position;
+  const kind = B.pants, loose = { formal: 0.022, track: 0.022, shorts: 0.026, jeans: 0.012, leggings: 0.003 }[kind] ?? 0.016;
+  const U = body.material.userData.U; const parts = [];
+  for (const side of ['l', 'r']) {
+    const iT = bi('thigh_' + side), iK = bi('calf_' + side), iF = bi('foot_' + side); if (iT < 0 || iK < 0 || iF < 0) return;
+    const H = bpos(iT), K = bpos(iK), F = bpos(iF);
+    const yTop = H.y + 0.06, yBot = kind === 'shorts' ? K.y + 0.07 : F.y + 0.035;
+    const cen = y => { const a = y >= K.y ? H : K, b = y >= K.y ? K : F; const t = (a.y - y) / ((a.y - b.y) || 1); return [a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t]; };
+    // how wide the leg is at each height (from the body itself), so the cloth always sits outside it
+    const NB = 18, dl = Array.from({ length: NB }, () => []); const sgn = Math.sign(H.x);
+    for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i); if (Math.sign(x) !== sgn || y > yTop + 0.02 || y < yBot - 0.03 || Math.abs(x) > 0.3) continue; const b = Math.min(NB - 1, Math.max(0, Math.round((y - yBot) / (yTop - yBot) * (NB - 1)))); const [cx, cz] = cen(y); const d = Math.hypot(x - cx, z - cz); if (d < 0.16) dl[b].push(d); }
+    const rad = dl.map(a => { if (!a.length) return 0.06; a.sort((p, q) => p - q); return Math.min(0.1, a[Math.floor(a.length * 0.8)]); }); // most of the leg, not a stray hip or knee point
+    for (let k = 0; k < 2; k++) for (let b = 1; b < NB - 1; b++) rad[b] = Math.max(rad[b], (rad[b - 1] + rad[b + 1]) / 2 * 0.98);
+    const SEG = 14, ROWS = 26, vx = [], wi = [], ww = [], idx = [];
+    for (let r = 0; r <= ROWS; r++) {
+      const t = r / ROWS, y = yTop - (yTop - yBot) * t, b = Math.min(NB - 1, Math.round((1 - t) * (NB - 1))); const [cx, cz] = cen(y);
+      let rr = rad[b] + loose + (kind === 'formal' ? 0.012 * t : 0); if (kind !== 'shorts' && kind !== 'leggings') rr = Math.max(rr, 0.055 + loose); rr = Math.min(rr, 0.115 + loose); if (r === 0) rr *= 1.04;
+      // which bones carry this ring: the hip at the top, the thigh, both at the knee, the shin below
+      let ws; if (y > H.y - 0.02) { const w = Math.min(1, (y - (H.y - 0.02)) / 0.08); ws = [[iP, w], [iT, 1 - w]]; } else if (y > K.y + 0.05) ws = [[iT, 1]]; else if (y > K.y - 0.05) { const w = (y - (K.y - 0.05)) / 0.1; ws = [[iT, w], [iK, 1 - w]]; } else ws = [[iK, 1]];
+      for (let sgi = 0; sgi < SEG; sgi++) { const a = sgi / SEG * Math.PI * 2; vx.push(cx + Math.cos(a) * rr, y, cz + Math.sin(a) * rr * 0.95); wi.push(ws[0][0], ws[1]?.[0] ?? 0, 0, 0); ww.push(ws[0][1], ws[1]?.[1] ?? 0, 0, 0); }
+    }
+    for (let r = 0; r < ROWS; r++) for (let sgi = 0; sgi < SEG; sgi++) { const a = r * SEG + sgi, b = r * SEG + (sgi + 1) % SEG, c = a + SEG, d = b + SEG; idx.push(a, c, b, b, c, d); }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(vx, 3)); geo.setIndex(idx); geo.computeVertexNormals();
+    geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(wi, 4)); geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(ww, 4)); parts.push(geo);
+    if (side === 'l') { U.uHide.value = 1; U.uHideHi.value = H.y - 0.02; U.uHideLo.value = yBot + 0.012; if (kind === 'shorts') U.uLowMin.value = yBot + 0.01; }
+  }
+  // the seat of the trousers, round the hips and between the legs
+  { const g2 = new THREE.CylinderGeometry(0.16, 0.15, 0.16, 16, 1, true); const hp = bpos(iP); g2.scale(1, 1, 0.82); g2.translate(hp.x, hp.y - 0.02, hp.z); const n = g2.attributes.position.count; const si = new Uint16Array(n * 4), sw = new Float32Array(n * 4); for (let i = 0; i < n; i++) { si[i * 4] = iP; sw[i * 4] = 1; } g2.deleteAttribute('uv'); g2.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); g2.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4)); parts.push(g2); }
+  const geo = mergeGeometries(parts.map(g => { if (g.attributes.uv) g.deleteAttribute('uv'); return g; }), false); if (!geo) return;
+  const col = new THREE.Color(B.c); const m = lam({ color: col, side: THREE.DoubleSide }); m.name = 'rigPants';
+  const p = new THREE.SkinnedMesh(geo, m); p.bind(sk, body.bindMatrix); p.position.copy(body.position); p.quaternion.copy(body.quaternion); p.scale.copy(body.scale); p.frustumCulled = false; p.castShadow = true; body.parent.add(p);
+}
 function addRigHair(model, L, sx) {
   let body = null; model.traverse(o => { if (o.isSkinnedMesh && o.material?.name === 'rigBody') body = o; }); const hd = RIG.head[sx]; if (!body || !hd) return;
   const hi = body.skeleton.bones.findIndex(b => b.name === 'Head'); if (hi < 0) return;

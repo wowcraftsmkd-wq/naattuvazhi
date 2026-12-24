@@ -277,7 +277,7 @@ function safeStart(townId) {
 async function startGame(townId) {
   if (started) return; started = true;
   lookView?.dispose();
-  await Promise.race([loadRig(), new Promise(r => setTimeout(r, 9000))]); // real animated people: wait a moment for them, else the drawn ones
+  await Promise.race([loadRig(), new Promise(r => setTimeout(r, 25000))]); // real animated people: wait a moment for them, else the drawn ones
   town = townById(townId);
   // the Creator Kerala decisions are kept on the phone: when we have them, fetch fresh ones in the background instead of
   // waiting up to 4 seconds on every load (that wait made every trip between towns slow)
