@@ -3,7 +3,7 @@ import { TOWNS, townById, fixHome } from './towns.js';
 import { DISTRICTS, KTOWNS, TALUKS } from './kerala.js';
 import { openKeralaMap, closeKeralaMap, keralaMapOpen } from './keralamap.js';
 import { buildWorld, makeVehicle, VEHICLES, STEER, makeBus, boardTexture } from './world.js';
-import { SKIN, TOPS, BOTTOMS, FEET, HAIR, HAIR_W, AGES, AGES_W, topsFor, botsFor, fitsLook, normLook, lookKey, decodeLook, faceTexture, makeCharacter, addOutline, loadRig, rigReady, animateCharacter, setGear, holdFood, showHead } from './character.js';
+import { SKIN, TOPS, BOTTOMS, FEET, HAIR, HAIR_W, AGES, AGES_W, topsFor, botsFor, fitsLook, normLook, lookKey, decodeLook, faceTexture, makeCharacter, addOutline, loadRig, rigReady, setCharEye, animateCharacter, setGear, holdFood, showHead } from './character.js';
 import { buildRoom } from './interior.js';
 import * as Net from './net.js';
 import { CATS, catOf, Wallet, QUIZ, todaysMissions } from './shops.js';
@@ -18,6 +18,7 @@ import { SPOTS, SPOT_ICON, SPOT_KIND } from './tourism.js';
 import { initWork } from './work.js';
 import { initPeople } from './people.js';
 import { initStreet } from './street.js';
+import { initTownLife, plan as dayPlan, makePickup, makeSchoolVan } from './townlife.js';
 initLang();
 for (const t of [...KTOWNS, ...DISTRICTS, ...TALUKS, ...SPOTS]) learn(t.ml, t.en);
 for (const [ml, en] of Object.values(SPOT_KIND)) learn(ml, en);
@@ -225,7 +226,7 @@ const vehicles = [];
 const npcs = [];
 const input = { x: 0, y: 0, run: false, keys: new Set(), gas: 0, brake: 0, sl: 0, sr: 0, tilt: 0 };
 const cam = { yaw: 0, pitch: 0.34, dist: 8.5, lastDrag: 0, first: false };
-let Work = null, People = null, Street = null;
+let Work = null, People = null, Street = null, Life = null;
 let net = null, ratings = { shops: {}, mine: {} }; let Rides = null;
 let started = false;
 
@@ -299,7 +300,7 @@ async function startGame(townId) {
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.NeutralToneMapping ?? THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0; // keeps the painted colours clean and bright
   renderer.shadowMap.enabled = GFX !== 'low'; renderer.shadowMap.type = THREE.PCFSoftShadowMap; setGfx(GFX, renderer);
   scene = new THREE.Scene(); scene.fog = new THREE.Fog('#cfe8f5', 120, 620);
-  camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.3, 2200);
+  camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.3, 2200); setCharEye(camera.position);
   hemi = new THREE.HemisphereLight('#dff1ff', '#6e6a44', 1.1); // warm bounce light off laterite and grass scene.add(hemi);
   fill = new THREE.DirectionalLight('#fff6ea', 0.4); scene.add(fill); scene.add(fill.target); // a soft light from where you look, so faces and clothes facing the camera are never in shadow
   sun = new THREE.DirectionalLight('#fff2d6', 2.2); sun.castShadow = GFX !== 'low';
@@ -369,7 +370,8 @@ async function startGame(townId) {
     sitPose: ch => animateCharacter(ch, 0, 0, true) });
   Rides.place(town); window.__nv.rides = Rides;
   for (const [id, k] of [['bUp', 'up'], ['bDown', 'down']]) { const b = $(id); if (!b) continue; const on = v => e => { e.preventDefault(); input[k] = v; b.classList.toggle('on', v); }; b.onpointerdown = on(true); b.onpointerup = b.onpointercancel = b.onpointerleave = on(false); }
-  Street = initStreet({ THREE, scene, W, makeCharacter, normLook, npcLook, animateCharacter, setGear, low: GFX === 'low', night: () => W.uNight.value > 0.55, rain: () => raining, at: () => myXZ(), sfx }); window.__nv.street = Street;
+  Street = initStreet({ THREE, scene, W, makeCharacter, normLook, npcLook, animateCharacter, setGear, low: GFX === 'low', night: () => W.uNight.value > 0.55, rain: () => raining, at: () => myXZ(), share: () => dayPlan(raining).small, sfx }); window.__nv.street = Street;
+  try { Life = initTownLife({ THREE, scene, W, town, camera, makeCharacter, normLook, animateCharacter, holdFood, addOutline, setGear, makeVehicle, npcs, night: () => W.uNight.value > 0.55, rain: () => raining, at: () => myXZ(), busy: () => busyOverlay() || !$('panel').classList.contains('hidden') }); window.__nv.life = Life; } catch (e) { console.warn('town life', e); }
   window.__nv.work = Work; window.__nv.photo = { panel: photoPanel, report: reportPhoto, ok: photoOk, setHidden: h => { HIDDENP = h; }, load: loadHiddenPhotos, pub: () => pubProfile(profile) }; window.__nv.hw = { tick: highwayTick, going: () => hwGoing }; window.__nv.view = { scene, camera, render: () => renderer.render(scene, camera) };
   setupNeighbours(); handleArrive();
   claimReferral(); setTimeout(() => checkRefs(false), 6000); setInterval(() => checkRefs(false), 300000);
@@ -418,14 +420,42 @@ function makeTraffic() {
     const L = npcLook(i); if (type === 'auto') { L.sx = 0; } const ch = makeCharacter(normLook(L)); seat(ch, type); m.add(ch);
     scene.add(m); npcs.push({ kind: type, mesh: m, path: p, speed: 7 + (i % 4) * 1.5, off: (i * 0.137) % 1, r: 1.4, pos: new THREE.Vector3(), dir: new THREE.Vector3() });
   }
+  // more of what really runs here (world bible): high-range jeeps, pickups with banana and rubber loads, school vans
+  const mes = W.places.find(p => p.id === 'mes' || p.kind === 'school');
+  const nearMes = mes ? side.filter(p => p.segs.some(g => Math.hypot(g.ax - mes.x, g.az - mes.z) < 260)) : [];
+  for (let i = 0; i < 7; i++) {
+    const kind = i < 3 ? 'jeep' : i < 5 ? 'pickup' : 'van';
+    const m = kind === 'jeep' ? makeVehicle('jeep', ['#4b5e2a', '#e9e3d0', '#7a1f1f'][i]) : kind === 'pickup' ? makePickup(THREE, ['#e9edf0', '#2a4d7a'][i - 3]) : makeSchoolVan(THREE, i === 5 ? 'സ്കൂൾ ബസ്' : 'ഇംഗ്ലീഷ് മീഡിയം സ്കൂൾ');
+    const ch = makeCharacter(npcLook(i * 5 + 3)); if (kind === 'jeep') seat(ch, 'jeep'); else { ch.position.set(-0.45, 1.0 - 0.95, kind === 'van' ? 1.7 : 1.2); ch.userData.grip = 'wheel'; animateCharacter(ch, 0, 0, true); } m.add(ch);
+    const p = kind === 'van' && nearMes.length ? nearMes[i % nearMes.length] : kind === 'jeep' ? nh : (side.length ? side[(i * 3) % side.length] : nh);
+    scene.add(m); npcs.push({ kind, mesh: m, path: p, speed: kind === 'van' ? 5.5 : 8 + i % 2, off: (i * 0.211 + 0.07) % 1, r: kind === 'jeep' ? 1.6 : 1.7, pos: new THREE.Vector3(), dir: new THREE.Vector3() });
+  }
+  // buses wait in the stand bay for 40 to 90 seconds each way, with the conductor calling, then honk and pull out
+  const bsP = W.places.find(p => p.id === 'busstand');
+  if (bsP) { let best = 1e9, bs_ = 0, acc = 0; for (const g of nh.segs) { const t = clamp((bsP.x - g.ax) * g.dx + (bsP.z - g.az) * g.dz, 0, g.L); const d = Math.hypot(g.ax + g.dx * t - bsP.x, g.az + g.dz * t - bsP.z); if (d < best) { best = d; bs_ = acc + t; } acc += g.L; }
+    if (best < 90) npcs.forEach((n, i) => { if (n.kind === 'bus') { n.sStand = bs_ + ((i % 3) - 1) * 13; n.dwell = 40 + hash1(i * 7.3 + 1) * 50; } }); }
+  npcs.forEach((n, i) => { n.idx = i; n.ks = n.kind === 'bus' ? (n.name === 'KSRTC' ? 'ksrtc' : 'bus') : n.kind === 'auto' || n.kind === 'bike' || n.kind === 'car' ? 'small' : n.kind; });
+}
+// where a bus is on its out-and-back run, with a wait in the stand bay each way
+function busRun(n, tt) {
+  const L = n.path.L, v = n.speed, D = n.dwell, u0 = clamp(n.sStand, 1, L - 1), u1 = 2 * L - u0, P = 2 * L / v + 2 * D;
+  let tau = ((tt + n.off * P) % P + P) % P; const t0 = u0 / v;
+  if (tau < t0) return [tau * v, -1]; tau -= t0; if (tau < D) return [u0, tau]; tau -= D;
+  const t1 = (u1 - u0) / v; if (tau < t1) return [u0 + tau * v, -1]; tau -= t1; if (tau < D) return [u1, tau]; tau -= D; return [u1 + tau * v, -1];
 }
 function pathPoint(path, s, out, dir) {
   for (const g of path.segs) { if (s <= g.L) { out.set(g.ax + g.dx * s, 0, g.az + g.dz * s); dir.set(g.dx, 0, g.dz); return; } s -= g.L; }
   const g = path.segs[path.segs.length - 1]; out.set(g.bx, 0, g.bz); dir.set(g.dx, 0, g.dz);
 }
+let trafficPlan = {}, trafficT = 0; let chunkT = 0;
 function updateTraffic(dt = 0.016) {
   const T = Date.now() / 1000; const mp = me.veh ? me.veh : me.pos; const mx = mp.x, mz = mp.z;
+  trafficT -= dt; if (trafficT <= 0) { trafficT = 2; trafficPlan = dayPlan(raining); }
   for (const n of npcs) {
+    // how much of each kind is out right now follows the real clock (school rush, slow noon, busy evening, quiet night)
+    const out = n === me.bus || hash1(n.idx * 13.7 + 3) < (trafficPlan[n.ks] ?? 1);
+    if (!out) { if (!n.gone) { n.gone = true; n.mesh.visible = false; n.pos.set(1e6, 0, 1e6); n.wait = null; } continue; }
+    if (n.gone) { n.gone = false; n.mesh.visible = true; }
     // traffic waits when you're in front of it, and stops for a while after a crash
     if (n.hold > 0) n.hold -= dt;
     let wait = n.hold > 0;
@@ -437,10 +467,12 @@ function updateTraffic(dt = 0.016) {
       const blocked = wait && n.hold <= 0, chance = blocked ? 0.9 : (n.kind === 'auto' || n.kind === 'bus' ? 0.05 : 0.02) * dt * 60;
       if (Math.random() < chance) { sfx.horn(n.kind === 'bus' ? 'bus' : n.kind, Math.max(0, 1 - pd / 70) * 0.55); n.hk = blocked ? 2.5 + Math.random() * 2 : 6 + Math.random() * 10; } else if (!blocked) n.hk = 1;
     }
-    const L = n.path.L; let s = ((T - (n.lag || 0)) * n.speed + n.off * 2 * L) % (2 * L); let back = false;
+    const L = n.path.L; let s, back = false, bay = 0;
+    if (n.sStand != null) { const [u, w] = busRun(n, T - (n.lag || 0)); s = u; if (w >= 0) { n.wait = { w, D: n.dwell }; bay = Math.min(1, w / 3, (n.dwell - w) / 3); if (n.dwell - w < 1.6 && !n.honked) { n.honked = true; const pd0 = Math.hypot(n.pos.x - mx, n.pos.z - mz); if (pd0 < 80) sfx.horn('bus', Math.max(0, 1 - pd0 / 80) * 0.6); } } else { n.wait = null; n.honked = false; } }
+    else s = ((T - (n.lag || 0)) * n.speed + n.off * 2 * L) % (2 * L);
     if (s > L) { s = 2 * L - s; back = true; }
     pathPoint(n.path, s, n.pos, n.dir); if (back) n.dir.negate();
-    const lane = n.path.hw * (n.kind === 'bus' ? 0.5 : 0.55);
+    const lane = n.path.hw * (n.kind === 'bus' ? 0.5 + bay * 0.55 : 0.55);
     n.pos.x += n.dir.z * lane; n.pos.z += -n.dir.x * lane; // keep left, as in India
     n.mesh.position.copy(n.pos); n.mesh.rotation.y = Math.atan2(n.dir.x, n.dir.z);
     if (n.knock) { const kn = n.knock; kn.t = Math.max(0, kn.t - dt * 0.6); const e = kn.t; n.mesh.position.x += kn.x * e; n.mesh.position.z += kn.z * e; n.mesh.rotation.y += kn.r * e; n.pos.x += kn.x * e; n.pos.z += kn.z * e; if (!e) n.knock = null; }
@@ -2383,6 +2415,8 @@ function frame() {
   updateEnvironment(dt);
   if (Work) { Work.update(dt); Work.camBlink(t); }
   if (Street && !me.room && !sky.on) Street.update(dt, t);
+  if (Life && !me.room && !sky.on) Life.update(dt, t);
+  if (W.treeChunks && (chunkT -= dt) <= 0) { chunkT = 0.4; const cp = camera.position; for (const c of W.treeChunks) c.im.visible = sky.on || Math.hypot(c.x - cp.x, c.z - cp.z) < 470; }
   if (!me.room) W.groundTick?.(me.pos.x, me.pos.z);
   if (W.country && !me.room) W.country.update(dt, t, me.veh ? me.veh.mesh.position : me.bus ? me.bus.pos : me.pos, W.uNight.value);
   if (sky.on) { scene.fog.near = 2500; scene.fog.far = 6000; }

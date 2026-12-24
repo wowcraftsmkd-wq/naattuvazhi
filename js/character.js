@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { lam, phong } from './gfx.js';
 import { GLTFLoader } from '../vendor/gltf/GLTFLoader.js';
 import { clone as skelClone } from '../vendor/gltf/SkeletonUtils.js';
+import { mergeGeometries } from '../vendor/gltf/BufferGeometryUtils.js';
 
 export const SKIN = ['#8d5524', '#a0662f', '#c68642', '#e0ac69', '#5c3a1e'];
 // sx: 0 man, 1 woman. g: who wears it (m men, w women, nothing = both)
@@ -565,7 +566,8 @@ export function loadRig(base = 'models/') {
     // the animations were made on a skeleton whose bones point other ways, so each clip is moved over pose by pose:
     // every bone takes the same turn in the world that it had on the animation skeleton
     const base = a.animations.map(c => { c.tracks = c.tracks.filter(tr => !/^(root|Armature|RootNode)\./.test(tr.name)); return c; });
-    for (const c of base) for (const tr of c.tracks) if (/pelvis\.position$/.test(tr.name)) for (let i = 0; i < tr.values.length; i++) tr.values[i] *= 100; // the animation file is in centimetres
+    const done = new Set(); // clips can share one array of keys (the sitting ones do): scale each array only once
+    for (const c of base) for (const tr of c.tracks) if (/pelvis\.position$/.test(tr.name) && !done.has(tr.values)) { done.add(tr.values); for (let i = 0; i < tr.values.length; i++) tr.values[i] *= 100; } // the animation file is in centimetres
     for (const k of ['m', 'f']) { RIG.clips[k] = {}; for (const c of base) RIG.clips[k][c.name] = c; }
     // how wide the hips are, so the mundu fits the body it is tied on
     for (const [k, g] of [['m', m], ['f', f]]) g.scene.traverse(o => { if (o.isSkinnedMesh && /Superhero/.test(o.material?.name || '')) { const p = o.geometry.attributes.position; let mx = 0, mz = 0; for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y > 0.88 && y < 1.0) { mx = Math.max(mx, Math.abs(p.getX(i))); mz = Math.max(mz, Math.abs(p.getZ(i))); } } if (mx) RIG.hip[k] = [mx, mz];
@@ -594,12 +596,12 @@ function bodyMat(src, L, sx) {
   const m = lam({ map: src.map }); m.name = 'rigBody';
   const skin = new THREE.Color(SKIN[L.sk] || SKIN[2]), base = new THREE.Color(sx ? '#a86d48' : '#9a6440');
   const U = { uTop: { value: o.top }, uLow: { value: o.low }, uFeet: { value: o.feet || new THREE.Color(0, 0, 0) }, uHasFeet: { value: o.feet ? 1 : 0 }, uSkin: { value: new THREE.Vector3(skin.r / base.r, skin.g / base.g, skin.b / base.b).clampScalar(0.55, 1.9) },
-    uC: { value: new THREE.Vector4(o.sleeve, o.neck, o.hem, o.vneck) }, uPat: { value: o.pat }, uPat2: { value: o.pat2 }, uWhole: { value: o.whole }, uHide: { value: 0 } };
+    uC: { value: new THREE.Vector4(o.sleeve, o.neck, o.hem, o.vneck) }, uPat: { value: o.pat }, uPat2: { value: o.pat2 }, uWhole: { value: o.whole }, uHide: { value: 0 }, uSkinC: { value: skin.clone().multiplyScalar(0.92) } };
   m.userData.U = U;
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBind;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBind = position;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBind; uniform vec3 uTop, uLow, uFeet, uSkin, uPat2; uniform float uHasFeet, uPat, uWhole, uHide; uniform vec4 uC;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBind; uniform vec3 uTop, uLow, uFeet, uSkin, uPat2; uniform float uHasFeet, uPat, uWhole, uHide; uniform vec4 uC; uniform vec3 uSkinC;')
       .replace('#include <map_fragment>', `#include <map_fragment>
         float y = vBind.y, ax = abs(vBind.x), fz = vBind.z;
         if (uHide > 0.5 && y < 0.97 && y > 0.13 && ax < 0.3) discard; // under the mundu or saree only the cloth shows, so a leg never pokes through it
@@ -607,7 +609,8 @@ function bodyMat(src, L, sx) {
         float head = step(1.53, y) * step(ax, 0.16);
         float neckCut = mix(uC.y, uC.y - 0.07 * smoothstep(0.0, 0.07, 0.07 - ax) * step(0.0, fz), uC.w);
         float hand = step(0.74, ax);
-        float topA = step(uC.z, y) * step(y, neckCut) * step(ax, uC.x) * (1.0 - head);
+        float topLim = mix(neckCut, 1.62, smoothstep(0.075, 0.1, ax)); // the neckline is cut only at the throat: the shoulders stay covered up to the top
+        float topA = step(uC.z, y) * step(y, topLim) * step(ax, uC.x) * (1.0 - head);
         float lowA = step(y, uC.z) * step(0.085, y);
         float feetA = step(y, 0.085) * uHasFeet;
         if (uWhole > 0.5) { topA = (1.0 - head) * (1.0 - hand) * step(0.05, y); lowA = 0.0; }
@@ -622,13 +625,14 @@ function bodyMat(src, L, sx) {
         float hemLine = topA * (1.0 - smoothstep(uC.z, uC.z + 0.02, y));
         topC *= 1.0 - 0.18 * hemLine;
         vec3 skinC = diffuseColor.rgb * uSkin;
+        skinC = mix(skinC, uSkinC * (0.86 + 0.3 * lum), step(0.68, ax) * step(0.9, y)); // the base model's hands are pale gloves: paint them in skin
         vec3 col = skinC;
         col = mix(col, uLow * shade, lowA * (1.0 - topA));
         col = mix(col, topC * shade, topA);
         col = mix(col, uFeet * shade, feetA);
         diffuseColor.rgb = col;`);
   };
-  m.customProgramCacheKey = () => 'rigBody1';
+  m.customProgramCacheKey = () => 'rigBody3';
   return m;
 }
 export function makeRigCharacter(L0) {
@@ -636,7 +640,7 @@ export function makeRigCharacter(L0) {
   const g = new THREE.Group(); const model = skelClone(src.scene); g.add(model);
   const bones = {}; model.traverse(o => { if (o.isBone) bones[o.name] = o; });
   model.traverse(o => {
-    if (!o.isMesh) return; o.castShadow = true; o.frustumCulled = false;
+    if (!o.isMesh) return; o.castShadow = true;
     const n = o.material?.name || '';
     if (/Superhero/.test(n)) o.material = bodyMat(o.material, L, L.sx === 1);
     else if (/Hair/.test(n)) o.material = lam({ map: o.material.map, color: L.age === 3 ? '#b9b4ad' : '#3a2a20' });
@@ -652,7 +656,7 @@ export function makeRigCharacter(L0) {
   if (B.mundu) { sk = makeMundu(B.mundu, L.md); }
   else if (k === 'saree') { sk = makeSkirt(matT('saree-' + L.top, sareeTex(T.c, T.bd), { side: THREE.DoubleSide }), 0.98, 0.2, 0.27, false, 26); }
   else if (B.skirt) { sk = makeSkirt(mat(B.c, { side: THREE.DoubleSide }), 0.9, 0.2, 0.27, false, 22); }
-  if (sk) { model.traverse(o => { if (o.material?.name === 'rigBody') o.material.userData.U.uHide.value = 1; }); const s = hipR / 0.215; sk.scale.set(s, 1, s); sk.position.y = 1.02; sk.userData.give = 0.75; sk.userData.cap = 1.7; g.add(sk); u.skirts.push(sk); u.skirtMesh = sk; }
+  if (sk) { model.traverse(o => { if (o.material?.name === 'rigBody') o.material.userData.U.uHide.value = 1; }); const s = hipR / 0.215 * 0.86; sk.scale.set(s, 1, s); sk.userData.s0 = s; sk.position.y = 1.02; sk.userData.give = 0.75; sk.userData.cap = 1.7; g.add(sk); u.skirts.push(sk); u.skirtMesh = sk; }
   u.tight = !sk || !!L.md;
   if (L.age === 0) g.scale.setScalar(0.66);
   // animations
@@ -671,6 +675,8 @@ function legAngles(g, side) {
   const sideA = Math.max(Math.abs(Math.atan2(_b.x - _a.x, -(_b.y - _a.y))), Math.abs(Math.atan2(_c.x - _a.x, -(_c.y - _a.y))) * 0.9);
   return [a, t2 - a, sideA];
 }
+// how far each person is from the camera: far ones skip their outline and move fewer times a second, so a busy street stays smooth on a phone
+let EYE = null; export function setCharEye(v) { EYE = v; }
 export function animateRig(ch, phase, amt, seated, t) {
   const u = ch.userData; const dt = u.lastT ? Math.min(0.1, Math.max(0, t - u.lastT)) : 0.016; u.lastT = t;
   ch.getWorldPosition(_a); const moved = u.lastP.distanceTo(_a); u.lastP.copy(_a); if (dt > 0 && moved < 30) u.spd += (moved / dt - u.spd) * Math.min(1, dt * 6);
@@ -678,10 +684,13 @@ export function animateRig(ch, phase, amt, seated, t) {
   if (seated) key = u.grip ? 'drive' : 'sit';
   else if (amt > 0.04 || u.spd > 0.6) { const s = Math.max(u.spd, amt * 1.6); key = s > 5.5 ? 'run' : 'walk'; const a = u.acts[key]; if (a) a.timeScale = key === 'walk' ? Math.min(2.2, Math.max(0.6, s / 1.5)) : Math.min(1.8, Math.max(0.7, s / 4.2)); }
   else if (u.talk) key = 'talk';
-  play(ch, key); u.mixer.update(dt);
+  const far = EYE ? _a.distanceTo(EYE) : 0;
+  const ink = far < 28; if (u.inkOn !== ink) { u.inkOn = ink; ch.traverse(o => { if (o.userData.ink) o.visible = ink; }); }
+  u.acc = (u.acc || 0) + dt; if (far > 42 && u.acc < (far > 70 ? 0.15 : 0.08)) return;
+  play(ch, key); u.mixer.update(u.acc); u.acc = 0;
   // sitting: the hips sit at the seat height the game expects
   if (seated) { u.bones.pelvis.getWorldPosition(_b); ch.worldToLocal(_b); u.model.position.y += (0.92 - (_b.y - u.model.position.y) - u.model.position.y) * 0.5; } else u.model.position.y *= 0.5;
-  for (const m of u.skirts) { const [a0, b0, s0] = legAngles(ch, 'l'), [a1, b1, s1] = legAngles(ch, 'r'); bendMundu(m, a0, b0, a1, b1, t, Math.max(0, Math.max(s0, s1) * 0.8 - 0.05), seated); }
+  for (const m of u.skirts) { if (m.userData.s0) { const k = m.userData.s0 * (seated ? 0.8 : 1); m.scale.x = m.scale.z = k; } const [a0, b0, s0] = legAngles(ch, 'l'), [a1, b1, s1] = legAngles(ch, 'r'); bendMundu(m, a0, b0, a1, b1, t, Math.max(0, Math.max(s0, s1) * 0.8 - 0.05), seated); }
 }
 
 // hair, moustache and beard: drawn by the game and tied to the head bone, so they follow every nod and turn
@@ -698,13 +707,18 @@ function addRigHair(model, L, sx) {
     else if (L.hair === 0) { put(new THREE.CylinderGeometry(0.035, 0.018, 0.55, 8), cx, cy - ry * 0.4 - 0.27, cz - rz * 1.0); put(new THREE.SphereGeometry(0.04, 10, 8), cx, cy - ry * 0.2, cz - rz * 1.0); } // a long plait down the back
     else put(new THREE.CylinderGeometry(rx * 1.05, rx * 1.15, 0.36, 18, 1, true, Math.PI * 0.55, Math.PI * 0.9), cx, cy - ry * 0.55, cz - rz * 0.15, 1, 1, 0.9); // open hair over the back
   } else {
+    if (L.age === 3) { // an old man: bald on top, a grey ring of hair round the back and over the ears
+      put(new THREE.SphereGeometry(1, 18, 10, Math.PI * 0.35, Math.PI * 1.3, Math.PI * 0.3, Math.PI * 0.3), cx, cy - ry * 0.02, cz - rz * 0.02, rx * 1.06, ry * 1.04, rz * 1.1);
+    } else {
     put(new THREE.SphereGeometry(1, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.5), cx, cy + ry * 0.05, cz - rz * 0.05, rx * 1.08, ry * (L.hair === 2 ? 1.18 : 1.02), rz * 1.12);
     put(new THREE.SphereGeometry(1, 18, 10, Math.PI * 0.62, Math.PI * 0.76, Math.PI * 0.45, Math.PI * 0.27), cx, cy - ry * 0.05, cz - rz * 0.02, rx * 1.07, ry * 1.05, rz * 1.12); // short at the back, down to the nape
     put(new THREE.BoxGeometry(rx * 1.9, ry * 0.3, rz * 0.5), cx, cy + ry * 0.35, cz + rz * 0.72); // the front fringe line
+    }
     if (L.mu) put(new THREE.BoxGeometry(0.048, 0.011, 0.016), cx, cy - ry * 0.52, cz + rz * 0.98);
     if (L.beard) put(new THREE.SphereGeometry(1, 16, 10, 0, Math.PI * 2, Math.PI * 0.55, Math.PI * 0.45), cx, cy - ry * 0.35, cz + rz * 0.12, rx * 1.02, ry * 0.95, rz * 1.02);
   }
-  for (const geo of parts) {
+  const one = mergeGeometries(parts, false); // all of it in one piece: one draw instead of four or five
+  for (const geo of one ? [one] : parts) {
     const n = geo.attributes.position.count; const si = new Uint16Array(n * 4), sw = new Float32Array(n * 4); for (let i = 0; i < n; i++) { si[i * 4] = hi; sw[i * 4] = 1; }
     geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
     const h = new THREE.SkinnedMesh(geo, m); h.bind(body.skeleton, body.bindMatrix); h.position.copy(body.position); h.quaternion.copy(body.quaternion); h.scale.copy(body.scale); h.frustumCulled = false; h.castShadow = true; body.parent.add(h);

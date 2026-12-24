@@ -485,6 +485,7 @@ float inR(vec2 p, vec4 r){ return step(r.x,p.x)*step(p.x,r.y)*step(r.z,p.y)*step
     return null;
   };
   const reserve = (x, z, w, d, rot) => { const rt = [Math.cos(rot), -Math.sin(rot)], fw = [Math.sin(rot), Math.cos(rot)]; const r = Math.min(w, d) / 2 + 1; const n = Math.ceil(Math.max(w, d) / Math.min(w, d)); for (let i = 0; i < n; i++) { const t = n === 1 ? 0 : (i / (n - 1) - 0.5) * (Math.max(w, d) - Math.min(w, d)); occ.push(w >= d ? [x + rt[0] * t, z + rt[1] * t, r] : [x + fw[0] * t, z + fw[1] * t, r]); } };
+  W.findPlot = findPlot; W.reserve = reserve; // for the town life (tea stall, auto stand, thattukada) placed after the town is built
   const near = id => W.places.find(p => p.id === id);
   W.sport = {};
   if (!town.spot) { // football ground (sevens size, 62 × 40 m) near the high school
@@ -940,7 +941,10 @@ float inR(vec2 p, vec4 r){ return step(r.x,p.x)*step(p.x,r.y)*step(r.z,p.y)*step
           if (isPalm && np < NP) { pIM.setMatrixAt(np++, m4); W.nearTrees.push([px, pz, 0.3]); } else if (!isPalm && nt < NTr) { tIM.setMatrixAt(nt++, m4); W.nearTrees.push([px, pz, 0.45]); } }
         pIM.count = np; tIM.count = nt; pIM.instanceMatrix.needsUpdate = tIM.instanceMatrix.needsUpdate = true; }; }
     inst(bushes, cross(1.6, 1.4, FOL.bush, 3), vcMat, (t, o) => { o.position.set(t[0], 0, t[1]); o.rotation.set(0, t[2], 0); o.scale.setScalar(t[3]); }, false); }
-  const placeTrees = (list, geo) => inst(list, geo, vcMat, (t, o) => { o.position.set(t[0], 0, t[1]); o.rotation.set(0, t[2], 0); o.scale.setScalar(t[3]); });
+  // trees in 200 m blocks, each block its own batch: the phone skips blocks behind the camera or far in the haze
+  W.treeChunks = W.treeChunks || [];
+  const placeTrees = (list, geo) => { const cells = new Map(); for (const t of list) { const k = Math.floor(t[0] / 200) + ',' + Math.floor(t[1] / 200); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(t); }
+    for (const part of cells.values()) { const im = inst(part, geo, vcMat, (t, o) => { o.position.set(t[0], 0, t[1]); o.rotation.set(0, t[2], 0); o.scale.setScalar(t[3]); }); if (!im) continue; im.computeBoundingSphere?.(); im.frustumCulled = true; let cx = 0, cz = 0; for (const t of part) { cx += t[0]; cz += t[1]; } W.treeChunks.push({ im, x: cx / part.length, z: cz / part.length }); } };
   placeTrees(palms, W.palmG); placeTrees(trees, W.treeG); placeTrees(bananas, bananaGeometry());
   for (const t of palms) addCollider(t[0], t[1], 0.3, 0.3, 0, 8);
   for (const t of trees) addCollider(t[0], t[1], 0.5, 0.5, 0, 8);

@@ -14,7 +14,7 @@ export function initStreet(C) {
   const point = (path, s, out, dir) => { for (const g of path.segs) { if (s <= g.L) { out.x = g.ax + g.dx * s; out.z = g.az + g.dz * s; dir.x = g.dx; dir.z = g.dz; return; } s -= g.L; } const g = path.segs[path.segs.length - 1]; out.x = g.bx; out.z = g.bz; dir.x = g.dx; dir.z = g.dz; };
 
   // ---------- people on the footpath ----------
-  const NW = C.low ? 14 : 26; const walkers = [];
+  const NW = C.low ? 12 : 20; const walkers = [];
   for (let i = 0; i < NW; i++) {
     const ch = C.makeCharacter(C.normLook(C.npcLook(i * 3 + 11))); ch.visible = false; scene.add(ch);
     walkers.push({ ch, path: pickPath(i), side: i % 2 ? 1 : -1, speed: 1.05 + (i % 5) * 0.12, off: (i * 0.173) % 1, night: i % 5 < 2, ph: i, um: false, p: { x: 0, z: 0 }, d: { x: 0, z: 0 } });
@@ -52,14 +52,14 @@ export function initStreet(C) {
   }
 
   // ---------- each frame: move what's near ----------
-  const NEAR = 110;
+  const NEAR = 95;
   function update(dt, t) {
     const me = C.at(), T = Date.now() / 1000, night = C.night(), rain = C.rain();
     for (const w of walkers) {
       const L = w.path.L; let s = (T * w.speed + w.off * 2 * L) % (2 * L), back = false; if (s > L) { s = 2 * L - s; back = true; }
       point(w.path, s, w.p, w.d); if (back) { w.d.x = -w.d.x; w.d.z = -w.d.z; }
       const off = w.path.hw + 1.1; const x = w.p.x + w.d.z * off * w.side, z = w.p.z - w.d.x * off * w.side;
-      const show = Math.hypot(x - me.x, z - me.z) < NEAR && (!night || w.night);
+      const show = Math.hypot(x - me.x, z - me.z) < NEAR && (!night || w.night) && w.ph % 23 / 23 < 0.3 + 0.75 * (C.share?.() ?? 1); // fewer people out in the slow noon and late night
       w.ch.visible = show; if (!show) continue;
       w.ch.position.set(x, 0, z); w.ch.rotation.y = Math.atan2(w.d.x, w.d.z);
       C.animateCharacter(w.ch, T * w.speed * 5.2 + w.ph, 0.7, false);
