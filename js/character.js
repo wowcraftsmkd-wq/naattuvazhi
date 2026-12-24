@@ -102,6 +102,8 @@ function munduTex(kind) {
       g.fillStyle = 'rgba(0,0,0,.25)'; for (let i = 0; i < 8; i++) { g.fillRect(i * 16 + 9, 0, 2, h); g.fillRect(0, i * 16 + 9, w, 2); }
     } else {
       weave(g, w, h, kind === 'kaavi' ? '#c9662a' : '#f7f5ec', kind === 'kaavi' ? 0.09 : 0.05);
+      // the soft vertical folds of a hanging cloth, deeper towards the hem
+      for (let i = 0; i < 11; i++) { const x = (i + 0.5) / 11 * w + Math.sin(i * 7.1) * 6, fw = 7 + (i % 3) * 4; const gr = g.createLinearGradient(x - fw, 0, x + fw, 0); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.45, 'rgba(70,60,40,0.13)'); gr.addColorStop(0.55, 'rgba(255,255,255,0.10)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x - fw, h * 0.15, fw * 2, h * 0.85); }
       // the kara (border) runs along the hem and down the front edge where the cloth overlaps;
       // a soft shadow beside the front edge shows the overlap
       const sh = g.createLinearGradient(0, 0, 22, 0); sh.addColorStop(0, 'rgba(0,0,0,.16)'); sh.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = sh; g.fillRect(8, 0, 22, h);
@@ -164,12 +166,14 @@ function makeSkirt(m, len, top, bot, folded, RS = 20) {
   const geo = new THREE.CylinderGeometry(top, bot, len, RS, HS, true);
   geo.translate(0, -len / 2, 0);
   const pos = geo.attributes.position; const base = Float32Array.from(pos.array);
-  for (let i = 0; i < pos.count; i++) { pos.setZ(i, base[i * 3 + 2] * 0.86); base[i * 3 + 2] *= 0.86; }
+  // a real mundu is fuller over the seat and hips, falls in a little towards the knees and opens out at the hem
+  const prof = t => 1 + 0.1 * Math.sin(Math.min(1, t / 0.35) * Math.PI) * (t < 0.35 ? 1 : 0) - 0.05 * Math.sin(Math.max(0, Math.min(1, (t - 0.3) / 0.5)) * Math.PI) + (folded ? 0 : 0.03 * Math.max(0, (t - 0.85) / 0.15));
+  for (let i = 0; i < pos.count; i++) { const t = -base[i * 3 + 1] / len, k = prof(t); base[i * 3] *= k; base[i * 3 + 2] *= 0.86 * k; pos.setX(i, base[i * 3]); pos.setZ(i, base[i * 3 + 2]); }
   const mesh = new THREE.Mesh(geo, m);
   mesh.castShadow = true; mesh.userData = { base, len, folded, top, bot };
   return mesh;
 }
-function makeMundu(kind, folded) { return makeSkirt(matT('mundu2-' + kind, munduTex(kind), { side: THREE.DoubleSide }), folded ? 0.46 : 0.88, 0.215, folded ? 0.235 : 0.255, folded, 26); }
+function makeMundu(kind, folded) { return makeSkirt(matT('mundu2-' + kind, munduTex(kind), { side: THREE.DoubleSide }), folded ? 0.46 : 0.8, 0.215, folded ? 0.235 : 0.255, folded, 26); }
 // Where a leg is (z) at a height y below the hip: thigh to the knee, shin to the foot.
 const TH = 0.46, SH = 0.46;
 function legZ(a, b, y) {
@@ -228,7 +232,7 @@ export function makeCharacter(look0, opts = {}) {
   const L = normLook(look0);
   const F = L.sx === 1, age = L.age;
   const g = new THREE.Group();
-  const skin = mat(SKIN[L.sk], { emissive: new THREE.Color(SKIN[L.sk]).multiplyScalar(0.22).getStyle() });
+  const skin = mat(SKIN[L.sk], { emissive: new THREE.Color(SKIN[L.sk]).multiplyScalar(0.1).getStyle() });
   const hairC = age === 3 ? '#cfcbc4' : age === 2 ? '#2e2a27' : '#16110d';
   const hairM = mat(hairC);
   const top = TOPS[L.top], bot = BOTTOMS[L.bot];
@@ -318,7 +322,7 @@ export function makeCharacter(look0, opts = {}) {
   } else {
     // where the top ends: a kurta to the knee, a shirt or tee worn out over a mundu just below the waist
     const hem = long ? 0.62 : top.kind === 'churidar' ? 0.93 : top.kind === 'purdah' ? 0.9 : overMundu ? 0.82 : top.kind === 'wtop' ? 0.9 : 0.92;
-    const flare = long ? 0.05 : top.kind === 'purdah' ? 0.02 : 0.014;
+    const flare = long ? 0.05 : top.kind === 'purdah' ? 0.02 : overMundu ? 0.034 : 0.014; // a shirt worn out over the mundu hangs a little loose at the hem, so the two never merge into one tube
     const tm = top.pat ? matT('top' + L.top, checkTex(top.pat)) : top.kind === 'jersey' ? matT('jer', jerseyTex(10)) : mat(top.c);
     torso = shellMesh(shell(hem, 1.6, 0.014, flare, long ? 0.2 : null), dbl(tm.clone ? tm : tm));
     // inside the hem, a slightly darker lining so the open bottom never shows the sky
@@ -354,7 +358,7 @@ export function makeCharacter(look0, opts = {}) {
   const fullSleeve = top.kind === 'kurta' || top.kind === 'purdah';
   const sleeveLen = fullSleeve ? 0.62 : top.kind === 'churidar' ? 0.42 : top.kind === 'shirt' ? 0.26 : top.kind === 'saree' ? 0.1 : top.kind === 'wtop' ? 0.12 : 0.2;
   const sleeveMat = top.kind === 'saree' ? mat(top.bl) : topMat;
-  const AX = F ? 0.178 : 0.205, AY = 1.495;
+  const AX = F ? 0.214 : 0.252, AY = 1.495; // the arms hang outside the shoulders, so a person never reads as a pillar
   const ua = F ? 0.05 : 0.058, fa0 = F ? 0.043 : 0.05;
   for (const sx of [-1, 1]) {
     const arm = new THREE.Group(); arm.position.set(sx * AX, AY, 0); g.add(arm);
@@ -491,7 +495,7 @@ export function animateCharacter(ch, phase, amt, seated, t = performance.now() /
   // the knee bends when the leg swings back and lifts
   u.shins[0].rotation.x = Math.max(0, Math.sin(phase + 1.2)) * knee * amt;
   u.shins[1].rotation.x = Math.max(0, Math.sin(phase + 1.2 + Math.PI)) * knee * amt;
-  u.arms.forEach(a => { a.rotation.y = 0; a.rotation.z = 0; });
+  u.arms.forEach((a, i) => { a.rotation.y = 0; a.rotation.z = (i ? 1 : -1) * 0.07; });
   if (u.umb) { u.arms[1].rotation.x = -0.35; u.fore[1].rotation.x = -1.0; u.arms[0].rotation.x = s * 0.6; }
   else { u.arms[0].rotation.x = -s * 0.7; u.arms[1].rotation.x = s * 0.7; u.fore[0].rotation.x = -0.2 - Math.max(0, -s) * 0.4; u.fore[1].rotation.x = -0.2 - Math.max(0, s) * 0.4; }
   if (u.held && !u.umb) { // holding food: right hand in front; while eating it goes up to the mouth

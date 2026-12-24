@@ -197,7 +197,9 @@ function setupCrop() {
   $('cPhotoRemove').onclick = () => { draft.photo = null; draft.look.face = 0; img = null; showPhoto(null); $('cropBox').classList.add('hidden'); $('cPhoto').value = ''; drawLook(); };
 }
 async function loadLeaderboard() {
-  const lb = $('lb'); const r = await Net.fetchLeaderboard();
+  const lb = $('lb'); // a slow or blocked network never leaves the start screen stuck on "loading"
+  const r = await Promise.race([Net.fetchLeaderboard().catch(() => null), new Promise(res => setTimeout(() => res(null), 9000))]);
+  if (!r) { lb.innerHTML = `<div class="muted small">${tr('പോയിന്റ് നില ഇപ്പോൾ കിട്ടുന്നില്ല. കളി തുടങ്ങാം, പിന്നെ നോക്കാം.')}</div>`; return; }
   const towns = r.towns.length ? r.towns : [];
   if (!towns.length) { lb.innerHTML = '<div class="muted small">ആദ്യത്തെ പോയിന്റ് നിങ്ങളുടെ നാടിന് നേടൂ! കളിക്കുന്ന ഓരോ മിനിറ്റിനും റേസിനും പോയിന്റ്.</div>'; return; }
   const max = towns[0][1] || 1;
@@ -220,7 +222,7 @@ const remotes = new Map();
 const vehicles = [];
 const npcs = [];
 const input = { x: 0, y: 0, run: false, keys: new Set(), gas: 0, brake: 0, sl: 0, sr: 0, tilt: 0 };
-const cam = { yaw: 0, pitch: 0.42, dist: 9, lastDrag: 0, first: false };
+const cam = { yaw: 0, pitch: 0.34, dist: 8.5, lastDrag: 0, first: false };
 let Work = null, People = null, Street = null;
 let net = null, ratings = { shops: {}, mine: {} };
 let started = false;
@@ -288,13 +290,14 @@ async function startGame(townId) {
   await decsP; applyLocalData(town);
   setBar(20); await new Promise(r => setTimeout(r, 30));
 
-  renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: GFX === 'high', powerPreference: 'high-performance', stencil: true });
+  renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: GFX !== 'low', // smooth edges on phones too: on an iPhone's GPU this costs almost nothing
+    powerPreference: 'high-performance', stencil: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, GFX === 'low' ? 1 : GFX === 'med' ? 1.5 : 2)); renderer.setSize(innerWidth, innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
   renderer.shadowMap.enabled = GFX !== 'low'; renderer.shadowMap.type = THREE.PCFSoftShadowMap; setGfx(GFX, renderer);
   scene = new THREE.Scene(); scene.fog = new THREE.Fog('#cfe8f5', 120, 620);
   camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.3, 2200);
-  hemi = new THREE.HemisphereLight('#dff1ff', '#5f7a3a', 1.1); scene.add(hemi);
+  hemi = new THREE.HemisphereLight('#dff1ff', '#6e6a44', 1.1); // warm bounce light off laterite and grass scene.add(hemi);
   fill = new THREE.DirectionalLight('#fff6ea', 0.4); scene.add(fill); scene.add(fill.target); // a soft light from where you look, so faces and clothes facing the camera are never in shadow
   sun = new THREE.DirectionalLight('#fff2d6', 2.2); sun.castShadow = GFX !== 'low';
   { const hq = GFX === 'high', e = hq ? 75 : 48; sun.shadow.mapSize.set(hq ? 2048 : 1024, hq ? 2048 : 1024); Object.assign(sun.shadow.camera, { left: -e, right: e, top: e, bottom: -e, near: 1, far: 400 }); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.04; }
@@ -495,6 +498,8 @@ function roadPlace(x, z, prefYaw) {
 // ---------- collisions ----------
 const _near = new Set();
 function collide(p, r, h = 1) {
+  let treeHit = false; // the yard palms and trees near you are solid too
+  if (W.nearTrees) for (const t of W.nearTrees) { const dx = p.x - t[0], dz = p.z - t[1], rr = t[2] + r, d2 = dx * dx + dz * dz; if (d2 < rr * rr && d2 > 1e-6) { const d = Math.sqrt(d2); p.x = t[0] + dx / d * rr; p.z = t[1] + dz / d * rr; treeHit = true; } }
   _near.clear();
   for (const dx of [-r, r]) for (const dz of [-r, r]) for (const c of W.nearColliders(p.x + dx, p.z + dz)) _near.add(c);
   let hit = false;
@@ -522,7 +527,7 @@ function collide(p, r, h = 1) {
   // other parked vehicles
   for (const v of vehicles) { if (v === me.veh || v.driver) continue; const vr = VEHICLES[v.type].r; const dx = p.x - v.x, dz = p.z - v.z, d = Math.hypot(dx, dz); if (d < vr + r && d > 1e-4) { p.x += dx / d * (vr + r - d); p.z += dz / d * (vr + r - d); hit = true; } }
   const b = W.bounds; p.x = clamp(p.x, b.minX - 100, b.maxX + 100); p.z = clamp(p.z, b.minZ - 100, b.maxZ + 100);
-  return hit;
+  return hit || treeHit;
 }
 const blockedByWater = (x, z) => W.inRiver(x, z) && W.roadDist(x, z).d > 0.5;
 
@@ -935,7 +940,7 @@ function leaveShop() {
   fade('🚪', 350, () => {
     if (me.room !== R) return; dropRoom(); const s = R.shop; const o = R.out; const dx = o.x - s.x, dz = o.z - s.z;
     // back where you went in, a step out from the door, facing the street
-    me.pos.set(o.x, 0, o.z); me.yaw = Math.hypot(dx, dz) > 0.5 ? Math.atan2(dx, dz) : o.yaw + Math.PI; me.pos.x += Math.sin(me.yaw) * 0.8; me.pos.z += Math.cos(me.yaw) * 0.8; collide(me.pos, 0.4); me.char?.position.copy(me.pos); cam.yaw = me.yaw + Math.PI; cam.dist = 9; cam.pitch = 0.42;
+    me.pos.set(o.x, 0, o.z); me.yaw = Math.hypot(dx, dz) > 0.5 ? Math.atan2(dx, dz) : o.yaw + Math.PI; me.pos.x += Math.sin(me.yaw) * 0.8; me.pos.z += Math.cos(me.yaw) * 0.8; collide(me.pos, 0.4); me.char?.position.copy(me.pos); cam.yaw = me.yaw + Math.PI; cam.dist = 8.5; cam.pitch = 0.34;
   });
 }
 // take the room away at once (also used when a ticket or a test ride takes you straight out of the shop)
@@ -2349,19 +2354,21 @@ function frame() {
       cam.yaw = lerpA(cam.yaw, me.yaw + Math.PI, Math.min(1, dt * 1.1 * me.walkLen * clamp(me.walkFwd + 0.15, 0, 1) * Math.min(1, (sinceDrag - 1200) / 1000)));
     }
     const dist = me.room ? cam.dist : me.bus ? Math.max(cam.dist, 16) : me.veh ? Math.max(cam.dist, me.veh.type === 'bus' ? 17 : 8) + vsp * 0.1 : cam.dist;
-    const fovT = me.veh ? 60 + Math.min(14, vsp * 0.4) : 60; if (Math.abs(camera.fov - fovT) > 0.2) { camera.fov += (fovT - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix(); }
+    const portrait = innerHeight > innerWidth * 1.05; // an upright phone sees little to the sides, so it gets a wider view and looks further ahead
+    const fovT = (me.veh ? 60 + Math.min(14, vsp * 0.4) : 60) + (portrait && !me.room ? 9 : 0); if (Math.abs(camera.fov - fovT) > 0.2) { camera.fov += (fovT - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix(); }
     const eye = me.room ? 1.45 : 1.6; const pitch = me.room ? Math.min(cam.pitch, 0.6) : cam.pitch;
     const want = new THREE.Vector3(target.x + Math.sin(cam.yaw) * Math.cos(pitch) * dist, eye + Math.sin(pitch) * dist, target.z + Math.cos(cam.yaw) * Math.cos(pitch) * dist);
     if (me.room) { const b = me.room.room.bounds; want.x = clamp(want.x, b.minX + 0.2, b.maxX - 0.2); want.z = clamp(want.z, b.minZ + 0.2, b.maxZ + 0.2); want.y = Math.min(want.y, me.room.room.height - 0.3); }
     else camBlock(target, want);
     camera.position.lerp(want, Math.min(1, dt * (me.veh ? 6 : 10)));
     if (me.veh) { const la = Math.min(5, vsp * 0.25); cam.look ||= new THREE.Vector3(); cam.look.lerp(tmpV.set(target.x + Math.sin(me.veh.yaw) * la * Math.sign(me.veh.speed || 1), eye, target.z + Math.cos(me.veh.yaw) * la * Math.sign(me.veh.speed || 1)), Math.min(1, dt * 8)); camera.lookAt(cam.look); }
-    else { cam.look = null; camera.lookAt(target.x, eye, target.z); }
+    else { cam.look = null; const ah = me.room || me.sit ? 0 : portrait ? 2.4 : 1.2; camera.lookAt(target.x - Math.sin(cam.yaw) * ah, eye + (me.room ? 0 : portrait ? 0.55 : 0.25), target.z - Math.cos(cam.yaw) * ah); }
   }
   if (cam.shake > 0.005 && !sky.on) { const k = cam.shake; camera.position.x += (Math.random() - 0.5) * k; camera.position.y += (Math.random() - 0.5) * k * 0.6; camera.position.z += (Math.random() - 0.5) * k; cam.shake *= Math.pow(0.004, dt); }
   updateEnvironment(dt);
   if (Work) { Work.update(dt); Work.camBlink(t); }
   if (Street && !me.room && !sky.on) Street.update(dt, t);
+  if (!me.room) W.groundTick?.(me.pos.x, me.pos.z);
   if (W.country && !me.room) W.country.update(dt, t, me.veh ? me.veh.mesh.position : me.bus ? me.bus.pos : me.pos, W.uNight.value);
   if (sky.on) { scene.fog.near = 2500; scene.fog.far = 6000; }
   if (me.room) { scene.fog.near = 400; scene.fog.far = 800; if (rainLines) rainLines.visible = false; }
@@ -2387,6 +2394,9 @@ function fpsGuard(dt) {
 // pull the camera in front of any building between it and the player
 function camBlock(t, want) {
   const sx = t.x, sz = t.z, sy = 1.6; const dx = want.x - sx, dy = want.y - sy, dz = want.z - sz; const L = Math.hypot(dx, dy, dz); const n = Math.ceil(L / 0.6);
+  if (W.nearTrees) { const h2 = dx * dx + dz * dz; let best = 1; // a yard palm between you and the camera: the camera steps in front of it
+    if (h2 > 0.01) for (const tr of W.nearTrees) { const f = ((tr[0] - sx) * dx + (tr[1] - sz) * dz) / h2; if (f <= 0.08 || f >= best) continue; const ex = sx + dx * f - tr[0], ez = sz + dz * f - tr[1]; if (ex * ex + ez * ez < (tr[2] + 0.45) ** 2) best = f; }
+    if (best < 1) { const k = Math.max(0.15, best - 0.6 / Math.max(1, L)); want.set(sx + dx * k, sy + dy * k, sz + dz * k); } }
   for (let i = 2; i <= n; i++) {
     const f = i / n, x = sx + dx * f, y = sy + dy * f, z = sz + dz * f;
     for (const c of W.nearColliders(x, z)) {
@@ -2415,7 +2425,7 @@ async function openSevensPanel(view) {
   if (busyOverlay()) return; if (me.veh) exitVehicle();
   try { const M = await import('./sevens.js');
     const shops = W.shops.filter(s => s.real && s.en && s.en.length < 22).map(s => s.en).sort(() => Math.random() - 0.5).slice(0, 8);
-    M.openSevens({ acc: ACC, profile, toast, openPanel, closePanel, town, adBoards: shops, view, voteUrl: GAME_URL + '?town=mannarkkad&sevens=vote', onVote: v => { if (v) W.sevensBoard?.(v.count); }, gameUrl: GAME_URL,
+    M.openSevens({ acc: ACC, profile, toast, openPanel, closePanel, town, adBoards: shops, view, voteUrl: GAME_URL + '?town=mannarkkad&sevens=vote&go=1', onVote: v => { if (v) W.sevensBoard?.(v.count); }, gameUrl: GAME_URL,
       onCoins: c => { Wallet.add(c, 'sevens'); addPoints(c >= 100 ? 10 : 4); updateCoins(); toast(`+${c} കോയിൻ ബാങ്കിലേക്ക്`); },
       onCup: () => { sfx.win?.(); addPoints(25); }, onClose: () => updateCoins(), playFriendly: () => playArena('football') });
   } catch (e) { console.warn(e); toast('🏆 തുറക്കാൻ പറ്റിയില്ല. ഒന്നുകൂടി നോക്കൂ'); }
@@ -2577,4 +2587,4 @@ function tickSlow() {
 const params = new URLSearchParams(location.search);
 if (/^[0-9a-f]{64}$/.test(params.get('ref') || '') && !localStorage.getItem('nv_refby')) localStorage.setItem('nv_refby', params.get('ref'));
 setupHome();
-{ const pt = fixHome(params.get('town')); if (profile && pt && townById(pt)?.ready && params.get('go') === '1') safeStart(pt); }
+{ const pt = fixHome(params.get('town')); if (profile && pt && townById(pt)?.ready && (params.get('go') === '1' || params.get('sevens'))) safeStart(pt); }

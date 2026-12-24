@@ -59,14 +59,69 @@ export function tileTex() {
   return (cache.tile = finish(c));
 }
 
-// footpath pavers
+// ---------- foliage: one atlas for every tree and plant, drawn in code ----------
+// regions (u0, v0, u1, v1): a coconut frond with its leaflets, ringed palm bark, a clump of mango leaves,
+// a torn banana leaf, a grass tuft and a hibiscus bush. Cut-out leaves are what make a tree read as a tree.
+export const FOL = { frond: [0, 0, 0.5, 1], bark: [0.52, 0.02, 0.73, 0.98], leaves: [0.75, 0.5, 1, 1], banana: [0.75, 0.25, 1, 0.5], tuft: [0.75, 0, 0.875, 0.25], bush: [0.875, 0, 1, 0.25] };
+export function foliageTex() {
+  if (cache.fol) return cache.fol;
+  const N = 1024, c = cv(N), g = c.getContext('2d'), R = rnd(23);
+  const box = r => [r[0] * N, (1 - r[3]) * N, (r[2] - r[0]) * N, (r[3] - r[1]) * N]; // canvas rect of an atlas region
+  const leafCol = (l = 0) => { const h = 88 + R() * 26, sat = 45 + R() * 20, lig = 24 + R() * 16 + l; return `hsl(${h},${sat}%,${lig}%)`; };
+  // coconut frond: a midrib from the base (bottom) to the tip, long narrow leaflets angled forward, drooping at the ends
+  { const [x, y, w, h] = box(FOL.frond); const cx = x + w / 2;
+    for (let i = 0; i < 70; i++) { const t = 0.06 + i / 70 * 0.92, py = y + h - t * h, L = w * 0.47 * Math.sin(Math.min(1, t * 1.25) * Math.PI * 0.92) * (0.85 + R() * 0.2);
+      for (const sd of [-1, 1]) { if (R() < 0.04) continue; const ang = 0.55 + R() * 0.15; const ex = cx + sd * L * Math.sin(ang + 0.6), ey = py - L * Math.cos(ang + 0.6) * 0.55;
+        g.strokeStyle = leafCol(t * 8); g.lineWidth = 4 + (1 - t) * 3; g.lineCap = 'round'; g.beginPath(); g.moveTo(cx, py); g.quadraticCurveTo(cx + sd * L * 0.5, py - L * 0.45, ex, ey + L * 0.12); g.stroke();
+        g.strokeStyle = 'rgba(255,255,190,0.18)'; g.lineWidth = 1; g.stroke(); } }
+    g.strokeStyle = '#8a8a3a'; g.lineWidth = 6; g.beginPath(); g.moveTo(cx, y + h); g.lineTo(cx, y + 4); g.stroke(); }
+  // palm bark: pale grey-brown with the leaf-scar rings and vertical cracks (vertex colour tints it)
+  { const [x, y, w, h] = box(FOL.bark); g.fillStyle = '#b8ab98'; g.fillRect(x, y, w, h);
+    for (let i = 0; i < 800; i++) { const v = R() < 0.5 ? 'rgba(60,45,30,0.12)' : 'rgba(255,250,235,0.1)'; g.fillStyle = v; g.fillRect(x + R() * w, y + R() * h, 1 + R() * 3, 4 + R() * 14); }
+    for (let yy = y; yy < y + h; yy += 18 + R() * 10) { g.fillStyle = 'rgba(70,55,40,0.42)'; g.fillRect(x, yy, w, 3 + R() * 2); g.fillStyle = 'rgba(255,245,225,0.18)'; g.fillRect(x, yy + 4, w, 2); } }
+  // mango / jack tree leaves: a dense rounded clump of glossy oval leaves, ragged at the edge
+  const leafClump = (r, n, big) => { const [x, y, w, h] = box(r); const cx = x + w / 2, cy = y + h / 2;
+    for (let i = 0; i < n; i++) { const a = R() * 6.28, d = Math.sqrt(R()) * w * 0.47, px = cx + Math.cos(a) * d, py = cy + Math.sin(a) * d * 0.95, sz = big * (0.7 + R() * 0.6);
+      g.save(); g.translate(px, py); g.rotate(R() * 6.28); g.fillStyle = leafCol(-4 + (1 - d / (w * 0.47)) * 6 + (py < cy ? 6 : 0)); g.beginPath(); g.ellipse(0, 0, sz, sz * 0.38, 0, 0, 7); g.fill();
+      g.fillStyle = 'rgba(255,255,200,0.14)'; g.beginPath(); g.ellipse(-sz * 0.2, -sz * 0.1, sz * 0.6, sz * 0.14, 0, 0, 7); g.fill(); g.restore(); } };
+  leafClump(FOL.leaves, 900, 15);
+  // banana leaf: broad, bright, with a pale midrib and the torn slits the wind makes
+  { const [x, y, w, h] = box(FOL.banana); const cx = x + w / 2;
+    g.fillStyle = '#6fb23e'; g.beginPath(); g.moveTo(cx, y + h - 2); g.bezierCurveTo(x + 4, y + h * 0.7, x + 6, y + h * 0.2, cx, y + 3); g.bezierCurveTo(x + w - 6, y + h * 0.2, x + w - 4, y + h * 0.7, cx, y + h - 2); g.fill();
+    g.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 9; i++) { const yy = y + h * (0.15 + R() * 0.7), sd = R() < 0.5 ? -1 : 1; g.lineWidth = 2; g.beginPath(); g.moveTo(cx + sd * 6, yy); g.lineTo(cx + sd * w * 0.5, yy - 10); g.stroke(); } g.globalCompositeOperation = 'source-over';
+    for (let i = 0; i < 30; i++) { const yy = y + h * (0.1 + i / 32); g.strokeStyle = 'rgba(40,90,20,0.25)'; g.lineWidth = 1; g.beginPath(); g.moveTo(cx, yy); g.lineTo(x + 8, yy - 14); g.moveTo(cx, yy); g.lineTo(x + w - 8, yy - 14); g.stroke(); }
+    g.strokeStyle = '#d6e6a0'; g.lineWidth = 4; g.beginPath(); g.moveTo(cx, y + h); g.lineTo(cx, y + 6); g.stroke(); }
+  // grass tuft: blades fanning up from the base, mixed greens with dry tips
+  { const [x, y, w, h] = box(FOL.tuft); for (let i = 0; i < 60; i++) { const bx = x + w * (0.2 + R() * 0.6), tx = bx + (R() - 0.5) * w * 0.7, ty = y + h * (0.05 + R() * 0.45);
+      g.strokeStyle = R() < 0.15 ? `hsl(55,40%,${50 + R() * 15}%)` : leafCol(6); g.lineWidth = 2 + R() * 2; g.beginPath(); g.moveTo(bx, y + h); g.quadraticCurveTo(bx, ty + (y + h - ty) * 0.4, tx, ty); g.stroke(); } }
+  // hibiscus / chembarathi bush: a leafy clump with red flowers
+  { leafClump(FOL.bush, 260, 9); const [x, y, w, h] = box(FOL.bush); for (let i = 0; i < 9; i++) { const a = R() * 6.28, d = R() * w * 0.36, px = x + w / 2 + Math.cos(a) * d, py = y + h / 2 + Math.sin(a) * d;
+      g.fillStyle = R() < 0.75 ? '#d7192a' : '#f2a23a'; for (let k = 0; k < 5; k++) { g.beginPath(); g.ellipse(px + Math.cos(k * 1.26) * 5, py + Math.sin(k * 1.26) * 5, 5, 3.5, k * 1.26, 0, 7); g.fill(); } g.fillStyle = '#ffe066'; g.fillRect(px - 1, py - 1, 3, 3); } }
+  const t = finish(c); t.generateMipmaps = true; return (cache.fol = t);
+}
+
+// footpath pavers: interlocking blocks in two greys with the odd red one, soft joints and grime, so a footpath reads as a footpath and not a bathroom floor
 export function paverTex() {
   if (cache.paver) return cache.paver;
   const N = 256, c = cv(N), g = c.getContext('2d'), R = rnd(5);
-  g.fillStyle = '#8d877c'; g.fillRect(0, 0, N, N);
-  const s = N / 8;
-  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const v = 196 + R() * 34 | 0; g.fillStyle = `rgb(${v},${v - 6},${v - 16})`; g.fillRect(x * s + 1.5, y * s + 1.5, s - 3, s - 3); if (R() < 0.2) { g.fillStyle = 'rgba(60,50,40,0.18)'; g.fillRect(x * s + R() * s * 0.5, y * s + R() * s * 0.5, s * 0.4, s * 0.3); } }
+  g.fillStyle = '#7d786f'; g.fillRect(0, 0, N, N);
+  const bw = N / 8, bh = N / 16;
+  for (let y = 0; y < 16; y++) for (let x = -1; x < 9; x++) { const ox = (y % 2) * bw / 2; const red = R() < 0.12; const v = 150 + R() * 28 | 0;
+    g.fillStyle = red ? `rgb(${v + 20},${v * 0.62 | 0},${v * 0.5 | 0})` : `rgb(${v},${v - 4},${v - 12})`; g.fillRect(x * bw + ox + 1, y * bh + 1, bw - 2, bh - 2);
+    g.fillStyle = 'rgba(255,255,255,0.06)'; g.fillRect(x * bw + ox + 1, y * bh + 1, bw - 2, 2); }
+  for (let i = 0; i < 2600; i++) { g.fillStyle = R() < 0.5 ? 'rgba(0,0,0,0.07)' : 'rgba(255,255,255,0.05)'; g.fillRect(R() * N, R() * N, 1 + R() * 2, 1 + R() * 2); }
+  for (let i = 0; i < 14; i++) { const x = R() * N, y = R() * N, r = 8 + R() * 26; const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(40,35,25,0.16)'); gr.addColorStop(1, 'rgba(40,35,25,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
   return (cache.paver = finish(c));
+}
+// concrete yard (bus stand, petrol pump): slabs with saw-cut joints, oil stains and wear
+export function concreteTex() {
+  if (cache.concrete) return cache.concrete;
+  const N = 256, c = cv(N), g = c.getContext('2d'), R = rnd(17);
+  g.fillStyle = '#a19c92'; g.fillRect(0, 0, N, N);
+  for (let i = 0; i < 6000; i++) { const v = R(); g.fillStyle = v < 0.5 ? `rgba(0,0,0,${0.03 + R() * 0.05})` : `rgba(255,255,255,${0.02 + R() * 0.05})`; g.fillRect(R() * N, R() * N, 1 + R() * 2, 1 + R() * 2); }
+  for (let i = 0; i < 2; i++) { g.fillStyle = 'rgba(60,55,48,0.35)'; g.fillRect(0, i * N / 2, N, 2); g.fillRect(i * N / 2, 0, 2, N); }
+  for (let i = 0; i < 9; i++) { const x = R() * N, y = R() * N, r = 6 + R() * 22; const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(30,28,24,${0.12 + R() * 0.18})`); gr.addColorStop(1, 'rgba(30,28,24,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
+  return (cache.concrete = finish(c));
 }
 
 // hills far away: dense forest canopy

@@ -2,6 +2,7 @@
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--bg); color: var(--txt); font-family: var(--f); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 #c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+#vig { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse 85% 75% at 50% 48%, rgba(0,0,0,0) 58%, rgba(20,10,0,0.26) 100%); } /* a soft lens vignette: draws the eye to the middle like a camera does */
 .hidden { display: none !important; }
 button { font-family: var(--f); cursor: pointer; border: 0; color: var(--txt); }
 input, select { font-family: var(--f); }

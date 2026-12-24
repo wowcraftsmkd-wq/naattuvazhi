@@ -1,6 +1,6 @@
 // Builds a town's 3D world from its data in towns.js.
 import * as THREE from 'three';
-import { lam, phong, G, grassTex, tileTex, forestTex, paverTex, skyMaterial, waterMaterial } from './gfx.js';
+import { lam, phong, G, grassTex, tileTex, forestTex, paverTex, concreteTex, skyMaterial, waterMaterial, foliageTex, FOL } from './gfx.js';
 import { buildCountryside } from './countryside.js';
 import { buildSpot } from './spots.js';
 import { TEAMS as SEVENS_TEAMS } from './sevens.js';
@@ -106,17 +106,18 @@ function roadTexture(main) {
 
 // merge simple geometries with per-part vertex colours (for instanced trees, etc.)
 function mergeColored(parts) {
-  const pos = [], nor = [], colr = [], idx = []; let off = 0;
-  for (const [geo, color, mat4] of parts) {
+  const pos = [], nor = [], colr = [], uvs = [], idx = []; let off = 0;
+  for (const [geo, color, mat4, rect] of parts) { // rect: the part's place in the foliage atlas (u0, v0, u1, v1)
     const g = geo.index ? geo.toNonIndexed() : geo; if (mat4) g.applyMatrix4(mat4);
-    const p = g.attributes.position, n = g.attributes.normal; const c = col(color);
-    for (let i = 0; i < p.count; i++) { pos.push(p.getX(i), p.getY(i), p.getZ(i)); nor.push(n.getX(i), n.getY(i), n.getZ(i)); colr.push(c.r, c.g, c.b); idx.push(off + i); }
+    const p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv; const c = col(color); const r = rect || [0.875, 0.75, 0.875, 0.75];
+    for (let i = 0; i < p.count; i++) { pos.push(p.getX(i), p.getY(i), p.getZ(i)); nor.push(n.getX(i), n.getY(i), n.getZ(i)); colr.push(c.r, c.g, c.b); const u = uv ? uv.getX(i) : 0.5, v = uv ? uv.getY(i) : 0.5; uvs.push(r[0] + u * (r[2] - r[0]), r[1] + v * (r[3] - r[1])); idx.push(off + i); }
     off += p.count;
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   g.setIndex(idx); return g;
 }
 const M4 = () => new THREE.Matrix4();
@@ -125,34 +126,63 @@ function palmGeometry() {
   // a tall coconut palm: ringed trunk that leans and curves, two layers of long drooping fronds, a bunch of coconuts
   const parts = []; const segs = 8; let x = 0, y = 0; const lean = 0.6;
   for (let i = 0; i < segs; i++) {
-    const h = 1.25; const g = new THREE.CylinderGeometry(0.16 - i * 0.008, 0.2 - i * 0.008, h, 8);
-    const m = M4().makeRotationZ(-lean * (i / segs) * 0.5).setPosition(x, y + h / 2, 0);
-    parts.push([g, i % 2 ? '#7d6348' : '#8e7458', m]); x += Math.sin(lean * (i / segs) * 0.5) * h; y += h * 0.98;
+    const h = 1.25; const g = new THREE.CylinderGeometry(0.16 - i * 0.008, 0.2 - i * 0.008, h, 7, 1, true);
+    const m = M4().makeRotationZ(-lean * (i / segs) * 0.5).setPosition(x, y + h / 2, 0); const b = FOL.bark, v0 = b[1] + (i % 4) * 0.22;
+    parts.push([g, i % 2 ? '#a8957c' : '#b5a18a', m, [b[0], v0, b[2], v0 + 0.2]]); x += Math.sin(lean * (i / segs) * 0.5) * h; y += h * 0.98;
   }
   for (let ring = 0; ring < 2; ring++) for (let k = 0; k < 9; k++) {
-    const a = (k / 9 + ring * 0.055) * Math.PI * 2; const len = ring ? 3.2 : 4.2; const g = new THREE.PlaneGeometry(0.75, len, 2, 6);
-    const pa = g.attributes.position; for (let i = 0; i < pa.count; i++) { const yy = pa.getY(i) + len / 2; const xx = pa.getX(i); pa.setY(i, yy); pa.setX(i, xx * (1 - yy / len * 0.75)); pa.setZ(i, -(ring ? 0.1 : 0.16) * yy * yy + Math.abs(xx) * 0.35); }
+    const a = (k / 9 + ring * 0.055) * Math.PI * 2; const len = ring ? 3.4 : 4.4; const g = new THREE.PlaneGeometry(1.9, len, 2, 4);
+    // the frond droops along its length and its leaflets fold down into a shallow V either side of the midrib
+    const pa = g.attributes.position; for (let i = 0; i < pa.count; i++) { const yy = pa.getY(i) + len / 2; const xx = pa.getX(i); pa.setY(i, yy); pa.setZ(i, -(ring ? 0.1 : 0.16) * yy * yy - Math.abs(xx) * 0.32); }
     g.computeVertexNormals();
-    const m = M4().makeRotationY(a).multiply(M4().makeRotationX(ring ? -0.55 : -1.05)).setPosition(x, y, 0);
-    parts.push([g, ring ? '#4c9a3c' : (k % 2 ? '#2f7a2c' : '#3a8a32'), m]);
+    const m = M4().makeRotationY(a + (k % 3 - 1) * 0.08).multiply(M4().makeRotationX((ring ? -0.5 : -1.0) + (k % 2) * 0.12)).setPosition(x, y, 0);
+    parts.push([g, ring ? '#dcebc4' : (k % 2 ? '#bcd2a0' : '#c9dcae'), m, FOL.frond]);
   }
-  for (let k = 0; k < 5; k++) { const a = k * 1.25; parts.push([new THREE.IcosahedronGeometry(0.2, 1), k % 2 ? '#6b8f2a' : '#7c9a30', M4().setPosition(x + Math.cos(a) * 0.25, y - 0.35, Math.sin(a) * 0.25)]); }
+  for (let k = 0; k < 5; k++) { const a = k * 1.25; parts.push([new THREE.IcosahedronGeometry(0.2, 0), k % 2 ? '#8fb33a' : '#a3b844', M4().setPosition(x + Math.cos(a) * 0.25, y - 0.35, Math.sin(a) * 0.25), [0.875, 0.75, 0.875, 0.75]]); }
   return mergeColored(parts);
 }
+// a leafy canopy: a dark solid core with cut-out leaf cards around it, each card lit as if it were part of a round crown
+function canopy(parts, cx, cy, cz, r, n, R, tint) {
+  parts.push([new THREE.IcosahedronGeometry(r * 0.78, 1), '#5d7a44', M4().setPosition(cx, cy, cz), [0.875, 0.75, 0.875, 0.75]]);
+  for (let i = 0; i < n; i++) {
+    const u = R() * 2 - 1, th = R() * 6.283, sq = Math.sqrt(1 - u * u); const d = new THREE.Vector3(sq * Math.cos(th), u * 0.85 + 0.1, sq * Math.sin(th)).normalize();
+    const sz = r * (1.05 + R() * 0.5); const g = new THREE.PlaneGeometry(sz, sz);
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), d); const m = M4().compose(new THREE.Vector3(cx + d.x * r * 0.78, cy + d.y * r * 0.78, cz + d.z * r * 0.78), q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), R() * 6.28)), new THREE.Vector3(1, 1, 1));
+    g.applyMatrix4(m); const p = g.attributes.position, nn = g.attributes.normal; for (let k = 0; k < p.count; k++) { const v = new THREE.Vector3(p.getX(k) - cx, p.getY(k) - cy, p.getZ(k) - cz).normalize(); nn.setXYZ(k, v.x, v.y, v.z); }
+    parts.push([g, tint[i % tint.length], null, FOL.leaves]);
+  }
+}
 function treeGeometry() {
-  const parts = [];
-  parts.push([new THREE.CylinderGeometry(0.25, 0.35, 3, 6), '#6b4a2f', M4().setPosition(0, 1.5, 0)]);
-  const dt = G.q === 'low' ? 0 : 1;
-  parts.push([new THREE.IcosahedronGeometry(2.6, dt), '#2f6b2a', M4().setPosition(0, 4.2, 0)]);
-  parts.push([new THREE.IcosahedronGeometry(1.9, dt), '#3f8a34', M4().setPosition(1.2, 5.0, 0.6)]);
-  parts.push([new THREE.IcosahedronGeometry(1.7, dt), '#357a2e', M4().setPosition(-1.1, 4.8, -0.5)]);
-  if (dt) { parts.push([new THREE.IcosahedronGeometry(1.5, 1), '#4a9a3c', M4().setPosition(0.3, 6.0, -0.8)]); parts.push([new THREE.IcosahedronGeometry(1.4, 1), '#2a5f26', M4().setPosition(-0.6, 3.4, 1.4)]); }
+  const parts = []; let s = 99; const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  parts.push([new THREE.CylinderGeometry(0.22, 0.38, 3.4, 7), '#6e5640', M4().setPosition(0, 1.7, 0), FOL.bark]);
+  parts.push([new THREE.CylinderGeometry(0.1, 0.16, 1.8, 5), '#6e5640', M4().makeRotationZ(0.7).setPosition(0.6, 3.6, 0), FOL.bark]);
+  const lo = G.q === 'low', tint = ['#ffffff', '#e4f0d4', '#f2f7e6', '#d4e4c0'];
+  canopy(parts, 0, 4.6, 0, 2.3, lo ? 10 : 18, R, tint);
+  canopy(parts, 1.3, 5.3, 0.6, 1.7, lo ? 6 : 12, R, tint);
+  canopy(parts, -1.2, 5.0, -0.5, 1.6, lo ? 6 : 11, R, tint);
+  if (!lo) canopy(parts, 0.2, 6.3, -0.7, 1.4, 9, R, tint);
   return mergeColored(parts);
 }
 function bananaGeometry() {
-  const parts = [[new THREE.CylinderGeometry(0.16, 0.2, 2.2, 6), '#7d8f3a', M4().setPosition(0, 1.1, 0)]];
-  for (let k = 0; k < 6; k++) { const g = new THREE.PlaneGeometry(0.8, 2.4); const m = M4().makeRotationY(k * 1.05).multiply(M4().makeRotationX(-0.7)).setPosition(0, 2.4, 0); g.translate(0, 1.2, 0); g.applyMatrix4(m); parts.push([g, '#5fa83a', null]); }
+  const parts = [[new THREE.CylinderGeometry(0.16, 0.2, 2.2, 6), '#b6c27a', M4().setPosition(0, 1.1, 0), FOL.bark]];
+  for (let k = 0; k < 7; k++) { const g = new THREE.PlaneGeometry(1.0, 2.5, 1, 4); const pa = g.attributes.position; for (let i = 0; i < pa.count; i++) { const yy = pa.getY(i) + 1.25; pa.setZ(i, -0.12 * yy * yy); } g.computeVertexNormals(); g.translate(0, 1.25, 0); const m = M4().makeRotationY(k * 0.9).multiply(M4().makeRotationX(-0.55 - (k % 3) * 0.15)).setPosition(0, 2.3, 0); g.applyMatrix4(m); parts.push([g, k % 2 ? '#ffffff' : '#e2eed0', null, FOL.banana]); }
   return mergeColored(parts);
+}
+
+// the inside of a glass showroom, seen through the front: tube lights, mullions and rows of goods (fridges, TVs, washing machines)
+let _show = null;
+function showroomTex() {
+  if (_show) return _show;
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256; const g = c.getContext('2d');
+  const bg = g.createLinearGradient(0, 0, 0, 256); bg.addColorStop(0, '#d8d2c4'); bg.addColorStop(0.55, '#a59f92'); bg.addColorStop(1, '#5e5a52'); g.fillStyle = bg; g.fillRect(0, 0, 512, 256);
+  for (let i = 0; i < 4; i++) { g.fillStyle = '#fffdf2'; g.fillRect(30 + i * 125, 14, 80, 6); }
+  let s = 5; const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let x = 10; x < 500; x += 34 + R() * 10) { const k = R(); if (k < 0.4) { g.fillStyle = '#f2f2ee'; g.fillRect(x, 120, 28, 110); g.fillStyle = '#c9c9c4'; g.fillRect(x, 165, 28, 2); g.fillRect(x + 23, 130, 2, 28); }
+    else if (k < 0.7) { g.fillStyle = '#e9e9e4'; g.fillRect(x, 170, 30, 60); g.fillStyle = '#444'; g.beginPath(); g.arc(x + 15, 200, 10, 0, 7); g.fill(); g.fillStyle = '#7fb3d5'; g.beginPath(); g.arc(x + 15, 200, 7, 0, 7); g.fill(); }
+    else { g.fillStyle = '#1b1d22'; g.fillRect(x, 95, 34, 22); g.fillStyle = R() < 0.5 ? '#3a7bd5' : '#e0663a'; g.fillRect(x + 2, 97, 30, 18); g.fillStyle = '#6b5a45'; g.fillRect(x - 2, 140, 38, 90); } }
+  g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(0, 232, 512, 24);
+  g.fillStyle = '#c9cdd2'; for (let x = 0; x <= 512; x += 128) g.fillRect(x - 3, 0, 6, 256); g.fillRect(0, 0, 512, 6); g.fillRect(0, 250, 512, 6);
+  const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return (_show = t);
 }
 
 // ---------- the world ----------
@@ -384,8 +414,12 @@ float inR(vec2 p, vec4 r){ return step(r.x,p.x)*step(p.x,r.y)*step(r.z,p.y)*step
     const by = p.kind === 'shop' ? 3.6 + bh / 2 : Math.max(3.6 + bh / 2, H - bh / 2 - 0.4);
     addBoard(texKey, texFn, x + fwd[0] * (d / 2 + 0.3), by, z + fwd[1] * (d / 2 + 0.3), rot, bw, bh);
     if (p.kind === 'big' || p.kind === 'cinema') { // glass showroom front / poster panels
-      const glass = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.9, 3), phong({ color: '#7fb3d5', emissive: '#1d3d5a', shininess: 120, transparent: true, opacity: .85 }));
-      glass.position.set(x + fwd[0] * (d / 2 + 0.03), 1.6, z + fwd[1] * (d / 2 + 0.03)); glass.rotation.y = rot; scene.add(glass); W.nightMats.push([glass.material, '#1d3d5a', '#ffe8b0']);
+      // a showroom front you can see into: aluminium mullions, ceiling tube lights and goods on display; by day the glass
+      // shows the shop faintly behind the sky's reflection, at night the inside glows
+      const st = showroomTex(); const t2 = st.clone(); t2.repeat.set(Math.max(1, Math.round(w * 0.9 / 6)), 1); t2.needsUpdate = true;
+      const gm = phong({ color: '#d4e4ee', map: t2, emissive: '#000000', emissiveMap: t2, shininess: 120 });
+      const glass = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.9, 3), gm);
+      glass.position.set(x + fwd[0] * (d / 2 + 0.03), 1.6, z + fwd[1] * (d / 2 + 0.03)); glass.rotation.y = rot; scene.add(glass); W.nightMats.push([gm, '#1c2a34', '#c9b28a']);
     }
     if (p.kind === 'cinema') {
       for (let i = 0; i < 3; i++) {
@@ -410,7 +444,7 @@ float inR(vec2 p, vec4 r){ return step(r.x,p.x)*step(p.x,r.y)*step(r.z,p.y)*step
   W.busMeshes = [];
   for (const b of bigPlots) {
     const { p, x, z, w, d, rot } = b; const fwd = [Math.sin(rot), Math.cos(rot)], right = [Math.cos(rot), -Math.sin(rot)];
-    const pad = new THREE.Mesh(new THREE.PlaneGeometry(w, d), lam({ color: p.kind === 'bus' ? '#b7b2a8' : '#a7a299', map: (() => { const t = paverTex().clone(); t.repeat.set(w / 3, d / 3); t.needsUpdate = true; return t; })() }));
+    const pad = new THREE.Mesh(new THREE.PlaneGeometry(w, d), lam({ color: p.kind === 'bus' ? '#b7b2a8' : '#a7a299', map: (() => { const t = (p.kind === 'bus' ? concreteTex() : paverTex()).clone(); t.repeat.set(w / (p.kind === 'bus' ? 8 : 3), d / (p.kind === 'bus' ? 8 : 3)); t.needsUpdate = true; return t; })() }));
     pad.rotation.x = -Math.PI / 2; pad.rotation.z = rot; pad.position.set(x, 0.07, z); pad.receiveShadow = true; scene.add(pad);
     // back building (shopping complex / office) with the main board
     const bx = x - fwd[0] * (d / 2 - 6), bz = z - fwd[1] * (d / 2 - 6);
@@ -680,11 +714,11 @@ float inR(vec2 p, vec4 r){ return step(r.x,p.x)*step(p.x,r.y)*step(r.z,p.y)*step
   inst(shutters, new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), lam({ map: shutterTex }), (s, o) => { o.position.set(s[0], 0.12, s[1]); o.rotation.set(0, s[4], 0); o.scale.set(s[2], s[3], 1); }, false);
   const frontMat = lam({ color: '#ffffff', emissive: '#3a2a10' });
   const frontTex = (() => { const c = document.createElement('canvas'); c.width = 128; c.height = 64; const g = c.getContext('2d'); g.fillStyle = '#3b2f25'; g.fillRect(0, 0, 128, 64); const cols = ['#e63946', '#f4a261', '#2a9d8f', '#e9c46a', '#8ecae6', '#ffb4a2', '#cdb4db']; for (let r = 0; r < 4; r++) for (let i = 0; i < 16; i++) { g.fillStyle = cols[(i * 3 + r) % cols.length]; g.fillRect(i * 8 + 1, 6 + r * 14, 6, 9); } g.fillStyle = '#c9a66b'; g.fillRect(0, 58, 128, 6); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
-  frontMat.map = frontTex; W.nightMats.push([frontMat, '#3a2a10', '#ffcf8a']);
+  frontMat.map = frontTex; frontMat.emissiveMap = frontTex; W.nightMats.push([frontMat, '#2a2010', '#f0c890']); // a warm lit shop at night, the goods still showing
   inst(fronts, new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), frontMat, (s, o) => { o.position.set(s[0], 0.12, s[1]); o.rotation.set(0, s[4], 0); o.scale.set(s[2], s[3], 1); }, false);
   // every shop has a real doorway: an open door with the lit shop inside, a frame and a coir doormat
   const doorTex = (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 96; const g = c.getContext('2d'); const gr = g.createLinearGradient(0, 0, 0, 96); gr.addColorStop(0, '#fff2cf'); gr.addColorStop(1, '#c79a5a'); g.fillStyle = gr; g.fillRect(0, 0, 64, 96); g.fillStyle = 'rgba(80,50,20,.55)'; for (let r = 0; r < 3; r++) g.fillRect(4, 18 + r * 22, 56, 3); const cols = ['#e63946', '#2a9d8f', '#f4a261', '#8ecae6', '#e9c46a']; for (let r = 0; r < 3; r++) for (let i = 0; i < 7; i++) { g.fillStyle = cols[(i + r) % 5]; g.fillRect(5 + i * 8, 8 + r * 22, 6, 10); } g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(0, 70, 64, 26); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
-  const doorMat = lam({ map: doorTex, emissive: '#2a1a08' }); W.nightMats.push([doorMat, '#2a1a08', '#ffd59a']);
+  const doorMat = lam({ map: doorTex, emissiveMap: doorTex, emissive: '#2a1a08' }); W.nightMats.push([doorMat, '#2a1a08', '#d8b080']);
   const dl = [], fl = [], ml = [];
   for (const s of W.shops) { if (!s.door) continue; const [dx, dz] = s.door, r = s.rot, f = [Math.sin(r), Math.cos(r)], rt = [Math.cos(r), -Math.sin(r)]; const dw = Math.min(1.8, (s.w || 4) * 0.4);
     dl.push([dx + f[0] * 0.06, dz + f[1] * 0.06, dw, 2.35, r]);
@@ -865,7 +899,7 @@ float inR(vec2 p, vec4 r){ return step(r.x,p.x)*step(p.x,r.y)*step(r.z,p.y)*step
   const palms = [], trees = [], bananas = [];
   const { minX: bx0, maxX: bx1, minZ: bz0, maxZ: bz1 } = W.bounds;
   const tryPlace = (x, z, clear) => { if (W.roadDist(x, z).d < clear) return false; if (W.inRiver(x, z)) return false; if (overlaps(x, z, 1.2)) return false; for (const b of bigPlots) if (Math.hypot(b.x - x, b.z - z) < Math.max(b.w, b.d) / 2 + 2) return false; if (W.paddy) for (const [px, pz, pw, pd] of W.paddy) if (Math.abs(x - px) < pw / 2 && Math.abs(z - pz) < pd / 2) return false; return true; };
-  const N = quality === 'low' ? 900 : 1800;
+  const N = quality === 'low' ? 1400 : 2400;
   for (let i = 0; i < N; i++) {
     const x = lerp(bx0 - 150, bx1 + 150, R()), z = lerp(bz0 - 150, bz1 + 150, R());
     if (!tryPlace(x, z, 3.5)) continue; const k = R();
@@ -874,9 +908,48 @@ float inR(vec2 p, vec4 r){ return step(r.x,p.x)*step(p.x,r.y)*step(r.z,p.y)*step
   // river banks are lined with palms
   for (const rv of W.rivers) for (const s of rv.segs) for (let t = 0; t < s.L; t += rv.sea ? 11 : 7) for (const side of [-1, 1]) { if (rv.sea) { const cx = s.ax + s.dx * t, cz = s.az + s.dz * t, px = cx - s.dz * side * (rv.hw + 30), pz = cz + s.dx * side * (rv.hw + 30); if (Math.hypot(px, pz) > Math.hypot(cx, cz) || Math.hypot(px, pz) > 2200) continue; } const off = rv.hw + (rv.sea ? 45 + R() * 30 : 4 + R() * 4); const x = s.ax + s.dx * t - s.dz * side * off, z = s.az + s.dz * t + s.dx * side * off; if (tryPlace(x, z, 3)) palms.push([x, z, R() * 6.28, 0.9 + R() * 0.4]); }
   palms.push(...CS.palms, ...hwTrees);
-  const vcMat = lam({ vertexColors: true, side: THREE.DoubleSide });
+  W.palmG = palmGeometry(); W.treeG = treeGeometry();
+  const vcMat = lam({ vertexColors: true, side: THREE.DoubleSide, map: foliageTex(), alphaTest: 0.45 }); W.folMat = vcMat;
+  // leaves are lit the same from both sides (sun shines through them), so the back of a frond or a grass blade is never black
+  vcMat.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize( vNormal );'); };
+  // ground cover. A coarse mask marks bare ground (roads with their footpaths, buildings, plots, rivers) so
+  // grass tufts only grow on open ground; a pool of tufts follows the player, so the ground near you is never a flat carpet.
+  { const GC = 2, gx0 = bx0 - 160, gz0 = bz0 - 160, GWd = Math.ceil((bx1 - bx0 + 320) / GC), GHt = Math.ceil((bz1 - bz0 + 320) / GC); const bare = new Uint8Array(GWd * GHt);
+    const mark = (x, z, r) => { const i0 = Math.max(0, Math.floor((x - r - gx0) / GC)), i1 = Math.min(GWd - 1, Math.floor((x + r - gx0) / GC)), j0 = Math.max(0, Math.floor((z - r - gz0) / GC)), j1 = Math.min(GHt - 1, Math.floor((z + r - gz0) / GC));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const cx = gx0 + (i + 0.5) * GC - x, cz = gz0 + (j + 0.5) * GC - z; if (cx * cx + cz * cz < r * r) bare[j * GWd + i] = 1; } };
+    for (const r of W.roads) for (const sg of r.segs) for (let t = 0; t <= sg.L; t += 1.5) mark(sg.ax + sg.dx * t, sg.az + sg.dz * t, r.hw + 2.6);
+    for (const rv of W.rivers) for (const sg of rv.segs) for (let t = 0; t <= sg.L; t += 2) mark(sg.ax + sg.dx * t, sg.az + sg.dz * t, rv.hw + 1);
+    for (const o of occ) mark(o[0], o[1], o[2] + 0.4);
+    for (const b of bigPlots) mark(b.x, b.z, Math.max(b.w, b.d) / 2 + 2);
+    for (const p of W.places) if (p.w && p.d) mark(p.x, p.z, Math.max(p.w, p.d) / 2 + 1);
+    W.grassAt = (x, z) => { const i = Math.floor((x - gx0) / GC), j = Math.floor((z - gz0) / GC); return i >= 0 && j >= 0 && i < GWd && j < GHt && !bare[j * GWd + i] && !CS.inPond?.(x, z, 1); };
+    const cross = (w, h, rect, nq) => { const ps = []; for (let k = 0; k < nq; k++) { const g = new THREE.PlaneGeometry(w, h); g.translate(0, h / 2, 0); g.rotateY(k * Math.PI / nq + (k % 2) * 0.3); const n = g.attributes.normal; for (let j = 0; j < n.count; j++) n.setXYZ(j, 0, 1, 0); ps.push([g, '#ffffff', null, rect]); } return mergeColored(ps); };
+    const NT = quality === 'low' ? 1800 : 3200, RAD = quality === 'low' ? 34 : 46;
+    const tuftIM = new THREE.InstancedMesh(cross(0.9, 0.55, FOL.tuft, 2), vcMat, NT); tuftIM.count = 0; tuftIM.frustumCulled = false; tuftIM.receiveShadow = true; scene.add(tuftIM);
+    const h2 = (i, j, k) => { let h = (i * 374761393 + j * 668265263 + k * 2147483647) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+    let lx = 1e9, lz = 1e9; const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), sc3 = new THREE.Vector3();
+    W.groundTick = (x, z) => { if (Math.hypot(x - lx, z - lz) < 7) return; lx = x; lz = z; let n = 0; const S2 = 1.15, i0 = Math.floor((x - RAD) / S2), i1 = Math.floor((x + RAD) / S2), j0 = Math.floor((z - RAD) / S2), j1 = Math.floor((z + RAD) / S2);
+      for (let j = j0; j <= j1 && n < NT; j++) for (let i = i0; i <= i1 && n < NT; i++) { if (h2(i, j, 1) > 0.55) continue; const px = (i + h2(i, j, 2)) * S2, pz = (j + h2(i, j, 3)) * S2; const dx = px - x, dz = pz - z; if (dx * dx + dz * dz > RAD * RAD || !W.grassAt(px, pz)) continue;
+        const s = 0.5 + h2(i, j, 4) * 0.75; q.setFromAxisAngle(up, h2(i, j, 5) * 6.28); m4.compose(v.set(px, 0, pz), q, sc3.set(s, s * (0.75 + h2(i, j, 6) * 0.6), s)); tuftIM.setMatrixAt(n++, m4); }
+      tuftIM.count = n; tuftIM.instanceMatrix.needsUpdate = true; };
+    // chembarathi bushes in the yards around the houses
+    const bushes = []; for (let i = 0; i < 9000 && bushes.length < (quality === 'low' ? 500 : 900); i++) { const x = lerp(bx0 - 60, bx1 + 60, R()), z = lerp(bz0 - 60, bz1 + 60, R()); if (!W.grassAt(x, z) || W.grassAt(x + 4, z) && W.grassAt(x - 4, z) && W.grassAt(x, z + 4) && W.grassAt(x, z - 4)) continue; bushes.push([x, z, R() * 6.28, 0.7 + R() * 0.6]); }
+    // coconut palms and the odd mango tree in every yard near you. Their places come from a hash of the ground,
+    // so the same palm stands in the same yard every time you pass, but only the ones near you cost anything to draw.
+    { const NP = quality === 'low' ? 260 : 420, NTr = quality === 'low' ? 70 : 120, RR = quality === 'low' ? 105 : 140, CEL = 8.5;
+      const pIM = new THREE.InstancedMesh(W.palmG, vcMat, NP), tIM = new THREE.InstancedMesh(W.treeG, vcMat, NTr);
+      for (const im of [pIM, tIM]) { im.count = 0; im.frustumCulled = false; im.castShadow = true; im.receiveShadow = true; scene.add(im); }
+      const yard = (x, z) => W.grassAt(x, z) && W.grassAt(x + 1.6, z) && W.grassAt(x - 1.6, z) && W.grassAt(x, z + 1.6) && W.grassAt(x, z - 1.6) && !(W.grassAt(x + 8, z) && W.grassAt(x - 8, z) && W.grassAt(x, z + 8) && W.grassAt(x, z - 8));
+      let ax = 1e9, az = 1e9; W.nearTrees = [];
+      const tick0 = W.groundTick; W.groundTick = (x, z) => { tick0(x, z); if (Math.hypot(x - ax, z - az) < 14) return; ax = x; az = z; let np = 0, nt = 0; W.nearTrees = [];
+        const i0 = Math.floor((x - RR) / CEL), i1 = Math.floor((x + RR) / CEL), j0 = Math.floor((z - RR) / CEL), j1 = Math.floor((z + RR) / CEL);
+        for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const hp = h2(i, j, 11); if (hp > 0.62) continue; const px = (i + 0.15 + h2(i, j, 12) * 0.7) * CEL, pz = (j + 0.15 + h2(i, j, 13) * 0.7) * CEL; const dx = px - x, dz = pz - z; if (dx * dx + dz * dz > RR * RR || !yard(px, pz)) continue;
+          const isPalm = hp < 0.5, s = isPalm ? 0.75 + h2(i, j, 14) * 0.45 : 0.6 + h2(i, j, 14) * 0.4; q.setFromAxisAngle(up, h2(i, j, 15) * 6.28); m4.compose(v.set(px, 0, pz), q, sc3.set(s, s, s));
+          if (isPalm && np < NP) { pIM.setMatrixAt(np++, m4); W.nearTrees.push([px, pz, 0.3]); } else if (!isPalm && nt < NTr) { tIM.setMatrixAt(nt++, m4); W.nearTrees.push([px, pz, 0.45]); } }
+        pIM.count = np; tIM.count = nt; pIM.instanceMatrix.needsUpdate = tIM.instanceMatrix.needsUpdate = true; }; }
+    inst(bushes, cross(1.6, 1.4, FOL.bush, 3), vcMat, (t, o) => { o.position.set(t[0], 0, t[1]); o.rotation.set(0, t[2], 0); o.scale.setScalar(t[3]); }, false); }
   const placeTrees = (list, geo) => inst(list, geo, vcMat, (t, o) => { o.position.set(t[0], 0, t[1]); o.rotation.set(0, t[2], 0); o.scale.setScalar(t[3]); });
-  placeTrees(palms, palmGeometry()); placeTrees(trees, treeGeometry()); placeTrees(bananas, bananaGeometry());
+  placeTrees(palms, W.palmG); placeTrees(trees, W.treeG); placeTrees(bananas, bananaGeometry());
   for (const t of palms) addCollider(t[0], t[1], 0.3, 0.3, 0, 8);
   for (const t of trees) addCollider(t[0], t[1], 0.5, 0.5, 0, 8);
 

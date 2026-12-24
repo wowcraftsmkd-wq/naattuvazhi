@@ -1679,4 +1679,5 @@ export const EN = {
   "നിങ്ങളുടെ ടീമിന് പട്ടികയിൽ +5 പോയിന്റ്": "+5 points for your team in the table",
   "വീണ്ടും കപ്പ്": "Play the cup again",
   "പുറത്തായി": "Knocked out",
+  "പോയിന്റ് നില ഇപ്പോൾ കിട്ടുന്നില്ല. കളി തുടങ്ങാം, പിന്നെ നോക്കാം.": "Points table isn't loading right now. Start playing, check later.",
 };
