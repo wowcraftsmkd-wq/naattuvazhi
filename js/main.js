@@ -3,7 +3,7 @@ import { TOWNS, townById, fixHome } from './towns.js';
 import { DISTRICTS, KTOWNS, TALUKS } from './kerala.js';
 import { openKeralaMap, closeKeralaMap, keralaMapOpen } from './keralamap.js';
 import { buildWorld, makeVehicle, VEHICLES, STEER, makeBus, boardTexture } from './world.js';
-import { SKIN, TOPS, BOTTOMS, FEET, HAIR, HAIR_W, AGES, AGES_W, topsFor, botsFor, fitsLook, normLook, lookKey, decodeLook, faceTexture, makeCharacter, addOutline, animateCharacter, setGear, holdFood, showHead } from './character.js';
+import { SKIN, TOPS, BOTTOMS, FEET, HAIR, HAIR_W, AGES, AGES_W, topsFor, botsFor, fitsLook, normLook, lookKey, decodeLook, faceTexture, makeCharacter, addOutline, loadRig, rigReady, animateCharacter, setGear, holdFood, showHead } from './character.js';
 import { buildRoom } from './interior.js';
 import * as Net from './net.js';
 import { CATS, catOf, Wallet, QUIZ, todaysMissions } from './shops.js';
@@ -138,6 +138,7 @@ function drawLook() {
   refreshPreview();
 }
 function setupHome() {
+  loadRig().then(ok => { if (ok && $('create') && !$('create').classList.contains('hidden')) refreshPreview(); });
   $('loading').classList.add('hidden'); $('home').classList.remove('hidden');
   const sel = $('cHome'); sel.innerHTML = '';
   const gulf = TOWNS.filter(t => t.region === 'ഗൾഫ്');
@@ -275,6 +276,7 @@ function safeStart(townId) {
 async function startGame(townId) {
   if (started) return; started = true;
   lookView?.dispose();
+  await Promise.race([loadRig(), new Promise(r => setTimeout(r, 9000))]); // real animated people: wait a moment for them, else the drawn ones
   town = townById(townId);
   // the Creator Kerala decisions are kept on the phone: when we have them, fetch fresh ones in the background instead of
   // waiting up to 4 seconds on every load (that wait made every trip between towns slow)

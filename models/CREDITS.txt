@@ -1,0 +1,4 @@
+People in Naattuvazhi
+- Body models: "Universal Base Characters" (Standard, free version) by Quaternius — CC0 1.0 (public domain). https://quaternius.com
+- Animations: "Universal Animation Library" (Standard) by Quaternius — CC0 1.0 (public domain).
+Textures were made smaller for phones; clothes (shirt, mundu, saree) are drawn by the game itself.
