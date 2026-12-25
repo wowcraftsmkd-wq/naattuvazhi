@@ -881,7 +881,13 @@ function loadQ(base) {
   const vehP = Promise.all(['Bus', 'SchoolBus', 'SimpleCarHigh', 'SimpleCarShort', 'BasicCar'].map(n => getV(n).then(g => { if (g) Q.veh[n] = g.scene; })));
   Q.loading = Promise.all([vehP, ...Object.keys(QFILES).map(k => get(k).then(g => [k, g]))]).then(([, ...list]) => {
     for (const [k, g] of list) {
-      Q.src[k] = g.scene; if (g.animations.length) Q.clips[QFILES[k]] = Object.fromEntries(g.animations.map(c => [c.name, c]));
+      Q.src[k] = g.scene;
+      if (g.animations.length) { // a clip that leaves a bone out (the women's idle has no right upper arm) would leave it in the
+        // T-pose; give every clip a still key for each bone the other clips move, at the pose the file stands in
+        const rest = {}; g.scene.traverse(o => { if (o.isBone) rest[o.name] = o.quaternion.clone(); });
+        const used = new Set(); for (const c of g.animations) for (const t of c.tracks) if (t.name.endsWith('.quaternion')) used.add(t.name);
+        for (const c of g.animations) { const has = new Set(c.tracks.map(t => t.name)); for (const n of used) if (!has.has(n)) { const b = n.slice(0, -11); const other = g.animations.find(x => x !== c && x.tracks.some(t => t.name === n) && /Idle|Standing/.test(x.name)) || g.animations.find(x => x.tracks.some(t => t.name === n)); const tr = other.tracks.find(t => t.name === n); const q = rest[b] && c.name !== 'Idle' ? rest[b].toArray() : Array.from(tr.values.slice(0, 4)); c.tracks.push(new THREE.QuaternionKeyframeTrack(n, [0], q)); } }
+        Q.clips[QFILES[k]] = Object.fromEntries(g.animations.map(c => [c.name, c])); }
       // measure each person once: height, hips, so clothes and mundu fit and everyone stands at a real height
       g.scene.updateMatrixWorld(true); const v = new THREE.Vector3(); let hips = null;
       g.scene.traverse(o => { if (o.isBone && o.name === 'Hips') hips = o; if (o.isSkinnedMesh) o.skeleton.pose(); }); g.scene.updateMatrixWorld(true);

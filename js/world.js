@@ -836,9 +836,17 @@ float inR(vec2 p, vec4 r){ return step(r.x,p.x)*step(p.x,r.y)*step(r.z,p.y)*step
   }
   const lights = [];
   for (const r of W.roads) { if (r.lane || (!r.main && R() < 0.5)) continue; for (const s of r.segs) for (let t = 6; t < s.L; t += r.main ? 26 : 40) { const side = (Math.floor(t / 26) % 2) ? 1 : -1; const nx = -s.dz * side, nz = s.dx * side; const x = s.ax + s.dx * t + nx * (r.hw + 1.2), z = s.az + s.dz * t + nz * (r.hw + 1.2); if (overlaps(x, z, 0.3)) continue; lights.push([x, z, Math.atan2(-nx, -nz)]); } }
-  inst(lights, new THREE.CylinderGeometry(0.09, 0.13, 7, 6).translate(0, 3.5, 0), lam({ color: '#9aa1a8' }), (l, o) => { o.position.set(l[0], 0, l[1]); o.rotation.set(0, 0, 0); o.scale.set(1, 1, 1); }, false);
+  { // a dark green lamp post with a fluted base, a curved arm and a hanging lantern, like the old town lamps
+    const at = (l, o) => { o.position.set(l[0], 0, l[1]); o.rotation.set(0, l[2], 0); o.scale.set(1, 1, 1); };
+    const iron = lam({ color: '#284236', roughness: 0.5, metalness: 0.3 });
+    inst(lights, new THREE.CylinderGeometry(0.08, 0.13, 6.6, 8).translate(0, 3.3, 0), iron, at, false);
+    inst(lights, new THREE.CylinderGeometry(0.2, 0.26, 0.8, 8).translate(0, 0.4, 0), iron, at, false);
+    const arm = new THREE.TorusGeometry(0.7, 0.045, 6, 10, Math.PI / 2); arm.rotateZ(Math.PI / 2); arm.rotateY(-Math.PI / 2); arm.translate(0, 6.6, 0.7);
+    inst(lights, arm, iron, at, false);
+    inst(lights, new THREE.BoxGeometry(0.07, 0.07, 0.75).translate(0, 7.3, 1.07), iron, at, false);
+    inst(lights, new THREE.ConeGeometry(0.26, 0.22, 6).translate(0, 7.18, 1.42), iron, at, false); }
   const lampMat = new THREE.MeshBasicMaterial({ color: '#555b60' }); W.lampMat = lampMat;
-  inst(lights, new THREE.BoxGeometry(0.5, 0.2, 1.6).translate(0, 7, 0.8), lampMat, (l, o) => { o.position.set(l[0], 0, l[1]); o.rotation.set(0, l[2], 0); o.scale.set(1, 1, 1); }, false);
+  inst(lights, new THREE.CylinderGeometry(0.17, 0.11, 0.34, 6).translate(0, 6.9, 1.42), lampMat, (l, o) => { o.position.set(l[0], 0, l[1]); o.rotation.set(0, l[2], 0); o.scale.set(1, 1, 1); }, false);
   // glow sprites (shown at night)
   const glowTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,220,150,1)'); gr.addColorStop(.3, 'rgba(255,190,110,.5)'); gr.addColorStop(1, 'rgba(255,170,80,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
   const glowGeo = new THREE.BufferGeometry(); const gp = []; lights.forEach(l => gp.push(l[0] + Math.sin(l[2]) * 1.4, 6.8, l[1] + Math.cos(l[2]) * 1.4));
@@ -1142,16 +1150,21 @@ export function makeVehicle(type, color) {
     addBar(g, 0, 1.12, 0.72, 0.72, false, '#222');
     add(new THREE.CircleGeometry(0.12, 10), new THREE.MeshBasicMaterial({ color: '#fff7c2' }), 0, 0.85, 1.41);
   } else if (type === 'car') {
-    const c = color || '#d62828';
-    add(new THREE.BoxGeometry(1.75, 0.7, 3.9), P(c), 0, 0.65, 0);
-    add(new THREE.BoxGeometry(1.6, 0.62, 2.1), P(c), 0, 1.3, -0.25);
-    const gl = phong({ color: '#1f2d3a', shininess: 120, transparent: true, opacity: 0.5 });
-    add(new THREE.BoxGeometry(1.62, 0.48, 1.9), gl, 0, 1.32, -0.25);
-    const fw = add(new THREE.BoxGeometry(1.5, 0.5, 0.05), gl, 0, 1.25, 0.83); fw.rotation.x = -0.6;
+    // a rounded hatchback: one curved body shell, a tinted glass cabin with a painted roof and pillars, dark wheel arches
+    const c = color || '#d62828', dk = '#' + new THREE.Color(c).multiplyScalar(0.5).getHexString();
+    const ext = (pts, w, mat) => { const sh = new THREE.Shape(); pts.forEach(([u, v], k) => k ? sh.lineTo(u, v) : sh.moveTo(u, v)); const geo = new THREE.ExtrudeGeometry(sh, { depth: w, bevelEnabled: true, bevelThickness: 0.06, bevelSize: 0.06, bevelSegments: 3 }); geo.rotateY(-Math.PI / 2); geo.translate(w / 2, 0, 0); geo.computeVertexNormals(); return add(geo, mat, 0, 0, 0); };
+    ext([[-1.9, 0.36], [-1.92, 0.92], [-1.55, 1.0], [1.25, 0.98], [1.88, 0.8], [1.92, 0.5], [1.8, 0.36]], 1.62, P(c));
+    const gl = phong({ color: '#1c2a36', shininess: 140, specular: '#9fc3e1', transparent: true, opacity: 0.88 });
+    ext([[-1.5, 0.98], [-1.22, 1.46], [0.3, 1.48], [0.92, 0.98]], 1.48, gl);
+    const roof = add(new THREE.BoxGeometry(1.5, 0.07, 1.42), P(c), 0, 1.53, -0.45); roof.castShadow = true;
+    for (const x of [-0.76, 0.76]) { add(new THREE.BoxGeometry(0.06, 0.5, 0.1), P(c), x, 1.24, -0.42); add(new THREE.BoxGeometry(0.06, 0.06, 2.2), P(c), x, 0.99, -0.3); }
+    for (const z of [1.25, -1.25]) for (const x of [-0.82, 0.82]) add(new THREE.CylinderGeometry(0.42, 0.42, 0.3, 14, 1, true, 0, Math.PI).rotateZ(Math.PI / 2), lam({ color: dk, side: THREE.DoubleSide }), x, 0.36, z);
     for (const [x, z] of [[-0.82, 1.25], [0.82, 1.25], [-0.82, -1.25], [0.82, -1.25]]) { const w = wheel(0.34, 0.24, x, 0.34, z); if (z > 0) g.userData.front.push(w); }
-    add(new THREE.BoxGeometry(1.6, 0.3, 0.4), L('#1b1b1b'), 0, 1.0, 0.62);
+    add(new THREE.BoxGeometry(0.9, 0.16, 0.05), L('#1c1c1c'), 0, 0.62, 1.95);
+    for (const zz of [1.96, -1.96]) add(new THREE.BoxGeometry(1.7, 0.14, 0.12), L('#2a2a2a'), 0, 0.42, zz);
+    add(new THREE.BoxGeometry(1.5, 0.28, 0.4), L('#1b1b1b'), 0, 1.0, 0.62);
     addSteerWheel(g, -0.38, 1.12, 0.46, 0.19, 0.5, '#1b1b1b');
-    for (const x of [-0.6, 0.6]) { add(new THREE.BoxGeometry(0.35, 0.14, 0.05), new THREE.MeshBasicMaterial({ color: '#fff8d8' }), x, 0.8, 1.96); add(new THREE.BoxGeometry(0.35, 0.12, 0.05), new THREE.MeshBasicMaterial({ color: '#c1121f' }), x, 0.85, -1.96); }
+    for (const x of [-0.6, 0.6]) { add(new THREE.BoxGeometry(0.34, 0.12, 0.05), new THREE.MeshBasicMaterial({ color: '#fff8d8' }), x, 0.78, 1.95); add(new THREE.BoxGeometry(0.34, 0.11, 0.05), new THREE.MeshBasicMaterial({ color: '#c1121f' }), x, 0.82, -1.95); }
   } else if (type === 'bike') {
     // a commuter bike: round tank, long black seat, side panel, engine, forks, mudguards and a silver exhaust
     const c = color || '#1d3557', dk = '#' + new THREE.Color(c).multiplyScalar(0.6).getHexString(), chrome = lam({ color: '#c9ccd1', roughness: 0.3, metalness: 0.6 });
