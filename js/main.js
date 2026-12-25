@@ -299,7 +299,7 @@ async function startGame(townId) {
   renderer.setPixelRatio(Math.min(devicePixelRatio, GFX === 'low' ? 1 : GFX === 'med' ? 1.5 : 2)); renderer.setSize(innerWidth, innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.NeutralToneMapping ?? THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0; // keeps the painted colours clean and bright
   renderer.shadowMap.enabled = GFX !== 'low'; renderer.shadowMap.type = THREE.PCFSoftShadowMap; setGfx(GFX, renderer);
-  scene = new THREE.Scene(); scene.fog = new THREE.Fog('#cfe8f5', 120, 620);
+  scene = new THREE.Scene(); scene.fog = new THREE.Fog('#f7e7c6', 90, 560);
   camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.3, 2200); setCharEye(camera.position);
   hemi = new THREE.HemisphereLight('#dff1ff', '#6e6a44', 1.1); // warm bounce light off laterite and grass scene.add(hemi);
   fill = new THREE.DirectionalLight('#fff6ea', 0.4); scene.add(fill); scene.add(fill.target); // a soft light from where you look, so faces and clothes facing the camera are never in shadow
@@ -989,7 +989,7 @@ function leaveShop() {
 function dropRoom() {
   const R = me.room; if (!R) return null; standUp(); me.sit = null;
   scene.remove(R.room.group); R.room.group.traverse(o => { o.geometry?.dispose(); });
-  me.room = null; scene.fog.near = 120; document.body.classList.remove('inroom'); applyGear(); return R;
+  me.room = null; scene.fog.near = 90; document.body.classList.remove('inroom'); applyGear(); return R;
 }
 function sitDown(s) { me.sit = s; me.pos.set(s.x, 0, s.z); me.yaw = s.yaw; }
 function standUp() { if (!me.sit) return; const s = me.sit; me.sit = null; me.pos.x -= Math.sin(s.yaw) * 0.7; me.pos.z -= Math.cos(s.yaw) * 0.7; }
@@ -2262,20 +2262,20 @@ function updateEnvironment(dt) {
   // inside a shop the tube lights are on, day or night: bright, neutral light so faces and clothes show their real colours
   if (me.room) { hemi.intensity = 1.55; hemi.color.set('#fffaf0'); sun.intensity = Math.max(sun.intensity, 0.9); }
   fill.position.copy(camera.position); fill.target.position.set(me.pos.x, 1.2, me.pos.z); fill.intensity = me.room ? 1.0 : 0.3;
-  const dayTop = new THREE.Color('#2b86ea'), dayBot = new THREE.Color('#e9f1ee'), duskTop = new THREE.Color('#4f7fd0'), duskBot = new THREE.Color('#ffb26a'), nightTop = new THREE.Color('#050a1c'), nightBot = new THREE.Color('#152447'), rainC = new THREE.Color('#7d8a96');
+  const dayTop = new THREE.Color('#3a8fe8'), dayBot = new THREE.Color('#f7e7c6'), duskTop = new THREE.Color('#4f7fd0'), duskBot = new THREE.Color('#ffb26a'), nightTop = new THREE.Color('#050a1c'), nightBot = new THREE.Color('#152447'), rainC = new THREE.Color('#7d8a96');
   const dusk = clamp(1 - Math.abs(sunUp) / 0.38, 0, 1) * (1 - night * 0.6); // a long golden hour, morning and evening
   const top = dayTop.clone().lerp(duskTop, dusk).lerp(nightTop, night).lerp(rainC.clone().multiplyScalar(1 - night * 0.8), raining * 0.7);
   const bot = dayBot.clone().lerp(duskBot, dusk).lerp(nightBot, night).lerp(rainC.clone().multiplyScalar(1 - night * 0.8), raining * 0.8);
   W.skyU.top.value.copy(top); W.skyU.bottom.value.copy(bot);
   if (W.skyU.sunDir) { W.skyU.sunDir.value.set(Math.cos(ang), sunUp, 0.35).normalize(); W.skyU.cloud.value = 0.35 + raining * 0.65; W.skyU.night.value = night; }
   // light from the whole sky: refreshed now and then as the day turns, so walls, glass and water pick up its colour
-  if (ENV && (envT -= dt) <= 0) { envT = 8; const tex = ENV.update(top, bot, new THREE.Color(night > 0.5 ? '#1a2418' : '#5d6b45')); if (tex) { scene.environment = tex; scene.environmentIntensity = 0.55 * (1 - night * 0.75); } } scene.fog.color.copy(bot); scene.fog.far = 620 - raining * 300; scene.fog.near = 120 - raining * 80;
+  if (ENV && (envT -= dt) <= 0) { envT = 8; const tex = ENV.update(top, bot, new THREE.Color(night > 0.5 ? '#1a2418' : '#5d6b45')); if (tex) { scene.environment = tex; scene.environmentIntensity = 0.55 * (1 - night * 0.75); } } scene.fog.color.copy(bot); scene.fog.far = 560 - raining * 260; scene.fog.near = 90 - raining * 50;
   W.sky.position.copy(camera.position);
   W.glowMat.opacity = night; W.poolMat.opacity = night * 0.45; W.lampMat.color.set(night > 0.3 ? '#fff3c4' : '#555b60');
   for (const [m, a, b, basic] of W.nightMats) { if (basic) continue; m.emissive.set(a).lerp(new THREE.Color(b), night); }
   W.roadMats.forEach(m => m.roughness = 0.9 - raining * 0.55);
   W.waterMat.color.set(night > 0.5 ? '#123a4c' : town.palette.water);
-  renderer.toneMappingExposure = me.room ? 1.05 : 1.08 + night * 0.6; W.hillMat && W.hillMat.color.set(night > 0.5 ? '#2c4660' : '#557d58');
+  renderer.toneMappingExposure = me.room ? 1.05 : 1.08 + night * 0.6; W.hillMat && W.hillMat.color.set(night > 0.5 ? '#2c4660' : '#b8d4a4');
   // rain drops near the camera
   if (!rainLines) { const n = isTouch ? 700 : 1600; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(n * 6), 3)); rainLines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: '#cfe3ff', transparent: true, opacity: 0.45 })); rainLines.frustumCulled = false; scene.add(rainLines); rainLines.userData.seed = Array.from({ length: n }, () => [Math.random() * 60 - 30, Math.random() * 30, Math.random() * 60 - 30]); }
   rainLines.visible = raining > 0.05; if (AC && rainGain) rainGain.gain.setTargetAtTime(raining * 0.12, AC.currentTime, 0.5);
