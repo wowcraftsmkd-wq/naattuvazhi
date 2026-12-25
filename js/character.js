@@ -582,7 +582,7 @@ const hex = c => new THREE.Color(c);
 function clothes(L) {
   const T = TOPS[L.top] || TOPS[0], B = BOTTOMS[L.bot] || BOTTOMS[0], F = FEET[L.ft] || FEET[0];
   const k = T.kind; const o = { top: hex(T.c), low: hex(B.c), feet: F.c ? hex(F.c) : null, sleeve: 0.5, neck: 1.5, hem: 0.98, vneck: 0, pat: 0, pat2: hex(T.pat?.[1] || T.c), whole: 0 };
-  if (k === 'tee' || k === 'jersey') { o.sleeve = 0.46; o.neck = 1.53; }
+  if (k === 'tee' || k === 'jersey') { o.sleeve = 0.36; o.neck = 1.53; }
   if (k === 'shirt') { o.sleeve = 0.52; o.vneck = 1; o.pat = T.pat ? 1 : 0; }
   if (k === 'kurta') { o.sleeve = 0.7; o.hem = 0.55; o.vneck = 1; }
   if (k === 'churidar') { o.sleeve = 0.6; o.hem = 0.55; o.neck = 1.48; }
@@ -596,7 +596,7 @@ function bodyMat(src, L, sx) {
   const m = lam({ map: src.map }); m.name = 'rigBody';
   const skin = new THREE.Color(SKIN[L.sk] || SKIN[2]), base = new THREE.Color(sx ? '#a86d48' : '#9a6440');
   const U = { uTop: { value: o.top }, uLow: { value: o.low }, uFeet: { value: o.feet || new THREE.Color(0, 0, 0) }, uHasFeet: { value: o.feet ? 1 : 0 }, uSkin: { value: new THREE.Vector3(skin.r / base.r, skin.g / base.g, skin.b / base.b).clampScalar(0.55, 1.9) },
-    uC: { value: new THREE.Vector4(o.sleeve, o.neck, o.hem, o.vneck) }, uPat: { value: o.pat }, uPat2: { value: o.pat2 }, uWhole: { value: o.whole }, uHide: { value: 0 }, uHideLo: { value: 0.13 }, uHideHi: { value: 0.97 }, uLowMin: { value: 0.085 }, uSkinC: { value: skin.clone().multiplyScalar(0.92) } };
+    uC: { value: new THREE.Vector4(o.sleeve, o.neck, o.hem, o.vneck) }, uPat: { value: o.pat }, uPat2: { value: o.pat2 }, uWhole: { value: o.whole }, uHide: { value: 0 }, uHideLo: { value: 0.13 }, uHideHi: { value: 0.97 }, uLowMin: { value: 0.085 }, uShirt: { value: 0 }, uSkinC: { value: skin.clone().multiplyScalar(0.92) } };
   m.userData.U = U;
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, U);
@@ -608,10 +608,11 @@ function bodyMat(src, L, sx) {
           float arm = step(0.22, ax) * step(ax, uC.x) * step(1.2, y);
           vec3 tn = normalize(vec3(position.x * 0.9, 0.12, position.z * 1.35)); vec3 an = normalize(vec3(0.0, y - 1.42, position.z));
           objectNormal = normalize(mix(objectNormal, tn, 0.85 * torso)); objectNormal = normalize(mix(objectNormal, an, 0.8 * arm)); }`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBind; uniform vec3 uTop, uLow, uFeet, uSkin, uPat2; uniform float uHasFeet, uPat, uWhole, uHide, uHideLo, uHideHi, uLowMin; uniform vec4 uC; uniform vec3 uSkinC;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBind; uniform vec3 uTop, uLow, uFeet, uSkin, uPat2; uniform float uHasFeet, uPat, uWhole, uHide, uHideLo, uHideHi, uLowMin, uShirt; uniform vec4 uC; uniform vec3 uSkinC;')
       .replace('#include <map_fragment>', `#include <map_fragment>
         float y = vBind.y, ax = abs(vBind.x), fz = vBind.z;
         if (uHide > 0.5 && y < uHideHi && y > uHideLo && ax < 0.3) discard; // under the mundu or saree only the cloth shows, so a leg never pokes through it
+        if (uShirt > 0.5 && y > max(uC.z, 0.86) + 0.025 && ax < uC.x - 0.025 && ((ax < 0.16 && y < uC.y - 0.03) || (ax >= 0.16 && y < 1.58)) && !(uC.w > 0.5 && vBind.z > 0.0 && ax < 0.07 && y > uC.y - 0.15 + ax * 1.6)) discard; // under the real shirt the body isn't drawn
         float lum = dot(diffuseColor.rgb, vec3(0.33));
         float head = step(1.53, y) * step(ax, 0.16);
         float neckCut = mix(uC.y, uC.y - 0.07 * smoothstep(0.0, 0.07, 0.07 - ax) * step(0.0, fz), uC.w);
@@ -639,7 +640,7 @@ function bodyMat(src, L, sx) {
         col = mix(col, uFeet * shade, feetA);
         diffuseColor.rgb = col;`);
   };
-  m.customProgramCacheKey = () => 'rigBody5';
+  m.customProgramCacheKey = () => 'rigBody6';
   return m;
 }
 export function makeRigCharacter(L0) {
@@ -654,6 +655,7 @@ export function makeRigCharacter(L0) {
     else o.material = lam({ map: o.material.map });
   });
   addRigHair(model, L, sx);
+  addRigShirt(model, L);
   const { T, B, k } = clothes(L);
   const u = g.userData; u.rig = true; u.look = L; u.age = L.age; u.bones = bones; u.skirts = [];
   const dummy = () => new THREE.Object3D(); u.legs = [dummy(), dummy()]; u.shins = [dummy(), dummy()]; u.arms = [dummy(), dummy()]; u.fore = [dummy(), dummy()]; u.hips = dummy(); u.handR = bones.hand_r;
@@ -703,6 +705,65 @@ export function animateRig(ch, phase, amt, seated, t) {
 
 // hair, moustache and beard: drawn by the game and tied to the head bone, so they follow every nod and turn
 const HAIRC = ['#1b1410', '#2b1d14', '#b9b4ad'];
+// shirts, tees, kurtas and tops: a real cloth shell over the body, not paint on the skin. It is cut from the body itself
+// (same bones, so it moves with every step), pushed out a little and smoothed so the muscles don't show through,
+// with a collar and buttons for a shirt. Made once per cut and kept.
+const SHELLS = new Map();
+function shellGeo(body, o, kind) {
+  const key = body.geometry.uuid + '|' + o.sleeve + '|' + o.hem + '|' + o.neck + '|' + o.vneck; if (SHELLS.has(key)) return SHELLS.get(key);
+  const g = body.geometry, P = g.attributes.position, N = g.attributes.normal, SI = g.attributes.skinIndex, SW = g.attributes.skinWeight, I = g.index.array;
+  const lo = Math.max(o.hem, 0.86) - 0.01, n = P.count, keep = new Int32Array(n).fill(-1);
+  const inside = i => { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), ax = Math.abs(x);
+    if (y < lo || ax > o.sleeve) return false; if (ax < 0.3 && y < lo + 0.0) return false;
+    if (ax < 0.16 && y > o.neck - 0.01) return false; if (ax > 0.16 && y > 1.6) return false; // the head and neck stay bare
+    if (o.vneck && z > 0 && ax < 0.055 && y > o.neck - 0.13 + ax * 1.6) return false; // the open collar's V
+    return true; };
+  const tris = []; for (let t = 0; t < I.length; t += 3) { const a = I[t], b = I[t + 1], c = I[t + 2]; if (inside(a) && inside(b) && inside(c)) tris.push(a, b, c); }
+  const map = []; for (const v of tris) if (keep[v] < 0) { keep[v] = map.length; map.push(v); }
+  const m = map.length; const pos = new Float32Array(m * 3), nor = new Float32Array(m * 3), base = new Float32Array(m * 3);
+  map.forEach((v, k) => { pos.set([P.getX(v), P.getY(v), P.getZ(v)], k * 3); base.set([P.getX(v), P.getY(v), P.getZ(v)], k * 3); nor.set([N.getX(v), N.getY(v), N.getZ(v)], k * 3); });
+  const idx = tris.map(v => keep[v]); const nb = Array.from({ length: m }, () => new Set()); for (let t = 0; t < idx.length; t += 3) for (let e = 0; e < 3; e++) { nb[idx[t + e]].add(idx[t + (e + 1) % 3]); nb[idx[t + e]].add(idx[t + (e + 2) % 3]); }
+  // the cut edges (hem, cuffs, neck) stay where they are; everything else is smoothed like cloth, a few times
+  const ec = new Map(); for (let t = 0; t < idx.length; t += 3) for (let e = 0; e < 3; e++) { const a = idx[t + e], b = idx[t + (e + 1) % 3], kk = a < b ? a * m + b : b * m + a; ec.set(kk, (ec.get(kk) || 0) + 1); }
+  const edge = new Uint8Array(m); for (const [kk, c] of ec) if (c === 1) { edge[Math.floor(kk / m)] = 1; edge[kk % m] = 1; }
+  const tmp = new Float32Array(m * 3);
+  for (let it = 0; it < 14; it++) { for (let k = 0; k < m; k++) { if (edge[k]) { tmp[k * 3] = pos[k * 3]; tmp[k * 3 + 1] = pos[k * 3 + 1]; tmp[k * 3 + 2] = pos[k * 3 + 2]; continue; } let sx = 0, sy = 0, sz = 0, c = 0; for (const q of nb[k]) { sx += pos[q * 3]; sy += pos[q * 3 + 1]; sz += pos[q * 3 + 2]; c++; } const w = c ? 0.55 : 0; tmp[k * 3] = pos[k * 3] + ((c ? sx / c : 0) - pos[k * 3]) * w; tmp[k * 3 + 1] = pos[k * 3 + 1] + ((c ? sy / c : 0) - pos[k * 3 + 1]) * w * 0.4; tmp[k * 3 + 2] = pos[k * 3 + 2] + ((c ? sz / c : 0) - pos[k * 3 + 2]) * w; } pos.set(tmp); }
+  // then make sure every point sits outside the skin, a little looser at the hem
+  for (let k = 0; k < m; k++) { const y = base[k * 3 + 1]; const gap = 0.02 + (y < lo + 0.06 ? 0.012 : 0) + (kind === 'kurta' ? 0.006 : 0); const dx = pos[k * 3] - base[k * 3], dy = pos[k * 3 + 1] - base[k * 3 + 1], dz = pos[k * 3 + 2] - base[k * 3 + 2]; const d = dx * nor[k * 3] + dy * nor[k * 3 + 1] + dz * nor[k * 3 + 2]; if (d < gap) { pos[k * 3] += nor[k * 3] * (gap - d); pos[k * 3 + 1] += nor[k * 3 + 1] * (gap - d); pos[k * 3 + 2] += nor[k * 3 + 2] * (gap - d); } }
+  const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.BufferAttribute(pos, 3)); out.setAttribute('aBind', new THREE.BufferAttribute(base, 3)); out.setIndex(idx);
+  // cloth normals: the body's own normals, smoothed out over the shirt many times, so the light falls in broad soft bands, never in muscle-shaped patches
+  let nn = new Float32Array(nor), nt = new Float32Array(m * 3);
+  for (let it = 0; it < 30; it++) { for (let k = 0; k < m; k++) { let sx = nn[k * 3], sy = nn[k * 3 + 1], sz = nn[k * 3 + 2]; for (const q of nb[k]) { sx += nn[q * 3]; sy += nn[q * 3 + 1]; sz += nn[q * 3 + 2]; } const l = Math.hypot(sx, sy, sz) || 1; nt[k * 3] = sx / l; nt[k * 3 + 1] = sy / l; nt[k * 3 + 2] = sz / l; } [nn, nt] = [nt, nn]; }
+  out.setAttribute('normal', new THREE.BufferAttribute(nn, 3));
+  const si = new Uint16Array(m * 4), sw = new Float32Array(m * 4); map.forEach((v, k) => { for (let e = 0; e < 4; e++) { si[k * 4 + e] = SI.getComponent(v, e); sw[k * 4 + e] = SW.getComponent(v, e); } });
+  out.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); out.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
+  SHELLS.set(key, out); return out;
+}
+function addRigShirt(model, L) {
+  let body = null; model.traverse(o => { if (o.isSkinnedMesh && o.material?.name === 'rigBody') body = o; }); if (!body) return;
+  const { o, k } = clothes(L); if (o.whole || !body.geometry.index) return;
+  const geo = shellGeo(body, o, k); if (!geo.index.count) return;
+  const m = lam({ color: o.top }); m.name = 'rigShirt';
+  const U = { uPat: { value: o.pat }, uPat2: { value: o.pat2 }, uV: { value: o.vneck }, uNeck: { value: o.neck }, uHem: { value: Math.max(o.hem, 0.86) } };
+  m.onBeforeCompile = sh => { Object.assign(sh.uniforms, U);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aBind; varying vec3 vB;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvB = aBind;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vB; uniform float uPat, uV, uNeck, uHem; uniform vec3 uPat2;').replace('#include <color_fragment>', `#include <color_fragment>
+      float ax = abs(vB.x), y = vB.y;
+      if (uPat > 0.5) { float c = step(0.5, fract(vB.x * 16.0)) + step(0.5, fract(y * 16.0)); diffuseColor.rgb = mix(diffuseColor.rgb, uPat2, 0.38 * mod(c, 2.0)); }
+      float front = step(0.0, vB.z);
+      // a shirt's button strip with buttons, its pocket, and a darker hem and cuff
+      float strip = uV * front * step(ax, 0.011) * step(y, uNeck - 0.08);
+      diffuseColor.rgb *= 1.0 - 0.22 * strip;
+      float btn = strip * step(fract((y - uHem) / 0.085), 0.18); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.92, 0.88), btn * 0.8);
+      float pocket = uV * front * step(0.05, vB.x) * step(vB.x, 0.12) * step(1.24, y) * step(y, 1.34); diffuseColor.rgb *= 1.0 - 0.1 * pocket;
+      float hemL = 1.0 - smoothstep(uHem, uHem + 0.025, y); diffuseColor.rgb *= 1.0 - 0.15 * hemL;
+      float collar = smoothstep(uNeck - 0.05, uNeck, y) * step(ax, 0.16) + uV * front * step(ax, 0.075) * smoothstep(0.0, 0.03, y - (uNeck - 0.19 + ax * 1.6)) * step(y, uNeck); diffuseColor.rgb *= 1.0 - 0.18 * min(1.0, collar);`); };
+  m.customProgramCacheKey = () => 'rigShirt2';
+  body.material.userData.U.uShirt.value = 1;
+  const sh = new THREE.SkinnedMesh(geo, m); sh.bind(body.skeleton, body.bindMatrix); sh.position.copy(body.position); sh.quaternion.copy(body.quaternion); sh.scale.copy(body.scale); sh.castShadow = true; sh.frustumCulled = false; body.parent.add(sh);
+  // the collar line is drawn darker on the cloth (see the shader)
+}
+
 // trousers, track pants and shorts: real cloth tubes round each leg, tied to the hip, thigh and shin bones so they bend at the knee,
 // a little looser than the leg (formal pants hang straight, jeans sit closer); the bare body under them is not drawn
 const _m4 = new THREE.Matrix4(), _v = new THREE.Vector3();
