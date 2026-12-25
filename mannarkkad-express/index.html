@@ -345,6 +345,7 @@ function makeCar(vk, ups, x0) {
 
 // one physics sub-step
 function physStep(car, inp, dt, env) {
+  if (!(dt > 0)) return;
   const ca = Math.cos(car.a), sa = Math.sin(car.a);
   const dX = sa, dY = -ca;                                // chassis "down" axis
   let Fx = 0, Fy = -car.M * G, T = 0, grounded = false;
@@ -1661,6 +1662,7 @@ $('bQuit').onclick = () => { $('pauseOv').classList.add('hidden'); mode = 'play'
 const CP_BONUS = [0, 100, 200, 400];
 function stepRun(dt) {
   run.t += dt;
+  if (!isFinite(car.x + car.y + car.a + car.vx)) { car = makeCar(car.vk, SV.ups[car.vk], Math.max(2, run.maxX - 5)); window.__err && window.__err.push('car reset'); }
   const env = { grip: lerp(1, 0.78, rainK), burnMul: 1 };
   const sub = 10, h = dt / sub;
   const prevAir = car.air, vyBefore = car.vy;
@@ -1849,7 +1851,7 @@ function updateHud() {
 let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
-  let dt = Math.min(0.05, (now - last) / 1000); last = now;
+  let dt = clamp((now - last) / 1000, 0.001, 0.05); last = now;
   if (mode === 'load') return;
   time += dt;
   const target = SV.rain ? 1 : 0; rainK += (target - rainK) * Math.min(1, dt * 0.8);
