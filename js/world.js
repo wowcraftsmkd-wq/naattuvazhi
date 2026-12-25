@@ -1090,12 +1090,16 @@ export function makeVehicle(type, color) {
   const wheel = (r, w, x, y, z) => { const m = add(wheelGeo(r, w), tyreMat, x, y, z); g.userData.wheels.push(m); return m; };
   if (type === 'auto') {
     const body = color || '#f6c90e';
-    add(new THREE.BoxGeometry(1.35, 0.75, 2.2), P(body), 0, 0.65, -0.1);
-    const nose = add(new THREE.BoxGeometry(0.9, 0.7, 0.5), P(body), 0, 0.65, 1.15);
-    add(new THREE.BoxGeometry(1.4, 0.12, 2.3), L('#111'), 0, 2.0, -0.15);
-    add(new THREE.BoxGeometry(1.4, 1.0, 0.08), L('#111'), 0, 1.5, -1.25);
-    for (const x of [-0.66, 0.66]) add(new THREE.BoxGeometry(0.06, 1.0, 1.6), L('#111'), x, 1.5, -0.45);
-    const ws = add(new THREE.BoxGeometry(1.1, 0.8, 0.05), phong({ color: '#9ecae1', transparent: true, opacity: 0.45 }), 0, 1.45, 0.92); ws.rotation.x = -0.15;
+    // one curved body shell (side profile pulled across), an arched black hood, like a Kerala auto
+    const side = (pts, w, mat, y0 = 0) => { const sh = new THREE.Shape(); sh.moveTo(pts[0][0], pts[0][1]); for (const p of pts.slice(1)) sh.lineTo(p[0], p[1]); const geo = new THREE.ExtrudeGeometry(sh, { depth: w, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.04, bevelSegments: 2, steps: 1 }); geo.rotateY(-Math.PI / 2); geo.translate(w / 2, y0, 0); geo.computeVertexNormals(); return add(geo, mat, 0, 0, 0); };
+    side([[-1.2, 0.32], [-1.2, 1.02], [0.55, 1.02], [0.95, 0.98], [1.3, 0.78], [1.36, 0.45], [1.15, 0.32]], 1.28, P(body));
+    side([[0.5, 0.98], [0.95, 0.94], [1.28, 0.76], [1.32, 0.6], [0.5, 0.6]], 1.32, P('#' + new THREE.Color(body).multiplyScalar(0.62).getHexString()));
+    const hood = new THREE.CylinderGeometry(0.7, 0.7, 2.25, 18, 1, true, -Math.PI / 2, Math.PI); hood.rotateX(-Math.PI / 2); hood.scale(1, 0.55, 1);
+    const hm = add(hood, lam({ color: '#141414', side: THREE.DoubleSide }), 0, 1.6, -0.18); hm.castShadow = true;
+    add(new THREE.BoxGeometry(1.36, 0.62, 0.06), L('#141414'), 0, 1.33, -1.28);
+    for (const x of [-0.66, 0.66]) { add(new THREE.BoxGeometry(0.05, 0.62, 0.05), L('#141414'), x, 1.33, 0.85); add(new THREE.BoxGeometry(0.05, 0.62, 0.05), L('#141414'), x, 1.33, -0.5); }
+    add(new THREE.BoxGeometry(1.32, 0.06, 0.12), L('#d9d9d9'), 0, 0.42, 1.38);
+    const ws = add(new THREE.BoxGeometry(1.2, 0.62, 0.04), phong({ color: '#9ecae1', transparent: true, opacity: 0.45 }), 0, 1.34, 0.9); ws.rotation.x = -0.12;
     add(new THREE.BoxGeometry(1.36, 0.08, 0.6), L('#111'), 0, 1.06, -0.2);
     g.userData.front.push(wheel(0.3, 0.2, 0, 0.3, 1.05)); wheel(0.3, 0.2, -0.62, 0.3, -0.75); wheel(0.3, 0.2, 0.62, 0.3, -0.75);
     addBar(g, 0, 1.12, 0.72, 0.72, false, '#222');
