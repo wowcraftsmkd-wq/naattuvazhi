@@ -2279,7 +2279,7 @@ function stepZebra(dt, sp) {
     const d = zx - car.x;
     if (z.st === 'wait') {
       if (d > 0 && d < 70 && !L.said['kids' + zx]) { L.said['kids' + zx] = 1; say('kids'); }
-      if (d > 2.2 && d < 16 && sp < 1) { z.st = 'cross'; z.t = 0; AU.whistle(); }
+      if (d > 2.2 && d < 11 && sp < 1) { z.st = 'cross'; z.t = 0; AU.whistle(); }
       if (d < 1 && d > -4 && sp > 3 && !z.fast) { z.fast = true; L.pen += 10; floatText('-10', '#ffb3a0'); AU.whistle(); say('kidsFast'); bubble(zx + 2, TH(zx) + 2.2, LANG === 'en' ? 'Slow down!' : 'പതുക്കെ!'); }
       if (d < -6) z.done = true;
     } else if (z.st === 'cross') {
@@ -2569,7 +2569,7 @@ function drawLifeBehind() {
   // the school crossing: kids waiting, then crossing
   for (const zx of SCHOOLS) {
     const z = L.zebra[zx]; if (!z || !vis(zx)) continue;
-    if (z.st !== 'cross') { z.kids.forEach((lk, i) => person(zx + 1.4 + i * 0.7, TH(zx) + 0.22, lk, { dir: -1, ph: i, wave: z.st === 'over' || z.done && car.x > zx - 6 && car.x < zx + 10 })); person(zx + 0.3, TH(zx) + 0.22, z.warden, { dir: -1, hand: z.st === 'wait' && car.x > zx - 30 && car.x < zx, ph: 3 }); }
+    if (z.st !== 'cross') { z.kids.forEach((lk, i) => person(zx - 0.6 - i * 0.7, TH(zx) + 0.22, lk, { dir: -1, ph: i, wave: z.st === 'over' || z.done && car.x > zx - 6 && car.x < zx + 10 })); person(zx + 0.3, TH(zx) + 0.22, z.warden, { dir: -1, hand: z.st === 'wait' && car.x > zx - 30 && car.x < zx, ph: 3 }); }
     else person(zx + 0.3, TH(zx) + 0.22, z.warden, { dir: -1, hand: true, ph: 3 });
   }
 }
