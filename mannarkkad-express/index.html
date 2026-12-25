@@ -1151,7 +1151,7 @@ function drawBackground() {
   const draw = (zi, alpha) => {
     const im = IMG['zone' + (zi + 1)];
     const st = ZSTY[zi];
-    if (top > 0) { const g = ctx.createLinearGradient(0, 0, 0, top + 2); g.addColorStop(0, st.sky[0]); g.addColorStop(1, im ? skyEdge[zi] || st.sky[1] : st.sky[1]); ctx.globalAlpha = alpha; ctx.fillStyle = g; ctx.fillRect(0, 0, W, top + 2); }
+    if (top > 0) { const g = ctx.createLinearGradient(0, 0, 0, top + 2); g.addColorStop(0, im ? skyTop[zi] : st.sky[0]); g.addColorStop(1, im ? skyEdge[zi] : st.sky[1]); ctx.globalAlpha = alpha; ctx.fillStyle = g; ctx.fillRect(0, 0, W, top + 2); }
     ctx.globalAlpha = alpha;
     if (!im) { fallbackBg(zi, top, bottom); ctx.globalAlpha = 1; return; }
     const bw = bgH * im.width / im.height;
@@ -1170,7 +1170,8 @@ function drawBackground() {
   const prev = z > 0 ? z - 1 : 0, dEnter = gx - ZONES[z].x0;
   if (z > 0 && dEnter < fade) { draw(prev, 1); draw(z, sstep(0, fade, dEnter)); } else draw(z, 1);
 }
-const skyEdge = ['#bdd3c4', '#b3c8b2', '#adb99c', '#4b6743'];
+const skyEdge = ['#bdd3c4', '#b3c8b2', '#adb99c', '#4b6743'], skyTop = ['#e6efe9', '#e2ebe0', '#e4e7d8', '#6d8a62'];
+function sampleSkies() { for (let i = 0; i < 4; i++) { const im = IMG['zone' + (i + 1)]; if (!im) continue; try { const c = document.createElement('canvas'); c.width = 64; c.height = 4; const g = c.getContext('2d'); g.drawImage(im, 0, 0, im.width, 3, 0, 0, 64, 4); const d = g.getImageData(0, 0, 64, 1).data; let r = 0, gg = 0, b = 0; for (let k = 0; k < 64; k++) { r += d[k * 4]; gg += d[k * 4 + 1]; b += d[k * 4 + 2]; } r /= 64; gg /= 64; b /= 64; skyEdge[i] = `rgb(${r | 0},${gg | 0},${b | 0})`; skyTop[i] = `rgb(${lerp(r, 255, 0.35) | 0},${lerp(gg, 255, 0.35) | 0},${lerp(b, 255, 0.3) | 0})`; } catch (e) { } } }
 function fallbackBg(zi, top, bottom) {
   const st = ZSTY[zi]; const g = ctx.createLinearGradient(0, top, 0, bottom); g.addColorStop(0, st.sky[1]); g.addColorStop(1, st.verge); ctx.fillStyle = g; ctx.fillRect(0, top, W, bottom - top);
   ctx.fillStyle = zi === 3 ? '#3e5b35' : '#7f9f86'; ctx.beginPath(); ctx.moveTo(0, bottom);
@@ -1382,9 +1383,8 @@ function drawRoad() {
   // river under the bridge
   const bL = sx(BR0 - 30), bR = sx(BR1 + 30);
   if (bR > 0 && bL < W) {
-    const wy = sy(BR_H - 2.4), dy = sy(BR_H + 0.5);
-    const gb = ctx.createLinearGradient(0, dy, 0, wy); gb.addColorStop(0, '#9fbf8a'); gb.addColorStop(1, '#6f9a62'); ctx.fillStyle = gb; ctx.fillRect(Math.max(0, bL), dy, Math.min(W, bR) - Math.max(0, bL), wy - dy);
-    const g = ctx.createLinearGradient(0, wy, 0, H); g.addColorStop(0, '#5aa7c4'); g.addColorStop(1, '#2f6f8c');
+    const wy = sy(BR_H - 0.7);
+    const g = ctx.createLinearGradient(0, wy, 0, H); g.addColorStop(0, '#8cc8d8'); g.addColorStop(0.25, '#5aa7c4'); g.addColorStop(1, '#2a6584');
     ctx.fillStyle = g; ctx.fillRect(Math.max(0, bL), wy, Math.min(W, bR) - Math.max(0, bL), H - wy);
     ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1.5;
     for (let i = 0; i < 18; i++) { const x = BR0 - 25 + ((i * 11.3 + time * 0.8) % (BR1 - BR0 + 50)); const px = sx(x), py = wy + 4 + (i % 4) * cam.s * 0.4; ctx.beginPath(); ctx.moveTo(px, py); ctx.quadraticCurveTo(px + cam.s * 0.4, py - 2, px + cam.s * 0.8, py); ctx.stroke(); }
@@ -1403,6 +1403,7 @@ function drawRoad() {
       for (let i = a; i <= b; i++) ctx.lineTo(xs[i], ys[i] - 1.1 * cam.s);
       for (let i = b; i >= a; i--) ctx.lineTo(xs[i], ys[i] - 0.95 * cam.s); ctx.fill();
       for (let i = a; i <= b; i++) { const x = wx[i]; if (Math.abs((x - BR0) % 2.5) < step / cam.s) { ctx.fillStyle = '#efe9da'; ctx.fillRect(xs[i] - 0.08 * cam.s, ys[i] - 1.1 * cam.s, 0.16 * cam.s, 1.1 * cam.s); ctx.strokeStyle = INK2; ctx.lineWidth = 0.8; ctx.strokeRect(xs[i] - 0.08 * cam.s, ys[i] - 1.1 * cam.s, 0.16 * cam.s, 1.1 * cam.s); } }
+      for (const hh of [1.05, 0.55]) { ctx.strokeStyle = INK2; ctx.lineWidth = Math.max(2, cam.s * 0.12); ctx.beginPath(); for (let i = a; i <= b; i++) (i === a ? ctx.moveTo : ctx.lineTo).call(ctx, xs[i], ys[i] - hh * cam.s); ctx.stroke(); ctx.strokeStyle = '#efe9da'; ctx.lineWidth = Math.max(1, cam.s * 0.08); ctx.stroke(); }
       ctx.fillStyle = '#8f8878'; ctx.beginPath(); ctx.moveTo(xs[a], ys[a]); for (let i = a; i <= b; i++) ctx.lineTo(xs[i], ys[i]); for (let i = b; i >= a; i--) ctx.lineTo(xs[i], ys[i] + 0.9 * cam.s); ctx.fill();
       ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.moveTo(xs[a], ys[a] + 0.6 * cam.s); for (let i = a; i <= b; i++) ctx.lineTo(xs[i], ys[i] + 0.6 * cam.s); for (let i = b; i >= a; i--) ctx.lineTo(xs[i], ys[i] + 0.9 * cam.s); ctx.fill();
       roadBand(xs, ys, a, b, st, thick);
@@ -1906,6 +1907,7 @@ applyLang();
 ['hFuelImg', 'hCoinImg', 'gCoinImg'].forEach(id => { $(id).src = id === 'hFuelImg' ? './fuel.png' : './coin.png'; });
 loadAll(() => {
   const go = () => {
+    sampleSkies();
     $('load').classList.add('hidden');
     const d = new Date().toDateString();
     if (SV.daily !== d) { const first = !SV.daily; SV.daily = d; if (!first) { SV.coins += 150; setTimeout(() => toast(T('daily', 150)), 600); } save(); }
