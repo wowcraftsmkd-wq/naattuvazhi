@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ml">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>ആമിയും കിട്ടുവും: കാട്ടുവഴി • Creator Kerala</title>
+<meta name="description" content="ആമിയും മലയണ്ണാൻ കിട്ടുവും മണ്ണാർക്കാട് നിന്ന് സൈലന്റ് വാലിയിലേക്ക്. കുട്ടികൾക്കും കുടുംബത്തിനും ഒരു കാട്ടുയാത്ര ഗെയിം.">
+<meta property="og:title" content="ആമിയും കിട്ടുവും: കാട്ടുവഴി">
+<meta property="og:description" content="Aami and Kittu, a Malabar giant squirrel, on a journey from Mannarkkad to Silent Valley. A kids & family adventure.">
+<meta name="theme-color" content="#f6c79a">
+<script>try{localStorage.setItem("_t","1");localStorage.removeItem("_t")}catch(e){const m=new Map();Object.defineProperty(window,"localStorage",{value:{getItem:k=>m.has(k)?m.get(k):null,setItem:(k,v)=>m.set(k,String(v)),removeItem:k=>m.delete(k),clear:()=>m.clear(),key:i=>[...m.keys()][i]??null,get length(){return m.size}}})}</script>
+<meta property="og:image" content="https://wowcraftsmkd-wq.github.io/naattuvazhi/og.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anek+Latin:wght@400;600;700;800&family=Anek+Malayalam:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>html,body{margin:0;height:100%;background:#f6c79a;overflow:hidden;font-family:"Anek Malayalam","Anek Latin",sans-serif}
+#kvBye{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:20px;color:#2b1a10}
+#kvBye h1{margin:0;font-size:34px;color:#c93b73}#kvBye a,#kvBye button{display:block;width:min(86vw,360px);padding:14px;border:3px solid #3a2418;border-radius:18px;background:#f2a33a;color:#2b1a10;font:800 19px "Anek Malayalam",sans-serif;text-decoration:none;box-shadow:0 4px 0 #3a2418}
+#kvBye button{background:#8fd07a}</style>
+<script type="importmap">{"imports":{"./js/kaattuvazhi.js":"./js/kaattuvazhi.js?v=6d3bd545","./js/kv_art.js":"./js/kv_art.js?v=4a6e077b","./js/kv_audio.js":"./js/kv_audio.js?v=5e396ef7"}}</script>
+</head>
+<body>
+<div id="kvBye" hidden><h1>🐿️ ആമിയും കിട്ടുവും</h1><p>കാട്ടുവഴി കളിച്ചതിന് നന്ദി!</p><button id="kvAgainBtn">🔁 വീണ്ടും കളിക്കാം</button><a href="./">🌴 നാട്ടുവഴി കളിക്കാം: കേരളം മുഴുവൻ ഒരു ഗെയിമിൽ</a><small>Creator Kerala • @creator_kerala__</small></div>
+<script type="module">
+import { openKaattuvazhi } from './js/kaattuvazhi.js';
+const bye = document.getElementById('kvBye');
+const go = () => { bye.hidden = true; openKaattuvazhi({ standalone: true, onClose: () => { bye.hidden = false; } }); };
+document.getElementById('kvAgainBtn').onclick = go;
+go();
+</script>
+</body>
+</html>

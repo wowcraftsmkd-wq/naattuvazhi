@@ -1680,4 +1680,7 @@ export const EN = {
   "വീണ്ടും കപ്പ്": "Play the cup again",
   "പുറത്തായി": "Knocked out",
   "പോയിന്റ് നില ഇപ്പോൾ കിട്ടുന്നില്ല. കളി തുടങ്ങാം, പിന്നെ നോക്കാം.": "Points table isn't loading right now. Start playing, check later.",
+  "കാട്ടുവഴി": "Kaattuvazhi",
+  "ആമിയും കിട്ടുവും: കാട്ടുവഴി (കുട്ടികൾക്കും കുടുംബത്തിനും)": "Aami & Kittu: Kaattuvazhi (for kids and families)",
+  "🐿️ തുറക്കാൻ പറ്റിയില്ല. ഒന്നുകൂടി നോക്കൂ": "🐿️ Couldn't open it. Try again",
 };
