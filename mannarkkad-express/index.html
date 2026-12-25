@@ -1582,7 +1582,7 @@ function drawRiders(vk) {
   const np = paxN();
   if (vk === 'jeep' && np > 4) for (let i = 0; i < np - 4; i++) hanger(40 - i * 34, 150, i); // people hanging on at the back, Attappady style
   ctx.save(); ctx.beginPath(); ctx.rect(R.clip[0], R.clip[1], R.clip[2] - R.clip[0], R.clip[3] - R.clip[1]); ctx.clip();
-  const seats = vk === 'auto' ? [[222, 178], [325, 172], [278, 166]] : [[160, 168], [345, 160], [410, 168], [215, 175]];
+  const seats = vk === 'auto' ? [[232, 184], [306, 178], [270, 194]] : [[160, 168], [345, 160], [410, 168], [215, 175]];
   for (let i = Math.min(np, seats.length) - 1; i >= 0; i--) paxHead(seats[i][0], seats[i][1] + Math.sin(time * 8 + i) * (Math.abs(car.vx) > 1 ? 1.2 : 0), 24, i);
   // driver: a Mannarkkad uncle in a white shirt, moustache and all
   const [dx, dy, ds] = R.driver, k = 248.7 * 0.034 * ds; // drawPerson units -> px
@@ -1604,7 +1604,7 @@ function drawRiders(vk) {
   ctx.restore();
   // Aami (and Kittu on her shoulder) in the back
   if (typeof drawAami === 'function') {
-    const [ax, ay] = R.kids, ka = (vk === 'auto' ? 248.7 : 229) * 0.037;
+    const ax = R.kids[0] + (vk === 'auto' && np > 0 ? 118 : 0), ay = R.kids[1], ka = (vk === 'auto' ? 248.7 : 229) * 0.037;   // with passengers in the back, Aami moves up front
     ctx.save(); ctx.translate(ax, ay + Math.sin(time * 8 + 1) * (Math.abs(car.vx) > 1 ? 1 : 0)); ctx.scale(ka, ka);
     const wow = car.air || Math.abs(car.w) > 1.5;
     drawAami(ctx, { t: time, dir: 1, mood: wow ? 'wow' : car.fatal ? 'worry' : 'happy', blink: (time % 4) < 0.12 ? 1 : 0, wave: run && run.wave > 0 });
