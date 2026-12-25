@@ -413,7 +413,7 @@ function physStep(car, inp, dt, env) {
     if (Tw) { wh.s += Tw / wh.J * dt; T += Tw; }
     if (inp.brake && wh.s > 1.2) { const ds = Math.min(wh.s, car.V.brake / wh.J * dt); wh.s -= ds; T -= ds * wh.J / dt; }
     if (!wh.contact) wh.s *= (1 - 0.6 * dt);
-    else if (!thr && !inp.brake && Math.abs(wh.s * wh.r) < 1.2) wh.s = 0;   // hand brake when nearly stopped, so you can wait on a slope
+    else if (!thr && !inp.brake && wh.s * wh.r < 1.2 && wh.s * wh.r > -4.5) wh.s = 0;   // hand brake when nearly stopped, so you can wait on a slope
     // suspension
     let spr = -wh.k * (wh.c - wh.c0) - wh.b * wh.cv;
     if (wh.c < wh.cMin) spr += car.kStop * (wh.cMin - wh.c) - car.bStop * Math.min(0, wh.cv);
@@ -1207,7 +1207,7 @@ function updateCam(dt, snap) {
   } else {
     ts = baseScale(car.vk) / (1 + sp * 0.016);
     tx = car.x + clamp(car.vx * 0.28, -2.5, 4) + (W / ts) * 0.12; ty = car.y + 0.8 + clamp(car.vy * 0.12, -2, 2);
-    const f = lifeFocus(); if (f) { const d = f - car.x; ts = Math.max(ts * 0.62, Math.min(ts, W * 0.78 / (d + 4))); tx = Math.max(tx, car.x + (W / ts) * 0.31); }
+    const f = lifeFocus(); if (f) { const d = f - car.x; ts = Math.max(ts * 0.7, Math.min(ts, W * 0.74 / (d + 3))); tx = Math.max(tx, car.x + (W / ts) * 0.28); }
   }
   const k = snap ? 1 : 1 - Math.pow(0.001, dt);
   cam.s += (ts - cam.s) * (snap ? 1 : 1 - Math.pow(0.2, dt));
@@ -2231,7 +2231,7 @@ function stepEle(e, dt, sp) {
   if (e.st === 'in') { e.laneT = Math.max(0, e.laneT - dt / 2.4); e.t += dt; if (e.laneT <= 0.5) e.solid = true; if (e.laneT <= 0) { e.st = 'on'; e.t = 0; e.waitT = 0; e.patient = true; } }
   else if (e.st === 'on') {
     e.t += dt;
-    if (dx > 0 && dx < 28 && sp < 1) e.waitT += dt;   // it leaves once you have waited quietly for a while
+    if (dx > 0 && dx < 17 && sp < 1) e.waitT += dt;   // it leaves once you have waited quietly for a while
     if (honked(e.x - 45, e.x + 3)) { if (!e.angry) { e.angry = 1; e.waitT -= 4; e.patient = false; AU.trumpet(); shake = 0.6; vib([60, 40, 60]); say('eleAngry'); bubble(e.x, TH(e.x) + 4, '!!'); } }
     if (e.t > 2 && Math.random() < dt * 0.25) AU.tone('sawtooth', 70, 0.2, 0.6, 0.03, 55);
     if (e.waitT > 4.5 || e.t > 28 || dx > 80 || dx < -10) { e.st = 'out'; e.t = 0; }
@@ -2346,7 +2346,7 @@ function lifeHit(e, imp) {
   for (let i = 0; i < 6; i++) addPart(e.x - e.len / 2, TH(e.x) + 1, -Math.random() * 3, Math.random() * 3, 0.5, '#ffd36a', 0.07, 'spark');
   if (e.k === 'cow') { e.st = 'go'; e.t = 0; AU.moo(); }
   else if (e.k === 'goats') { e.st = 'go'; e.t = 0; AU.bleat(); }
-  else if (e.k === 'ele') { AU.trumpet(); car.vx = -5; }
+  else if (e.k === 'ele') { AU.trumpet(); car.vx = -2.5; for (const w of car.wheels) w.s = car.vx / w.r; }
   else { e.pull = 1; AU.npcHorn(e.k, 1); bubble(e.x, TH(e.x) + e.h + 0.6, LANG === 'en' ? 'Hey! Watch it!' : 'എന്താടോ ഇത്!'); }
   if (!L.said.hit) { L.said.hit = 1; say('hit'); }
 }
@@ -2719,7 +2719,7 @@ function lifeFocus() {
   let best = 0, bd = 1e9;
   const consider = (x, max) => { const d = x - car.x; if (d > 4 && d < max && d < bd) { bd = d; best = x; } };
   for (const e of L.ents) {
-    if (e.k === 'ele' && (e.st === 'in' || e.st === 'on')) consider(e.x + 2, 48);
+    if (e.k === 'ele' && (e.st === 'in' || e.st === 'on')) consider(e.x + 2, 30);
     else if ((e.k === 'cow' || e.k === 'goats') && e.st === 'stand') consider(e.x + e.len / 2, 32);
     else if (TK[e.k] && e.laneT < 0.5 && !e.rival) consider(e.x, 28);
   }
@@ -2812,7 +2812,7 @@ loadAll(() => {
   };
   if (document.fonts && document.fonts.load) Promise.race([Promise.all([document.fonts.load('700 16px "Anek Malayalam"'), document.fonts.load('800 16px "Anek Latin"')]), new Promise(r => setTimeout(r, 2500))]).then(go, go); else go();
 });
-if (location.search.includes('debug')) window.__mx = { car: () => car, L: () => L, run: () => run, mode: () => mode, STOPS, accept: () => acceptJob(), offer: () => offerShown, end: () => endRun('quit') };
+if (location.search.includes('debug')) window.__mx = { cam: () => cam, focus: () => lifeFocus(), car: () => car, L: () => L, run: () => run, mode: () => mode, STOPS, accept: () => acceptJob(), offer: () => offerShown, end: () => endRun('quit') };
 requestAnimationFrame(frame);
 })();
 
