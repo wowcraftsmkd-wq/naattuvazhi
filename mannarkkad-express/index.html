@@ -1116,7 +1116,7 @@ function updateCam(dt, snap) {
     const pr = $('gPanel').getBoundingClientRect(), len = car.V.img.w / car.V.img.ppm;
     const land = pr.left > W * 0.3;
     const room = land ? pr.left - 16 : W - 24;
-    ts = Math.min(baseScale(car.vk) * 1.1, room * 0.82 / len);
+    ts = Math.min(baseScale(car.vk) * 1.45, room * 0.8 / len);
     const fx = land ? pr.left / 2 + 4 : W * 0.5, fy = land ? H * 0.68 : Math.max(H * 0.22, pr.top * 0.72);
     tx = car.x + (W * 0.5 - fx) / ts; ty = car.y + (fy - H * 0.56) / ts + 0.6;
   } else {
@@ -1584,8 +1584,10 @@ function drawAtmos(dt) {
   if (rainK > 0.01) { ctx.fillStyle = `rgba(70,80,95,${0.22 * rainK})`; ctx.fillRect(0, 0, W, H); }
   if (DS.eve > 0.01) { ctx.save(); ctx.globalCompositeOperation = 'soft-light'; ctx.fillStyle = `rgba(255,140,60,${0.55 * DS.eve})`; ctx.fillRect(0, 0, W, H); ctx.restore(); }
   if (DS.night > 0.01) {
-    ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = `rgb(${lerp(255, 52, DS.night) | 0},${lerp(255, 64, DS.night) | 0},${lerp(255, 120, DS.night) | 0})`; ctx.fillRect(0, 0, W, H); ctx.restore();
+    ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = `rgb(${lerp(255, 84, DS.night) | 0},${lerp(255, 96, DS.night) | 0},${lerp(255, 150, DS.night) | 0})`; ctx.fillRect(0, 0, W, H); ctx.restore();
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    // a soft glow around the vehicle so it reads at night
+    { const gx = sx(car.x), gy = sy(car.y), gr = cam.s * 4; const gg = ctx.createRadialGradient(gx, gy, 2, gx, gy, gr); gg.addColorStop(0, `rgba(255,230,190,${0.22 * DS.night})`); gg.addColorStop(1, 'rgba(255,230,190,0)'); ctx.fillStyle = gg; ctx.fillRect(gx - gr, gy - gr, gr * 2, gr * 2); }
     // headlight beam
     const hx = car.x + Math.cos(car.a) * car.V.img.w / car.V.img.ppm * 0.5, hy = car.y + Math.sin(car.a) * car.V.img.w / car.V.img.ppm * 0.5 - 0.1;
     const bx = sx(hx), by = sy(hy), L = cam.s * 14;
@@ -1626,6 +1628,7 @@ function updateDialog(dt) {
   if (dCur) { dT -= dt; drawPortrait($('dlgC'), dCur[0], dT > 0.6); if (dT <= 0) { $('dlg').classList.remove('show'); dCur = null; dT = -0.35; } return; }
   if (dT < 0) { dT += dt; return; }
   if (dq.length && (mode === 'play')) {
+    if (/nohud/.test(location.search)) { dq.length = 0; return; }
     dCur = dq.shift(); const d = $('dlg'); d.classList.toggle('k', dCur[0] === 'k');
     $('dlgN').textContent = T(dCur[0] === 'a' ? 'aami' : 'kittu'); $('dlgT').textContent = LANG === 'en' ? dCur[2] : dCur[1];
     dT = 2.2 + (LANG === 'en' ? dCur[2] : dCur[1]).length * 0.045; d.classList.add('show');
@@ -1647,7 +1650,7 @@ function startRun() {
   inp.gas = inp.brake = false;
   parts = []; floats = []; dq.length = 0;
   mode = 'play'; $('garage').classList.add('hidden'); $('resOv').classList.add('hidden'); $('pauseOv').classList.add('hidden');
-  $('hud').classList.remove('hidden'); $('pedals').classList.remove('hidden');
+  if (!/nohud/.test(location.search)) { $('hud').classList.remove('hidden'); $('pedals').classList.remove('hidden'); }
   updateCam(0, true); bgGround = null;
   say('start'); if (!SV.seen.gas) say('gasTip');
   if (rainK > 0.5 && !SV.seen.rain) { say('rain'); SV.seen.rain = 1; }
