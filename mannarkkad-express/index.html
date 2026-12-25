@@ -1207,6 +1207,7 @@ function updateCam(dt, snap) {
   } else {
     ts = baseScale(car.vk) / (1 + sp * 0.016);
     tx = car.x + clamp(car.vx * 0.28, -2.5, 4) + (W / ts) * 0.12; ty = car.y + 0.8 + clamp(car.vy * 0.12, -2, 2);
+    const f = lifeFocus(); if (f) { const d = f - car.x; ts = Math.max(ts * 0.7, Math.min(ts, W * 0.66 / (d + 3))); tx = Math.max(tx, car.x + (W / ts) * 0.25); }
   }
   const k = snap ? 1 : 1 - Math.pow(0.001, dt);
   cam.s += (ts - cam.s) * (snap ? 1 : 1 - Math.pow(0.2, dt));
@@ -2711,6 +2712,19 @@ function drawAhead() {
     ctx.globalAlpha = 1; ctx.font = `${fs}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(ic, x - w + fs * 0.75, y + 1);
     ctx.font = `800 ${fs * 0.62}px "Anek Latin"`; ctx.fillStyle = urgent ? '#c8302f' : INK2; ctx.fillText(Math.round(d) + 'm', x - w * 0.42, y + 1);
   });
+}
+// something worth seeing just ahead (an elephant, kids crossing, a cow): the camera leans out to show it
+function lifeFocus() {
+  if (!L || L.preview || mode !== 'play') return 0;
+  let best = 0, bd = 1e9;
+  const consider = (x, max) => { const d = x - car.x; if (d > 4 && d < max && d < bd) { bd = d; best = x; } };
+  for (const e of L.ents) {
+    if (e.k === 'ele' && (e.st === 'in' || e.st === 'on')) consider(e.x + 2, 48);
+    else if ((e.k === 'cow' || e.k === 'goats') && e.st === 'stand') consider(e.x + e.len / 2, 32);
+    else if (TK[e.k] && e.laneT < 0.5 && !e.rival) consider(e.x, 28);
+  }
+  for (const zx of SCHOOLS) { const z = L.zebra[zx]; if (z && !z.done) consider(zx + 2, 26); }
+  return best;
 }
 // the number of people riding with you (the garage shows the bus nearly empty)
 function paxN() { return L && !L.preview ? L.pax.length : 0; }
