@@ -9,7 +9,7 @@ export const hiQ = () => G.q !== 'low';
 // One material maker for the whole world. The look is a clean painted style (toon light in three soft steps)
 // rather than half-real: flat confident colours, a clear sunlit side and a cool shade side, the way the best-looking
 // phone games are lit. It is also cheaper than full physical light, so phones run it smoothly.
-const TOON = (() => { const d = new Uint8Array([105, 105, 105, 255, 170, 170, 170, 255, 225, 225, 225, 255, 255, 255, 255, 255]); const t = new THREE.DataTexture(d, 4, 1, THREE.RGBAFormat); t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; return t; })();
+const TOON = (() => { const d = new Uint8Array([122, 122, 122, 255, 176, 176, 176, 255, 222, 222, 222, 255, 246, 246, 246, 255]); const t = new THREE.DataTexture(d, 4, 1, THREE.RGBAFormat); t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; return t; })();
 const NOT_TOON = ['roughness', 'metalness', 'flatShading', 'shininess', 'specular', 'envMapIntensity', 'envMap', 'roughnessMap', 'metalnessMap', 'reflectivity'];
 export function lam(o = {}) {
   const p = { ...o }; for (const k of NOT_TOON) delete p[k];

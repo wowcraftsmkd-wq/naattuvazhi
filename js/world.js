@@ -89,7 +89,7 @@ function smoothNormals(g) {
 function roadTexture(main) {
   // painted-style road: clean smooth tarmac with a soft sheen where the wheels run, crisp kerb lines and lane paint
   const c = document.createElement('canvas'); c.width = 256; c.height = 512; const g = c.getContext('2d');
-  const bg = g.createLinearGradient(0, 0, 256, 0); bg.addColorStop(0, '#4f535b'); bg.addColorStop(0.5, '#5a5f68'); bg.addColorStop(1, '#4f535b'); g.fillStyle = bg; g.fillRect(0, 0, 256, 512);
+  const bg = g.createLinearGradient(0, 0, 256, 0); bg.addColorStop(0, '#666970'); bg.addColorStop(0.5, '#72757b'); bg.addColorStop(1, '#666970'); g.fillStyle = bg; g.fillRect(0, 0, 256, 512);
   for (const x of main ? [50, 92, 164, 206] : [72, 184]) { const gr = g.createLinearGradient(x - 16, 0, x + 16, 0); gr.addColorStop(0, 'rgba(30,32,38,0)'); gr.addColorStop(0.5, 'rgba(30,32,38,0.18)'); gr.addColorStop(1, 'rgba(30,32,38,0)'); g.fillStyle = gr; g.fillRect(x - 16, 0, 32, 512); }
   g.fillStyle = '#f4f1e8'; g.fillRect(6, 0, 6, 512); g.fillRect(244, 0, 6, 512);
   if (main) { g.fillStyle = '#f6c431'; g.fillRect(124, 0, 8, 250); } else { g.fillStyle = '#ecebe4'; g.fillRect(125, 0, 6, 190); }
@@ -356,7 +356,10 @@ float inR(vec2 p, vec4 r){ return step(r.x,p.x)*step(p.x,r.y)*step(r.z,p.y)*step
       if (R() < 0.75) fronts.push([fx, fz, w * 0.86, 2.6, rot]); else shutters.push([fx, fz, w * 0.86, 2.6, rot]);
       slabs.push([x + fwd[0] * (d / 2 + 0.7), z + fwd[1] * (d / 2 + 0.7), w, 1.4, 0.12, rot, 2.9]);
     }
-    if (kind !== 'house' && w > 4 && d > 4) { // flat terrace: black water tank, often a stair room
+    // older Kerala shop rows: many low shops still wear a Mangalore-tile roof with deep eaves
+    const hx = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453, tiled = kind === 'shop' && floors <= 2 && w > 3.5 && d > 3.5 && hx - Math.floor(hx) < 0.55;
+    if (tiled) roofs.push([x, z, w * 1.22, d * 1.22, Math.min(w, d) * 0.36, rot, H - 0.35]);
+    if (!tiled && kind !== 'house' && w > 4 && d > 4) { // flat terrace: black water tank, often a stair room
       const rt = [Math.cos(rot), -Math.sin(rot)], ox = (R2() - 0.5) * w * 0.5, oz = -(0.15 + R2() * 0.2) * d;
       if (R2() < 0.7) tanks.push([x + rt[0] * ox + fwd[0] * oz, z + rt[1] * ox + fwd[1] * oz, H + 0.45, R2() < 0.8 ? '#1e1f22' : '#2f6fb5']);
       if (R2() < 0.4) mumty.push([x - rt[0] * ox * 0.8 + fwd[0] * oz, z - rt[1] * ox * 0.8 + fwd[1] * oz, 2.4, 2.6, 2.4, rot, H + 0.45]);
@@ -436,7 +439,7 @@ float inR(vec2 p, vec4 r){ return step(r.x,p.x)*step(p.x,r.y)*step(r.z,p.y)*step
   W.busMeshes = [];
   for (const b of bigPlots) {
     const { p, x, z, w, d, rot } = b; const fwd = [Math.sin(rot), Math.cos(rot)], right = [Math.cos(rot), -Math.sin(rot)];
-    const pad = new THREE.Mesh(new THREE.PlaneGeometry(w, d), lam({ color: p.kind === 'bus' ? '#d8d1c3' : '#b9b3a8', map: (() => { const t = (p.kind === 'bus' ? concreteTex() : paverTex()).clone(); t.repeat.set(w / (p.kind === 'bus' ? 8 : 3), d / (p.kind === 'bus' ? 8 : 3)); t.needsUpdate = true; return t; })() }));
+    const pad = new THREE.Mesh(new THREE.PlaneGeometry(w, d), lam({ color: p.kind === 'bus' ? '#efe8da' : '#c9c2b6', map: (() => { const t = (p.kind === 'bus' ? concreteTex() : paverTex()).clone(); t.repeat.set(w / (p.kind === 'bus' ? 8 : 3), d / (p.kind === 'bus' ? 8 : 3)); t.needsUpdate = true; return t; })() }));
     pad.rotation.x = -Math.PI / 2; pad.rotation.z = rot; pad.position.set(x, 0.07, z); pad.receiveShadow = true; scene.add(pad);
     // back building (shopping complex / office) with the main board
     const bx = x - fwd[0] * (d / 2 - 6), bz = z - fwd[1] * (d / 2 - 6);

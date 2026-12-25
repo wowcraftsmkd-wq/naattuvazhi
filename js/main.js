@@ -2257,13 +2257,13 @@ function updateEnvironment(dt) {
   W.uNight.value = night; if (W.stars) { const t = performance.now() / 1000; for (let i = 0; i < W.stars.length; i++) W.stars[i].rotation.z = Math.sin(t * 1.3 + i) * 0.09; } if (W.sevensGlow) { W.sevensGlow.opacity = 0.05 + night * 0.6; W.sevensPool.opacity = night * 0.5; }
   const p = me.veh ? me.veh.mesh.position : me.pos;
   sun.position.set(p.x + Math.cos(ang) * 120, Math.max(8, sunUp * 160), p.z + 60); sun.target.position.copy(p);
-  sun.intensity = (1 - night) * 2.4 * (1 - raining * 0.5) + 0.05; sun.color.setHSL(0.1, 0.6, 0.5 + 0.35 * clamp(sunUp * 2, 0, 1));
-  hemi.intensity = (0.75 + (1 - night) * 0.5 * (1 - raining * 0.3)) * (ENV ? 0.72 : 1); hemi.color.set(night > 0.5 ? '#9fb4e8' : '#dff1ff');
+  sun.intensity = (1 - night) * 2.0 * (1 - raining * 0.5) + 0.05; sun.color.setHSL(0.085, 0.75, 0.55 + 0.22 * clamp(sunUp * 2, 0, 1)); // warm Kerala sun, golden low in the sky
+  hemi.intensity = (0.75 + (1 - night) * 0.5 * (1 - raining * 0.3)) * (ENV ? 0.72 : 1); hemi.color.set(night > 0.5 ? '#9fb4e8' : '#e8f1ff'); hemi.groundColor.set(night > 0.5 ? '#3a3a40' : '#8a6e4a');
   // inside a shop the tube lights are on, day or night: bright, neutral light so faces and clothes show their real colours
   if (me.room) { hemi.intensity = 1.55; hemi.color.set('#fffaf0'); sun.intensity = Math.max(sun.intensity, 0.9); }
   fill.position.copy(camera.position); fill.target.position.set(me.pos.x, 1.2, me.pos.z); fill.intensity = me.room ? 1.0 : 0.3;
-  const dayTop = new THREE.Color('#3d8fdc'), dayBot = new THREE.Color('#d4ecf7'), duskTop = new THREE.Color('#33407a'), duskBot = new THREE.Color('#ff9e6b'), nightTop = new THREE.Color('#050a1c'), nightBot = new THREE.Color('#152447'), rainC = new THREE.Color('#7d8a96');
-  const dusk = clamp(1 - Math.abs(sunUp) / 0.25, 0, 1) * (1 - night * 0.6);
+  const dayTop = new THREE.Color('#2b86ea'), dayBot = new THREE.Color('#e9f1ee'), duskTop = new THREE.Color('#4f7fd0'), duskBot = new THREE.Color('#ffb26a'), nightTop = new THREE.Color('#050a1c'), nightBot = new THREE.Color('#152447'), rainC = new THREE.Color('#7d8a96');
+  const dusk = clamp(1 - Math.abs(sunUp) / 0.38, 0, 1) * (1 - night * 0.6); // a long golden hour, morning and evening
   const top = dayTop.clone().lerp(duskTop, dusk).lerp(nightTop, night).lerp(rainC.clone().multiplyScalar(1 - night * 0.8), raining * 0.7);
   const bot = dayBot.clone().lerp(duskBot, dusk).lerp(nightBot, night).lerp(rainC.clone().multiplyScalar(1 - night * 0.8), raining * 0.8);
   W.skyU.top.value.copy(top); W.skyU.bottom.value.copy(bot);
@@ -2275,7 +2275,7 @@ function updateEnvironment(dt) {
   for (const [m, a, b, basic] of W.nightMats) { if (basic) continue; m.emissive.set(a).lerp(new THREE.Color(b), night); }
   W.roadMats.forEach(m => m.roughness = 0.9 - raining * 0.55);
   W.waterMat.color.set(night > 0.5 ? '#123a4c' : town.palette.water);
-  renderer.toneMappingExposure = me.room ? 1.05 : 1.0 + night * 0.65; W.hillMat && W.hillMat.color.set(night > 0.5 ? '#2c4660' : '#557d58');
+  renderer.toneMappingExposure = me.room ? 1.05 : 1.08 + night * 0.6; W.hillMat && W.hillMat.color.set(night > 0.5 ? '#2c4660' : '#557d58');
   // rain drops near the camera
   if (!rainLines) { const n = isTouch ? 700 : 1600; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(n * 6), 3)); rainLines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: '#cfe3ff', transparent: true, opacity: 0.45 })); rainLines.frustumCulled = false; scene.add(rainLines); rainLines.userData.seed = Array.from({ length: n }, () => [Math.random() * 60 - 30, Math.random() * 30, Math.random() * 60 - 30]); }
   rainLines.visible = raining > 0.05; if (AC && rainGain) rainGain.gain.setTargetAtTime(raining * 0.12, AC.currentTime, 0.5);

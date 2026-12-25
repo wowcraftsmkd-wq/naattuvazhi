@@ -600,7 +600,14 @@ function bodyMat(src, L, sx) {
   m.userData.U = U;
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, U);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBind;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBind = position;');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBind; uniform vec4 uC; uniform float uWhole;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBind = position;')
+      // cloth hangs smooth: under the shirt or top the body's muscles don't show, so the light falls on it like on cotton
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+        { float y = position.y, ax = abs(position.x);
+          float torso = step(uC.z - 0.02, y) * step(y, uC.y) * step(ax, 0.24); if (uWhole > 0.5) torso = step(0.1, y) * step(y, 1.5) * step(ax, 0.26);
+          float arm = step(0.22, ax) * step(ax, uC.x) * step(1.2, y);
+          vec3 tn = normalize(vec3(position.x * 0.9, 0.12, position.z * 1.35)); vec3 an = normalize(vec3(0.0, y - 1.42, position.z));
+          objectNormal = normalize(mix(objectNormal, tn, 0.85 * torso)); objectNormal = normalize(mix(objectNormal, an, 0.8 * arm)); }`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBind; uniform vec3 uTop, uLow, uFeet, uSkin, uPat2; uniform float uHasFeet, uPat, uWhole, uHide, uHideLo, uHideHi, uLowMin; uniform vec4 uC; uniform vec3 uSkinC;')
       .replace('#include <map_fragment>', `#include <map_fragment>
         float y = vBind.y, ax = abs(vBind.x), fz = vBind.z;
@@ -614,7 +621,7 @@ function bodyMat(src, L, sx) {
         float lowA = step(y, uC.z) * step(uLowMin, y);
         float feetA = step(y, 0.085) * uHasFeet;
         if (uWhole > 0.5) { topA = (1.0 - head) * (1.0 - hand) * step(0.05, y); lowA = 0.0; }
-        vec3 shade = vec3(0.9 + 0.14 * lum);
+        vec3 shade = vec3(0.97 + 0.05 * lum); // cloth is an even colour, not tinted by the body's skin texture
         vec3 topC = uTop;
         if (uPat > 0.5) { float ch = step(0.5, fract(vBind.x * 22.0)) + step(0.5, fract(vBind.y * 22.0)); topC = mix(uTop, uPat2, 0.35 * mod(ch, 2.0)); }
         // a shirt's button strip, collar and pocket
@@ -632,7 +639,7 @@ function bodyMat(src, L, sx) {
         col = mix(col, uFeet * shade, feetA);
         diffuseColor.rgb = col;`);
   };
-  m.customProgramCacheKey = () => 'rigBody4';
+  m.customProgramCacheKey = () => 'rigBody5';
   return m;
 }
 export function makeRigCharacter(L0) {
