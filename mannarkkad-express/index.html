@@ -135,7 +135,7 @@ button{font-family:var(--f);color:inherit;border:0;background:none;cursor:pointe
 </head>
 <body>
 <div id="err" style="display:none;position:fixed;left:0;right:0;bottom:0;z-index:99;background:#b00;color:#fff;font:12px monospace;padding:4px;white-space:pre-wrap"></div>
-<script>window.__err=[];window.addEventListener("error",e=>{window.__err.push(e.message+" @"+e.lineno+":"+e.colno);if(location.search.includes("debug")){const d=document.getElementById("err");d.style.display="block";d.textContent=window.__err.join("\n")}});</script>
+<script>window.__err=[];window.addEventListener("error",e=>{window.__err.push(e.message+" @"+e.lineno+":"+e.colno);if(location.search.includes("debug")){const d=document.getElementById("err");d.style.display="block";d.textContent=window.__err.join("\n")}});if(location.search.includes("debug"))setInterval(()=>{if(window.__err.length){const d=document.getElementById("err");d.style.display="block";d.textContent=window.__err.slice(-6).join("\n")}},1000);</script>
 <canvas id="c"></canvas>
 
 <div id="load"><div id="logo">മണ്ണാർക്കാട് എക്സ്പ്രസ്<small>Mannarkkad Express</small></div><div class="bar"><i id="loadI"></i></div></div>
