@@ -48,6 +48,7 @@ button{font-family:var(--f);color:inherit;border:0;background:none;cursor:pointe
 #jobTx{flex:1;min-width:0}#jobTx b{display:block;font-size:14.5px;line-height:1.15}#jobTx span{display:block;font-size:12.5px;font-weight:600;opacity:.8}
 #jobC .btn{padding:8px 12px;font-size:14px;min-width:0;min-height:40px}#jobN{padding:8px 10px!important}
 #resL .neg b{color:#c8302f}
+@media (orientation:portrait){#jobC{bottom:calc(min(30vh,150px) + 34px + env(safe-area-inset-bottom))}}
 /* ---------- pedals */
 #pedals{position:fixed;left:0;right:0;bottom:0;padding:0 calc(14px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left));display:flex;justify-content:space-between;align-items:flex-end;pointer-events:none;z-index:5}
 .pedal{pointer-events:auto;position:relative;width:min(23vw,124px);height:min(30vh,150px);min-height:96px;border-radius:22px 22px 26px 26px;border:3px solid var(--ink);box-shadow:0 6px 0 var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding-bottom:10px;overflow:hidden;touch-action:none}
