@@ -1207,7 +1207,7 @@ function updateCam(dt, snap) {
   } else {
     ts = baseScale(car.vk) / (1 + sp * 0.016);
     tx = car.x + clamp(car.vx * 0.28, -2.5, 4) + (W / ts) * 0.12; ty = car.y + 0.8 + clamp(car.vy * 0.12, -2, 2);
-    const f = lifeFocus(); if (f) { const d = f - car.x; ts = Math.max(ts * 0.7, Math.min(ts, W * 0.66 / (d + 3))); tx = Math.max(tx, car.x + (W / ts) * 0.25); }
+    const f = lifeFocus(); if (f) { const d = f - car.x; ts = Math.max(ts * 0.62, Math.min(ts, W * 0.78 / (d + 4))); tx = Math.max(tx, car.x + (W / ts) * 0.31); }
   }
   const k = snap ? 1 : 1 - Math.pow(0.001, dt);
   cam.s += (ts - cam.s) * (snap ? 1 : 1 - Math.pow(0.2, dt));
@@ -2231,10 +2231,10 @@ function stepEle(e, dt, sp) {
   if (e.st === 'in') { e.laneT = Math.max(0, e.laneT - dt / 2.4); e.t += dt; if (e.laneT <= 0.5) e.solid = true; if (e.laneT <= 0) { e.st = 'on'; e.t = 0; e.waitT = 0; e.patient = true; } }
   else if (e.st === 'on') {
     e.t += dt;
-    if (dx > 0 && dx < 40 && sp < 1) e.waitT += dt;   // it leaves once you have waited quietly for a while
+    if (dx > 0 && dx < 28 && sp < 1) e.waitT += dt;   // it leaves once you have waited quietly for a while
     if (honked(e.x - 45, e.x + 3)) { if (!e.angry) { e.angry = 1; e.waitT -= 4; e.patient = false; AU.trumpet(); shake = 0.6; vib([60, 40, 60]); say('eleAngry'); bubble(e.x, TH(e.x) + 4, '!!'); } }
     if (e.t > 2 && Math.random() < dt * 0.25) AU.tone('sawtooth', 70, 0.2, 0.6, 0.03, 55);
-    if (e.waitT > 4.5 || e.t > 22 || dx > 80 || dx < -10) { e.st = 'out'; e.t = 0; }
+    if (e.waitT > 4.5 || e.t > 28 || dx > 80 || dx < -10) { e.st = 'out'; e.t = 0; }
   } else if (e.st === 'out') {
     e.laneT -= dt / 2.6; if (e.laneT < -0.6) { e.gone = true; }
     if (e.laneT < -0.15) e.solid = false;
