@@ -665,7 +665,7 @@ function setupInput() {
   $('bMore').onclick = (e) => { e.stopPropagation(); document.body.classList.toggle('drawer'); };
   $('drawer').addEventListener('click', () => document.body.classList.remove('drawer'), true);
   $('c').addEventListener('pointerdown', () => { document.body.classList.remove('drawer'); if (!$('chatBar').classList.contains('hidden') && !$('chatInput').value.trim()) closeChat(); });
-  $('hAvatar').onclick = e => { e.stopPropagation(); photoPanel(); }; $('hGoal').onclick = () => Work?.panel(); $('hOnline').onclick = () => People?.panel(); $('hKerala').onclick = () => People?.districtPanel(); $('bPeople').onclick = () => People?.panel(); $('bPaint').onclick = () => playArena('paintball'); $('bHen').onclick = openHen; $('bKv').onclick = openKv; $('bPaint').classList.toggle('hidden', pbOff()); $('meterX').onclick = () => Work?.stop(); $('bSky').onclick = () => enterSky(); $('bGo').onclick = () => goPanel(); $('bRain').onclick = rainPanel; $('bEvent').onclick = eventPanel; $('bOffer').onclick = () => offerPanel(); $('bMission').onclick = missionPanel; $('bJob').onclick = jobPanel;
+  $('hAvatar').onclick = e => { e.stopPropagation(); photoPanel(); }; $('hGoal').onclick = () => Work?.panel(); $('hOnline').onclick = () => People?.panel(); $('hKerala').onclick = () => People?.districtPanel(); $('bPeople').onclick = () => People?.panel(); $('bPaint').onclick = () => playArena('paintball'); $('bHen').onclick = openHen; $('bPaint').classList.toggle('hidden', pbOff()); $('meterX').onclick = () => Work?.stop(); $('bSky').onclick = () => enterSky(); $('bGo').onclick = () => goPanel(); $('bRain').onclick = rainPanel; $('bEvent').onclick = eventPanel; $('bOffer').onclick = () => offerPanel(); $('bMission').onclick = missionPanel; $('bJob').onclick = jobPanel;
   $('bEat').onclick = eatBite; $('bAddShop').onclick = () => myShopHere();
   $('autoX').onclick = () => stopAuto();
   $('wpX').onclick = () => { stopAuto(); if (me.job) { endJob(); toast('ജോലി നിർത്തി'); } else clearWaypoint(); };
@@ -2468,15 +2468,6 @@ async function openHen() {
     M.openVoiceHen({ toast, onCoins: c => { Wallet.add(c, 'hen'); addPoints(3); updateCoins(); toast(`+${c} കോയിൻ ബാങ്കിലേക്ക്`); },
       sound: on => { if (MASTER) MASTER.gain.value = on ? 0.7 : 0; }, onClose: () => { henOpen = false; updateCoins(); } });
   } catch (e) { henOpen = false; toast('🐔 തുറക്കാൻ പറ്റിയില്ല. ഒന്നുകൂടി നോക്കൂ'); }
-}
-// 🐿️ ആമിയും കിട്ടുവും: കാട്ടുവഴി, the kids & family story game: its own button on the side, its own screen and files
-let kvOpen = false;
-async function openKv() {
-  if (kvOpen || busyOverlay()) return; if (me.veh) exitVehicle(); closePanel(); kvOpen = true;
-  try { const M = await import('./kaattuvazhi.js');
-    M.openKaattuvazhi({ toast, onCoins: c => { Wallet.add(c, 'kaattuvazhi'); addPoints(5); updateCoins(); toast(`+${c} കോയിൻ ബാങ്കിലേക്ക്`); },
-      sound: on => { if (MASTER) MASTER.gain.value = on ? 0.7 : 0; }, onClose: () => { kvOpen = false; updateCoins(); } });
-  } catch (e) { console.warn(e); kvOpen = false; toast('🐿️ തുറക്കാൻ പറ്റിയില്ല. ഒന്നുകൂടി നോക്കൂ'); }
 }
 // 🏆 മണ്ണാർക്കാട് സെവൻസ്: the team you play for (your vote), the floodlight cup and the points table
 async function openSevensPanel(view) {
