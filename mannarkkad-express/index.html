@@ -1580,8 +1580,8 @@ function drawRiders(vk) {
   const np = paxN();
   if (vk === 'jeep' && np > 4) for (let i = 0; i < np - 4; i++) hanger(40 - i * 34, 150, i); // people hanging on at the back, Attappady style
   ctx.save(); ctx.beginPath(); ctx.rect(R.clip[0], R.clip[1], R.clip[2] - R.clip[0], R.clip[3] - R.clip[1]); ctx.clip();
-  const seats = vk === 'auto' ? [[226, 214], [318, 206], [290, 222]] : [[160, 196], [345, 190], [410, 196], [215, 205]];
-  for (let i = 0; i < Math.min(np, seats.length); i++) paxHead(seats[i][0], seats[i][1] + Math.sin(time * 8 + i) * (Math.abs(car.vx) > 1 ? 1.2 : 0), 19, i);
+  const seats = vk === 'auto' ? [[222, 178], [325, 172], [278, 166]] : [[160, 168], [345, 160], [410, 168], [215, 175]];
+  for (let i = Math.min(np, seats.length) - 1; i >= 0; i--) paxHead(seats[i][0], seats[i][1] + Math.sin(time * 8 + i) * (Math.abs(car.vx) > 1 ? 1.2 : 0), 24, i);
   // driver: a Mannarkkad uncle in a white shirt, moustache and all
   const [dx, dy, ds] = R.driver, k = 248.7 * 0.034 * ds; // drawPerson units -> px
   ctx.save(); ctx.translate(dx, dy);
@@ -2216,7 +2216,7 @@ function stepVeh(e, dt, sp) {
 function stepAnimal(e, dt, sp) {
   const dx = e.x - car.x;
   if (e.st === 'stand') {
-    if (dx > 0 && dx < 40 && !L.said[e.k]) { L.said[e.k] = 1; say(e.k === 'cow' ? 'cow' : 'goats'); }
+    if (dx > 0 && dx < 75 && !L.said[e.k]) { L.said[e.k] = 1; say(e.k === 'cow' ? 'cow' : 'goats'); }
     if (honked(e.x - 30, e.x + 2)) { e.st = 'go'; e.t = 0.5; AU[e.k === 'cow' ? 'moo' : 'bleat'](); bubble(e.x, TH(e.x) + e.h + 0.5, e.k === 'cow' ? (LANG === 'en' ? 'Moo!' : 'മ്മ്മ്മാ!') : (LANG === 'en' ? 'Meh-eh!' : 'മേ...!')); }
     else if (dx > 0 && dx < e.len / 2 + 6 && sp < 0.8) { e.t += dt; if (e.t > 3.2) { e.st = 'go'; e.t = 0; } }
     else if (dx > 0 && dx < 35 && Math.random() < dt * 0.15) AU[e.k === 'cow' ? 'moo' : 'bleat'](0.5);
@@ -2277,7 +2277,7 @@ function stepZebra(dt, sp) {
     const z = L.zebra[zx]; if (!z || z.done) continue;
     const d = zx - car.x;
     if (z.st === 'wait') {
-      if (d > 0 && d < 45 && !L.said['kids' + zx]) { L.said['kids' + zx] = 1; say('kids'); }
+      if (d > 0 && d < 70 && !L.said['kids' + zx]) { L.said['kids' + zx] = 1; say('kids'); }
       if (d > 2.2 && d < 16 && sp < 1) { z.st = 'cross'; z.t = 0; AU.whistle(); }
       if (d < 1 && d > -4 && sp > 3 && !z.fast) { z.fast = true; L.pen += 10; floatText('-10', '#ffb3a0'); AU.whistle(); say('kidsFast'); bubble(zx + 2, TH(zx) + 2.2, LANG === 'en' ? 'Slow down!' : 'പതുക്കെ!'); }
       if (d < -6) z.done = true;
@@ -2687,6 +2687,28 @@ function drawMonkeyFree() {
   if (mn.st === 'jump') { const k = clamp(mn.t / 0.7, 0, 1), I = car.V.img, rx = ROOF[car.vk][2]; const tx = car.x + (rx[0] - I.com[0]) / I.ppm, ty = car.y + (I.com[1] - rx[1]) / I.ppm; const x = lerp(mn.x0, tx, k), y = lerp(mn.y0, ty, k) + Math.sin(k * Math.PI) * 1.4; drawMonkey(sx(x), sy(y), cam.s, false, false); }
   else drawMonkey(sx(mn.x0), sy(mn.y0), cam.s, mn.bag, true);
 }
+// warnings at the right edge for what is coming up, so a cow never surprises you at 40 km/h
+function drawAhead() {
+  if (!L || L.preview || mode !== 'play') return;
+  const edge = cam.x + (W - 46) / cam.s - W / 2 / cam.s, tags = [];
+  for (const e of L.ents) {
+    if (e.laneT >= 0.5 && e.k !== 'ele') continue; if (e.k === 'ele' && e.st === 'wait') continue;
+    const d = e.x - e.len / 2 - car.x; if (d < 0 || d > 95 || e.x - e.len / 2 < edge) continue;
+    tags.push([d, e.k === 'cow' ? '🐄' : e.k === 'goats' ? '🐐' : e.k === 'ele' ? '🐘' : e.k === 'lorry' ? '🚛' : e.k === 'bus' ? '🚌' : e.k === 'bike' ? '🏍' : e.k === 'jeep' ? '🚙' : '🛺']);
+  }
+  for (const zx of SCHOOLS) { const z = L.zebra[zx], d = zx - car.x; if (z && !z.done && d > 0 && d < 95 && zx > edge) tags.push([d, '🚸']); }
+  for (const f of HAZ.ford) { const d = f - 7 - car.x; if (d > 0 && d < 80 && f - 7 > edge) tags.push([d, '🌊']); }
+  for (const s of STOPS) { const d = s.x - car.x, st = L.stops[s.i]; if (d > 0 && d < 95 && s.x > edge && ((st.wait.length && L.pax.length < L.cap) || L.pax.some(p => p.dest === s.i || p.missed) || st.offer)) tags.push([d, L.pax.some(p => p.dest === s.i || p.missed) ? '🔔' : '🚏']); }
+  tags.sort((a, b) => a[0] - b[0]);
+  const fs = clamp(cam.s * 0.5, 15, 22), y0 = sy(TH(car.x + 20)) - fs * 3.2;
+  tags.slice(0, 3).forEach(([d, ic], i) => {
+    const y = y0 - i * fs * 2.1, x = W - 12, w = fs * 3.4, h = fs * 1.75, urgent = d < 30 && ic !== '🚏';
+    ctx.globalAlpha = 0.95; ctx.fillStyle = urgent ? '#ffe0c8' : 'rgba(255,248,230,.95)'; ctx.strokeStyle = urgent ? '#c8302f' : INK2; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - h * 0.45, y - h / 2); ctx.lineTo(x - w, y - h / 2); ctx.lineTo(x - w, y + h / 2); ctx.lineTo(x - h * 0.45, y + h / 2); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.globalAlpha = 1; ctx.font = `${fs}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(ic, x - w + fs * 0.75, y + 1);
+    ctx.font = `800 ${fs * 0.62}px "Anek Latin"`; ctx.fillStyle = urgent ? '#c8302f' : INK2; ctx.fillText(Math.round(d) + 'm', x - w * 0.42, y + 1);
+  });
+}
 // the number of people riding with you (the garage shows the bus nearly empty)
 function paxN() { return L && !L.preview ? L.pax.length : 0; }
 
@@ -2753,9 +2775,10 @@ function frame(now) {
   drawCar();
   drawMonkeyFree();
   drawParts(dt);
-  drawBubbles(dt);
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   drawAtmos(dt);
+  drawBubbles(dt);
+  drawAhead();
   if (mode === 'play' || mode === 'crash') { updateDialog(dt); hudT -= dt; if (hudT <= 0) { hudT = 0.08; updateHud(); } }
 }
 
