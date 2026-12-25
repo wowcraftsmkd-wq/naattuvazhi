@@ -217,7 +217,7 @@ function bendMundu(m, a0, b0, a1, b1, t, sp = 0, seated = false) {
       const o = { zmax: -1e9, zmin: 1e9, xmax: 0 }; legSpan(a0, b0, sp, -1, y, o); legSpan(a1, b1, sp, 1, y, o);
       const front = Math.max(rz, (o.zmax + 0.02) * give + rz * (1 - give)), back = Math.max(rz, (-o.zmin + 0.02) * give + rz * (1 - give));
       const capF = seated ? 1e9 : rz * cap + Math.max(0, 0.62 - f) * 3; // the thigh always covered; at most the shin shows at the front edge
-      R = { front: Math.min(front, capF), back, xs: Math.max(1, (o.xmax + 0.02) / r0 * give + (1 - give)) };
+      R = { front: Math.min(front, capF, rz * 3.2), back: Math.min(back, rz * 2.2), xs: Math.min(1.7, Math.max(1, (o.xmax + 0.02) / r0 * give + (1 - give))) };
       rows.set(y, R);
     }
     const k = z / rz, sn = x / r0; // -1 back .. 1 front; -1 right .. 1 left
@@ -232,7 +232,7 @@ function bendMundu(m, a0, b0, a1, b1, t, sp = 0, seated = false) {
 }
 
 export function makeCharacter(look0, opts = {}) {
-  if (rigReady() && !opts.face && !opts.old) return makeRigCharacter(look0);
+  if (rigReady() && !opts.face && !opts.old) return makeQCharacter(look0);
   const L = normLook(look0);
   const F = L.sx === 1, age = L.age;
   const g = new THREE.Group();
@@ -532,7 +532,7 @@ export function makeFood(model = 'plate') {
 export function holdFood(ch, model) {
   const u = ch.userData; if (u.held) { u.held.parent?.remove(u.held); u.held = null; }
   if (!model) return null;
-  const f = makeFood(model); if (u.rig && u.handR) { f.position.set(0, 0.09, 0.03); u.handR.add(f); } else { f.position.set(0, -0.31, 0.06); u.fore[0].add(f); } u.held = f; u.eat = 0; return f;
+  const f = makeFood(model); if (u.rig && u.handR) { let k = 1; if (u.q) { ch.updateMatrixWorld(true); const a = new THREE.Vector3(), b = new THREE.Vector3(); u.handR.getWorldScale(a); ch.getWorldScale(b); k = b.x / (a.x || 1); } f.scale.setScalar(k); f.position.set(0, 0.09, 0.03).multiplyScalar(k); u.handR.add(f); } else { f.position.set(0, -0.31, 0.06); u.fore[0].add(f); } u.held = f; u.eat = 0; return f;
 }
 
 // hide the head when the camera sits inside it (driver's view)
@@ -545,7 +545,7 @@ INK.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#includ
 const INK_HIDE = new THREE.MeshBasicMaterial({ color: '#2a1d14', side: THREE.BackSide });
 INK_HIDE.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vB;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vB = position; transformed += normalize(normal) * 0.014;'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vB;').replace('void main() {', 'void main() {\n if (vB.y < 0.97 && vB.y > 0.13 && abs(vB.x) < 0.3) discard;'); };
 export function addOutline(g) {
-  const parts = []; g.traverse(o => { if (o.isMesh && !o.userData.ink && !o.material?.transparent && o.geometry?.attributes?.normal) parts.push(o); });
+  const parts = []; g.traverse(o => { if (o.isMesh && !o.userData.ink && !o.userData.noInk && !o.material?.transparent && o.geometry?.attributes?.normal) parts.push(o); });
   for (const o of parts) {
     if (o.isSkinnedMesh) { const m = new THREE.SkinnedMesh(o.geometry, o.material?.userData?.U?.uHide?.value ? INK_HIDE : INK); m.bind(o.skeleton, o.bindMatrix); m.userData.ink = true; m.frustumCulled = false; m.position.copy(o.position); m.quaternion.copy(o.quaternion); m.scale.copy(o.scale); o.parent.add(m); continue; }
     const m = new THREE.Mesh(o.geometry, INK); m.userData.ink = true; m.castShadow = false; m.raycast = () => { }; o.add(m); }
@@ -557,8 +557,9 @@ export function addOutline(g) {
 // The game dresses them itself: the shirt, kurta, churidar top or blouse is painted onto the body by height and
 // reach (so it moves with every muscle), and a real mundu, saree or pavada hangs from the waist and swings with the legs.
 const RIG = { m: null, f: null, clips: null, loading: null, hip: { m: [0.17, 0.13], f: [0.18, 0.13] }, head: {} };
-export const rigReady = () => !!(RIG.m && RIG.f && RIG.clips?.m);
-export function loadRig(base = 'models/') {
+export const rigReady = () => !!Q.ready;
+export function loadRig(base = 'models/') { return loadQ(base); }
+function loadUBC(base = 'models/') {
   if (RIG.loading) return RIG.loading;
   const L = new GLTFLoader(); const get = u => new Promise((res, rej) => L.load(base + u + '?v=20261224b', res, undefined, rej));
   RIG.loading = Promise.all([get('char_m.glb'), get('char_f.glb'), get('anims.glb')]).then(([m, f, a]) => {
@@ -668,7 +669,6 @@ export function makeRigCharacter(L0) {
   if (sk) { model.traverse(o => { if (o.material?.name === 'rigBody') o.material.userData.U.uHide.value = 1; }); const s = hipR / 0.215 * 0.86; sk.scale.set(s, 1, s); sk.userData.s0 = s; sk.position.y = 1.02; sk.userData.give = 0.75; sk.userData.cap = 1.7; g.add(sk); u.skirts.push(sk); u.skirtMesh = sk; }
   if (!sk && B.pants) addRigPants(model, L, B);
   u.tight = !sk || !!L.md;
-  if (L.age === 0) g.scale.setScalar(0.66);
   // animations
   const mixer = new THREE.AnimationMixer(model); const acts = {};
   for (const [key, clip] of Object.entries({ idle: 'Idle_Loop', walk: 'Walk_Loop', run: 'Jog_Fwd_Loop', sprint: 'Sprint_Loop', sit: 'Sitting_Idle_Loop', drive: 'Driving_Loop', talk: 'Idle_Talking_Loop', dance: 'Dance_Loop' })) { const c = RIG.clips[sx][clip]; if (c) acts[key] = mixer.clipAction(c); }
@@ -700,7 +700,7 @@ export function animateRig(ch, phase, amt, seated, t) {
   play(ch, key); u.mixer.update(u.acc); u.acc = 0;
   // sitting: the hips sit at the seat height the game expects
   if (seated) { u.bones.pelvis.getWorldPosition(_b); ch.worldToLocal(_b); u.model.position.y += (0.92 - (_b.y - u.model.position.y) - u.model.position.y) * 0.5; } else u.model.position.y *= 0.5;
-  for (const m of u.skirts) { if (m.userData.s0) { const k = m.userData.s0 * (seated ? 0.8 : 1); m.scale.x = m.scale.z = k; } const [a0, b0, s0] = legAngles(ch, 'l'), [a1, b1, s1] = legAngles(ch, 'r'); bendMundu(m, a0, b0, a1, b1, t, Math.max(0, Math.max(s0, s1) * 0.8 - 0.05), seated); }
+  for (const m of u.skirts) { if (m.userData.s0) { const k = m.userData.s0 * (seated ? 0.8 : 1); m.scale.x = m.scale.z = k; } const [a0, b0, s0] = legAngles(ch, 'l'), [a1, b1, s1] = legAngles(ch, 'r'); bendMundu(m, a0, b0, a1, b1, t, Math.min(0.3, Math.max(0, Math.max(s0, s1) * 0.8 - 0.05)), seated); }
 }
 
 // hair, moustache and beard: drawn by the game and tied to the head bone, so they follow every nod and turn
@@ -853,4 +853,120 @@ function retarget(srcScene0, clip, tgtScene0) {
   const tracks = names.map(n => new THREE.QuaternionKeyframeTrack(n + '.quaternion', times, vals[n]));
   if (sB.pelvis && tB.pelvis) tracks.push(new THREE.VectorKeyframeTrack('pelvis.position', times, pv));
   return new THREE.AnimationClip(clip.name, clip.duration, tracks);
+}
+
+
+// ================= the people (Quaternius "Animated Men" and "Animated Women", CC0) =================
+// Six stylised low-poly people that share one look and one set of animations. The game dresses them:
+// every cloth part has its own material, so the shirt, the trousers, the skin and the hair take the player's
+// own colours, and a real mundu, saree or kameez hangs from the hips and swings with the legs.
+const Q = { ready: false, loading: null, src: {}, clips: {}, info: {}, veh: {} };
+// a pack vehicle, turned so it faces +z, standing on the ground, scaled to a real length; paint(name -> colour) recolours its parts
+export function qVehicle(name, len, paint = {}, yaw = 0) {
+  const src = Q.veh[name]; if (!src) return null;
+  const inner = src.clone(true); const g = new THREE.Group(); const piv = new THREE.Group(); piv.rotation.y = yaw; piv.add(inner); g.add(piv);
+  g.updateMatrixWorld(true); let box = new THREE.Box3().setFromObject(piv); let sz = box.getSize(new THREE.Vector3());
+  if (sz.x > sz.z) { piv.rotation.y += Math.PI / 2; g.updateMatrixWorld(true); box = new THREE.Box3().setFromObject(piv); sz = box.getSize(new THREE.Vector3()); } // long side along z
+  const k = len / Math.max(sz.z, 0.001); piv.scale.setScalar(k); g.updateMatrixWorld(true); box.setFromObject(piv); const c = box.getCenter(new THREE.Vector3());
+  piv.position.set(-c.x, -box.min.y, -c.z);
+  inner.traverse(o => { if (!o.isMesh) return; o.castShadow = true; const mats = Array.isArray(o.material) ? o.material : [o.material]; const out = mats.map(m => { const pc = paint[m.name]; const nm = lam({ color: pc ? new THREE.Color(pc) : m.color, map: m.map || null }); nm.name = m.name; return nm; }); o.material = Array.isArray(o.material) ? out : out[0]; });
+  return g;
+}
+const QFILES = { m_shirt: 'm', m_tee: 'm', m_long: 'm', f_casual: 'f', f_dress: 'f', f_alt: 'f' };
+function loadQ(base) {
+  if (Q.loading) return Q.loading;
+  const L = new GLTFLoader(); const get = u => new Promise((res, rej) => L.load(base + 'q/' + u + '.glb?v=20261225a', res, undefined, rej));
+  // vehicles from the Quaternius packs (CC0): the city bus and school bus, cars
+  const getV = u => new Promise(res => L.load(base + 'v/' + u + '.glb?v=20261225a', g => res(g), undefined, () => res(null)));
+  const vehP = Promise.all(['Bus', 'SchoolBus', 'SimpleCarHigh', 'SimpleCarShort', 'BasicCar'].map(n => getV(n).then(g => { if (g) Q.veh[n] = g.scene; })));
+  Q.loading = Promise.all([vehP, ...Object.keys(QFILES).map(k => get(k).then(g => [k, g]))]).then(([, ...list]) => {
+    for (const [k, g] of list) {
+      Q.src[k] = g.scene; if (g.animations.length) Q.clips[QFILES[k]] = Object.fromEntries(g.animations.map(c => [c.name, c]));
+      // measure each person once: height, hips, so clothes and mundu fit and everyone stands at a real height
+      g.scene.updateMatrixWorld(true); const v = new THREE.Vector3(); let hips = null;
+      g.scene.traverse(o => { if (o.isBone && o.name === 'Hips') hips = o; if (o.isSkinnedMesh) o.skeleton.pose(); }); g.scene.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(g.scene, true);
+      const H = box.max.y - box.min.y; const hy = hips ? hips.getWorldPosition(v).y : H * 0.53;
+      Q.info[k] = { H, minY: box.min.y, hipY: hy, hipR: 0, };
+      // how wide the hips are, from the trouser cloth around hip height
+      g.scene.traverse(o => { if (o.isSkinnedMesh && /Pants|Dress/.test(o.material?.name || '')) { const p = o.geometry.attributes.position; let r = 0; const c = hips ? hips.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(); for (let i = 0; i < p.count; i++) { o.getVertexPosition(i, v); v.applyMatrix4(o.matrixWorld); if (Math.abs(v.y - hy) < H * 0.05) r = Math.max(r, Math.hypot(v.x - c.x, (v.z - c.z) / 0.86)); } Q.info[k].hipR = Math.max(Q.info[k].hipR, r); } });
+    }
+    Q.ready = !!(Q.clips.m && Q.clips.f); return Q.ready;
+  }).catch(e => { console.warn('people models', e); return false; });
+  return Q.loading;
+}
+function qModelFor(L) {
+  const T = TOPS[L.top] || TOPS[0], B = BOTTOMS[L.bot] || BOTTOMS[0], k = T.kind;
+  if (L.sx === 1) return k === 'saree' || k === 'purdah' || B.skirt ? 'f_dress' : k === 'wtop' ? 'f_alt' : 'f_casual';
+  if (k === 'kurta' || k === 'jersey') return 'm_long';
+  if ((k === 'tee') && (B.pants === 'shorts')) return 'm_tee';
+  if (k === 'tee') return 'm_shirt';
+  return 'm_shirt';
+}
+const QVC = lam({ vertexColors: true }); QVC.name = 'qPeople';
+const QINK = new Map(); function qInk(w) { const k = w.toFixed(5); if (!QINK.has(k)) { const m = new THREE.MeshBasicMaterial({ color: '#2a1d14', side: THREE.BackSide }); m.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed += normalize(normal) * ' + w.toFixed(6) + ';'); }; m.customProgramCacheKey = () => 'qink' + k; QINK.set(k, m); } return QINK.get(k); }
+const QM = new Map(); const qmat = (c, o = {}) => { const key = (c.getHexString ? c.getHexString() : c) + JSON.stringify(o); if (!QM.has(key)) QM.set(key, lam({ color: c, ...o })); return QM.get(key); };
+export function makeQCharacter(L0) {
+  const L = normLook(L0); const key = qModelFor(L); const sx = QFILES[key]; const info = Q.info[key];
+  const T = TOPS[L.top] || TOPS[0], B = BOTTOMS[L.bot] || BOTTOMS[0], F = FEET[L.ft] || FEET[0], k = T.kind;
+  const g = new THREE.Group(); const model = skelClone(Q.src[key]); g.add(model);
+  const S = (L.sx ? 1.62 : 1.72) / info.H; model.scale.multiplyScalar(S); model.position.y = -info.minY * S;
+  const skin = new THREE.Color(SKIN[L.sk] || SKIN[2]), hair = new THREE.Color(L.age === 3 ? '#c9c4bc' : '#1d1612');
+  const top = new THREE.Color(T.c), low = new THREE.Color(B.c);
+  const wrap = B.mundu || k === 'saree' || k === 'purdah' || B.skirt;
+  const lowC = B.mundu ? new THREE.Color(B.mundu === 'lungi' ? '#2a6f97' : B.mundu === 'kaavi' ? '#c9662a' : '#f4f1e6') : k === 'saree' ? new THREE.Color(T.c) : k === 'purdah' ? new THREE.Color(T.c) : k === 'churidar' ? new THREE.Color(T.dup || '#f3efe6') : low;
+  const bones = {};
+  model.traverse(o => {
+    if (o.isBone) bones[o.name] = o;
+    if (!o.isMesh) return; o.castShadow = true; o.frustumCulled = false;
+    const n = o.material?.name || '';
+    let c = null;
+    if (/^Skin/.test(n)) c = skin; else if (/Hair|Eyebrows/.test(n)) c = hair; else if (/Eyes/.test(n)) c = null;
+    else if (n === 'Shirt2' || n === 'Jacket' || n === 'LightJacket') c = k === 'tee' ? top : top; else if (n === 'Shirt') c = key === 'm_shirt' && k === 'shirt' ? top.clone().multiplyScalar(0.9) : top;
+    else if (n === 'Dress') c = k === 'saree' ? new THREE.Color(T.bl || T.c) : k === 'purdah' ? new THREE.Color(T.c) : B.skirt ? top : top;
+    else if (n === 'Pants') c = lowC; else if (/Shoes/.test(n)) c = F.c ? new THREE.Color(F.c) : skin; else if (/Socks/.test(n)) c = F.c ? new THREE.Color('#e9e6dd') : skin;
+    if (c) o.material = qmat(c); else o.material = qmat(new THREE.Color('#1a1210'));
+    if (T.pat && n === 'Shirt') o.material = qmat(new THREE.Color(T.pat[1]).lerp(top, 0.4)); // a check shirt: the inner panel in its lighter stripe colour
+  });
+  // all the cloth parts become one piece with the colours painted on its corners: one draw per person instead of eight
+  { const meshes = []; model.traverse(o => { if (o.isSkinnedMesh) meshes.push(o); });
+    if (meshes.length > 1) { const geos = meshes.map(o => { const g2 = new THREE.BufferGeometry(); for (const a of ['position', 'normal', 'skinIndex', 'skinWeight']) g2.setAttribute(a, o.geometry.attributes[a]); g2.setIndex(o.geometry.index); const n = o.geometry.attributes.position.count, c = o.material.color || new THREE.Color('#888'), arr = new Float32Array(n * 3); for (let i = 0; i < n; i++) arr.set([c.r, c.g, c.b], i * 3); g2.setAttribute('color', new THREE.BufferAttribute(arr, 3)); return g2; });
+      const mg = mergeGeometries(geos, false);
+      if (mg) { const first = meshes[0]; const one = new THREE.SkinnedMesh(mg, QVC); one.bind(first.skeleton, first.bindMatrix); one.position.copy(first.position); one.quaternion.copy(first.quaternion); one.scale.copy(first.scale); one.castShadow = true; one.frustumCulled = false; one.userData.noInk = true; const par = first.parent; par.add(one); for (const o of meshes) o.parent.remove(o);
+        // its outline, as thick on screen as everyone else's even though the model is built at another scale
+        g.updateMatrixWorld(true); const ws = one.getWorldScale(new THREE.Vector3()).x || 1; const ink = new THREE.SkinnedMesh(mg, qInk(0.013 / ws)); ink.bind(first.skeleton, first.bindMatrix); ink.position.copy(one.position); ink.quaternion.copy(one.quaternion); ink.scale.copy(one.scale); ink.frustumCulled = false; ink.userData.ink = true; ink.raycast = () => { }; par.add(ink); } } }
+  // the names the rest of the game uses for bones
+  const al = { pelvis: 'Hips', thigh_l: 'UpperLegL', calf_l: 'LowerLegL', foot_l: 'FootL', thigh_r: 'UpperLegR', calf_r: 'LowerLegR', foot_r: 'FootR', hand_r: 'PalmR', Head: 'Head', spine_03: 'Torso' };
+  for (const [a, b] of Object.entries(al)) if (bones[b]) bones[a] = bones[b];
+  const u = g.userData; u.rig = true; u.q = true; u.look = L; u.age = L.age; u.bones = bones; u.model = model; u.skirts = [];
+  const dummy = () => new THREE.Object3D(); u.legs = [dummy(), dummy()]; u.shins = [dummy(), dummy()]; u.arms = [dummy(), dummy()]; u.fore = [dummy(), dummy()]; u.hips = dummy(); u.handR = bones['PalmR'];
+  // the mundu, saree, pavada or purdah: real cloth from the waist down, swinging with the legs
+  const hipY = info.hipY * S + model.position.y, hipR = Math.min(0.155, Math.max(0.115, info.hipR * S + 0.012));
+  let sk = null;
+  if (B.mundu) sk = makeMundu(B.mundu, L.md);
+  else if (k === 'saree') sk = makeSkirt(matT('saree-' + L.top, sareeTex(T.c, T.bd), { side: THREE.DoubleSide }), 0.98, 0.2, 0.27, false, 26);
+  else if (k === 'purdah') sk = makeSkirt(qmat(new THREE.Color(T.c), { side: THREE.DoubleSide }), 0.98, 0.21, 0.3, false, 22);
+  else if (B.skirt) sk = makeSkirt(mat(B.c, { side: THREE.DoubleSide }), 0.9, 0.2, 0.27, false, 22);
+  else if (k === 'churidar' || k === 'kurta') sk = makeSkirt(qmat(top, { side: THREE.DoubleSide }), 0.5, 0.205, 0.23, true, 18); // the kameez or kurta falls to the knee
+  if (sk) { const s = hipR / 0.215; const len = sk.userData.len; const want = (k === 'churidar' || k === 'kurta') ? Math.min(len, hipY * 0.55) : hipY + 0.03 - 0.07; sk.scale.set(s, want / len, s); sk.userData.s0 = s; sk.position.y = hipY + ((k === 'churidar' || k === 'kurta') ? 0.14 : 0.05); sk.userData.give = 0.7; sk.userData.cap = 1.6; g.add(sk); u.skirts.push(sk); u.skirtMesh = sk; }
+  u.tight = !sk || !!L.md;
+  if (L.age === 0) g.scale.setScalar(0.66);
+  // animations: idle, walk, run, sitting (also used at a steering wheel), clapping for a dance
+  const mixer = new THREE.AnimationMixer(model); const acts = {}; const C = Q.clips[sx];
+  for (const [a, c] of Object.entries({ idle: 'Idle', walk: 'Walk', run: 'Run', sprint: 'Run', sit: 'Sitting', drive: 'Sitting', talk: 'Idle', dance: 'Clapping', jump: 'Jump' })) if (C[c]) acts[a] = mixer.clipAction(C[c]);
+  u.mixer = mixer; u.acts = acts; u.cur = null; u.spd = 0; u.lastP = new THREE.Vector3(); play(g, 'idle', 0); mixer.update(0);
+  // extras go on after the first pose, so they take the head's animated size
+  // a moustache, a beard, and a pottu or jasmine for women, tied to the head
+  const head = bones['Head'];
+  if (head) { model.updateMatrixWorld(true); const hp = head.getWorldPosition(new THREE.Vector3()); const hinv = head.matrixWorld.clone().invert(); const hs = head.getWorldScale(new THREE.Vector3()); const hq = head.getWorldQuaternion(new THREE.Quaternion()).invert();
+    const add = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(hp.x + x, hp.y + y, hp.z + z).applyMatrix4(hinv); o.quaternion.copy(hq); o.scale.setScalar(1 / (hs.x || 1)); o.userData.base = o.scale.clone(); head.add(o); return o; };
+    const hm = qmat(hair);
+    if (L.mu || L.beard) add(new THREE.BoxGeometry(0.06, 0.012, 0.02), hm, 0, 0.035, 0.105);
+    if (L.beard) { const b = add(new THREE.SphereGeometry(0.085, 12, 8, 0, Math.PI * 2, Math.PI * 0.55, Math.PI * 0.45), hm, 0, 0.09, 0.02); b.scale.multiply(new THREE.Vector3(1, 1.1, 1.1)); }
+    if (L.sx === 1 && k !== 'purdah') add(new THREE.SphereGeometry(0.008, 6, 5), qmat(new THREE.Color('#b3122e')), 0, 0.13, 0.108);
+    if (k === 'purdah') { const sc = add(new THREE.SphereGeometry(0.125, 16, 12, Math.PI / 2 + 0.8, Math.PI * 2 - 1.6, 0, Math.PI * 0.8), qmat(new THREE.Color(T.sc || T.c), { side: THREE.DoubleSide }), 0, 0.09, -0.005); sc.scale.multiply(new THREE.Vector3(1, 1.1, 1.05)); }
+    if (L.gl) { const gm = qmat(new THREE.Color('#0d0d0d')); add(new THREE.BoxGeometry(0.1, 0.022, 0.01), gm, 0, 0.1, 0.112); }
+  }
+  if (L.age === 0) g.scale.setScalar(0.66);
+  return g;
 }

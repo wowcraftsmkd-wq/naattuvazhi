@@ -6,6 +6,7 @@
 // Walk close and you see what they're saying, in the town's own Malayalam (subtitle bubbles, no voice yet).
 // Everything follows the clock, so every phone sees the same town. Only what's near you is drawn.
 import { lam } from './gfx.js';
+import { qVehicle } from './character.js';
 
 const IST = 5.5 * 3600e3;
 export const istH = (now = Date.now()) => ((((now + IST) / 3600e3) % 24) + 24) % 24;
@@ -110,6 +111,10 @@ export function makePickup(THREE, col = '#e9edf0') {
   return g;
 }
 export function makeSchoolVan(THREE, name = 'സ്കൂൾ ബസ്') {
+  const qv = qVehicle('SchoolBus', 7, { Yellow: '#f2b705', Wheel: '#151515', Windows: '#22303c', Bumper: '#d9d9d9', Lights: '#fff3c4', Details: '#2a2a2a' });
+  if (qv) { qv.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(qv); const t = canvasTex(THREE, 512, 96, (x, w, h) => { x.fillStyle = '#f2b705'; x.fillRect(0, 0, w, h); x.fillStyle = '#7a1f1f'; x.font = `bold 52px ${FONT}`; x.textAlign = 'center'; x.fillText(name, w / 2, 66); });
+    for (const sx of [-1, 1]) { const b = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 0.6), lam({ map: t })); b.position.set(sx * (bb.max.x + 0.02), bb.max.y * 0.5, -0.6); b.rotation.y = sx * Math.PI / 2; qv.add(b); }
+    qv.userData.wheels = []; return qv; }
   const g = new THREE.Group(); const L = c => lam({ color: c });
   const add = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; g.add(o); return o; };
   const side = canvasTex(THREE, 512, 128, (x, w, h) => { x.fillStyle = '#f2b705'; x.fillRect(0, 0, w, h); x.fillStyle = '#1b1b1b'; x.fillRect(0, h - 18, w, 6); x.fillStyle = '#7a1f1f'; x.font = `bold 54px ${FONT}`; x.textAlign = 'center'; x.fillText(name, w / 2, 76); });

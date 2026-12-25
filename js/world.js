@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { lam, phong, G, grassTex, tileTex, forestTex, paverTex, concreteTex, skyMaterial, waterMaterial, foliageTex, FOL } from './gfx.js';
 import { buildCountryside } from './countryside.js';
+import { qVehicle } from './character.js';
 import { buildSpot } from './spots.js';
 import { TEAMS as SEVENS_TEAMS } from './sevens.js';
 
@@ -1013,7 +1014,18 @@ float inR(vec2 p, vec4 r){ return step(r.x,p.x)*step(p.x,r.y)*step(r.z,p.y)*step
 
 // ---------- vehicles & characters ----------
 export function makeBus(livery, route) {
-  const g = new THREE.Group(); const [c1, c2] = livery;
+  const [c1, c2] = livery;
+  // the pack's city bus (Quaternius, CC0), painted as a KSRTC or a private bus, with its route board
+  const ksrtc = c1 === '#b3001b' && c2 === '#ffe27a';
+  const qb = qVehicle('Bus', 11, ksrtc ? { Bottom: '#b3001b', Top: '#f3ecd6', Material: '#151515', Bumper: '#f2c230', Windows: '#22303c', Lights: '#fff3c4', Details: '#2a2a2a' } : { Bottom: c1, Top: c2 === '#ffffff' ? '#f6f3ea' : c2, Material: '#151515', Bumper: '#d9d9d9', Windows: '#22303c', Lights: '#fff3c4', Details: '#2a2a2a' });
+  if (qb) {
+    qb.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(qb); const top = bb.max.y, front = bb.max.z;
+    const tex = boardTexture(route, '', '#111', '#ffd60a', { w: 512, h: 96 });
+    const rb = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.34), new THREE.MeshBasicMaterial({ map: tex })); rb.position.set(0, top - 0.32, front + 0.03); qb.add(rb);
+    if (!ksrtc) { const side = boardTexture(route, '', '#ffffff', c1, { w: 512, h: 96 }); for (const sx of [-1, 1]) { const sb = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.42), new THREE.MeshBasicMaterial({ map: side })); sb.position.set(sx * (bb.max.x + 0.02), top - 0.25, 1.2); sb.rotation.y = sx * Math.PI / 2; qb.add(sb); } }
+    return qb;
+  }
+  const g = new THREE.Group();
   const body = new THREE.Mesh(new THREE.BoxGeometry(2.5, 2.6, 11), lam({ color: c1 })); body.position.y = 1.85; body.castShadow = true; g.add(body);
   const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.54, 0.35, 11.02), lam({ color: c2 })); stripe.position.y = 1.15; g.add(stripe);
   const win = new THREE.Mesh(new THREE.BoxGeometry(2.56, 0.9, 9.6), phong({ color: '#1c2833', shininess: 80 })); win.position.set(0, 2.45, -0.3); g.add(win);
