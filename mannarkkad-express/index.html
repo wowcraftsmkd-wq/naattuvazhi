@@ -1113,8 +1113,11 @@ function updateCam(dt, snap) {
   const sp = Math.hypot(car.vx, car.vy);
   let ts, tx, ty;
   if (mode === 'garage') {
-    ts = baseScale(car.vk) * (W > H ? 1.1 : 1.0);
-    const fx = W > H ? W * 0.22 : W * 0.5, fy = W > H ? H * 0.66 : H * 0.3;
+    const pr = $('gPanel').getBoundingClientRect(), len = car.V.img.w / car.V.img.ppm;
+    const land = pr.left > W * 0.3;
+    const room = land ? pr.left - 16 : W - 24;
+    ts = Math.min(baseScale(car.vk) * 1.1, room * 0.82 / len);
+    const fx = land ? pr.left / 2 + 4 : W * 0.5, fy = land ? H * 0.68 : Math.max(H * 0.22, pr.top * 0.72);
     tx = car.x + (W * 0.5 - fx) / ts; ty = car.y + (fy - H * 0.56) / ts + 0.6;
   } else {
     ts = baseScale(car.vk) / (1 + sp * 0.016);
