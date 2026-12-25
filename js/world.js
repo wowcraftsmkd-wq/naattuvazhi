@@ -303,8 +303,12 @@ float inR(vec2 p, vec4 r){ return step(r.x,p.x)*step(p.x,r.y)*step(r.z,p.y)*step
         float nW = max(1.0, floor(faceW / 2.8)); float u = (along + faceW * 0.5) / (faceW / nW); float fx = fract(u); float ci = floor(u);
         float inside = vert * step(0.5, fl) * step(yy, Hh - 0.7) * step(0.3, faceW);
         vec2 q = vec2(fx, fy);
-        float win = inside * inR(q, vec4(0.24, 0.76, 0.34, 0.74));
-        float frame = inside * inR(q, vec4(0.19, 0.81, 0.29, 0.79)) * (1.0 - win);
+        // tall windows with a round arch on top, like the old Kerala shop rows
+        float arc = step(length(vec2((fx - 0.5) * 1.0, (fy - 0.62) * 1.35)), 0.26);
+        float win = inside * max(inR(q, vec4(0.24, 0.76, 0.3, 0.62)), arc * step(0.62, fy));
+        float arcF = step(length(vec2((fx - 0.5) * 1.0, (fy - 0.62) * 1.35)), 0.31);
+        float frame = inside * max(inR(q, vec4(0.2, 0.8, 0.26, 0.62)), arcF * step(0.62, fy)) * (1.0 - win);
+        float shut = inside * (inR(q, vec4(0.07, 0.2, 0.3, 0.62)) + inR(q, vec4(0.8, 0.93, 0.3, 0.62)));
         float sill = inside * inR(q, vec4(0.15, 0.85, 0.25, 0.29));
         float hh = h21(vec2(ci, fl) + floor(vWP.xz * 0.02));
         float lit = uNight * step(0.5, hh);
@@ -321,6 +325,11 @@ float inR(vec2 p, vec4 r){ return step(r.x,p.x)*step(p.x,r.y)*step(r.z,p.y)*step
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93,0.92,0.88), frame * 0.95);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.72,0.7,0.66), sill * (1.0 - win) * 0.9);
         diffuseColor.rgb = mix(diffuseColor.rgb, wc, win * 0.95);
+        float sh2 = h21(floor(vWP.xz * 0.05) + 7.0);
+        vec3 shC = sh2 < 0.33 ? vec3(0.25,0.42,0.32) : (sh2 < 0.66 ? vec3(0.24,0.36,0.52) : vec3(0.42,0.26,0.15));
+        shC *= 0.85 + 0.15 * step(0.5, fract(fy * 22.0));
+        diffuseColor.rgb = mix(diffuseColor.rgb, shC, shut * 0.95);
+        diffuseColor.rgb = mix(diffuseColor.rgb, shC * 1.25, frame * 0.35);
         // weathering near the ground, like monsoon splash, and stains on the terrace
         diffuseColor.rgb *= mix(0.84, 1.0, smoothstep(0.0, 0.9, vWP.y)) * mix(1.0, 0.92, step(0.5, vLN.y) * vn(vWP.xz * 0.6));`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.12, win * (1.0 - lit));')
@@ -329,9 +338,9 @@ float inR(vec2 p, vec4 r){ return step(r.x,p.x)*step(p.x,r.y)*step(r.z,p.y)*step
   W.bodyMat = bodyMat;
   const plainMat = lam();
   const unit = new THREE.BoxGeometry(1, 1, 1); unit.translate(0, 0.5, 0);
-  const bodies = [], slabs = [], shutters = [], fronts = [], roofs = [], tanks = [], mumty = [];
-  const SHOP_COLORS = ['#f2e8cf', '#ffd6a5', '#caffbf', '#9bf6ff', '#a0c4ff', '#fdffb6', '#ffc6ff', '#e9edc9', '#ffffff', '#f6bd60', '#84a59d', '#f28482', '#cdb4db', '#bde0fe', '#e5e5e5'];
-  const HOUSE_COLORS = ['#fefae0', '#e9edc9', '#f1faee', '#ffe5b4', '#d8f3dc', '#fde2e4', '#e2ece9', '#fff1e6', '#dfe7fd'];
+  const bodies = [], slabs = [], shutters = [], fronts = [], roofs = [], tanks = [], mumty = [], leanTos = [], pillars = [];
+  const SHOP_COLORS = ['#f3e3c3', '#f2c98a', '#e9b77a', '#f6dfa8', '#e8a98a', '#d9e3c4', '#bcd6d0', '#f4ede0', '#efd2b5', '#e3c07e', '#c9d8b6', '#f0c4a8', '#e7d7b8', '#d6c3a5', '#f7f1e3']; // warm limewash colours of old Kerala towns
+  const HOUSE_COLORS = ['#f7efdc', '#f3e2bd', '#e9efd9', '#f6d9b3', '#dfe9d6', '#f2d6c6', '#e8e3cf', '#fbefe2', '#e5e9f0'];
 
   // occupancy so buildings don't overlap
   const occ = [];
@@ -356,10 +365,15 @@ float inR(vec2 p, vec4 r){ return step(r.x,p.x)*step(p.x,r.y)*step(r.z,p.y)*step
     const fx = x + fwd[0] * (d / 2 + 0.02), fz = z + fwd[1] * (d / 2 + 0.02);
     if (kind === 'shop') {
       if (R() < 0.75) fronts.push([fx, fz, w * 0.86, 2.6, rot]); else shutters.push([fx, fz, w * 0.86, 2.6, rot]);
-      slabs.push([x + fwd[0] * (d / 2 + 0.7), z + fwd[1] * (d / 2 + 0.7), w, 1.4, 0.12, rot, 2.9]);
+      const hv = Math.sin(x * 4.1 + z * 9.7) * 9731.17;
+      if (hv - Math.floor(hv) < 0.6) { // an old-style verandah: a tiled lean-to on round white pillars
+        leanTos.push([x + fwd[0] * (d / 2 + 0.95), z + fwd[1] * (d / 2 + 0.95), w + 0.3, rot]);
+        const rt = [Math.cos(rot), -Math.sin(rot)], n = w > 6.5 ? 3 : 2;
+        for (let i = 0; i < n; i++) { const o = n === 2 ? (i ? 1 : -1) * (w / 2 - 0.3) : (i - 1) * (w / 2 - 0.3); pillars.push([x + fwd[0] * (d / 2 + 1.7) + rt[0] * o, z + fwd[1] * (d / 2 + 1.7) + rt[1] * o]); }
+      } else slabs.push([x + fwd[0] * (d / 2 + 0.7), z + fwd[1] * (d / 2 + 0.7), w, 1.4, 0.12, rot, 2.9]);
     }
     // older Kerala shop rows: many low shops still wear a Mangalore-tile roof with deep eaves
-    const hx = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453, tiled = kind === 'shop' && floors <= 2 && w > 3.5 && d > 3.5 && hx - Math.floor(hx) < 0.55;
+    const hx = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453, hf = hx - Math.floor(hx), tiled = kind === 'shop' && w > 3.5 && d > 3.5 && (floors <= 2 ? hf < 0.85 : floors === 3 && hf < 0.35);
     if (tiled) roofs.push([x, z, w * 1.22, d * 1.22, Math.min(w, d) * 0.36, rot, H - 0.35]);
     if (!tiled && kind !== 'house' && w > 4 && d > 4) { // flat terrace: black water tank, often a stair room
       const rt = [Math.cos(rot), -Math.sin(rot)], ox = (R2() - 0.5) * w * 0.5, oz = -(0.15 + R2() * 0.2) * d;
@@ -369,6 +383,12 @@ float inR(vec2 p, vec4 r){ return step(r.x,p.x)*step(p.x,r.y)*step(r.z,p.y)*step
     if (kind === 'house') {
       roofs.push([x, z, w * 1.25, d * 1.25, Math.min(w, d) * 0.42, rot, H - 0.4]);
       shutters.push([fx, fz, 1.2, 2.2, rot]);
+      const hv = Math.sin(x * 3.3 + z * 7.1) * 6151.3;
+      if (hv - Math.floor(hv) < 0.65 && w > 5) { // a front verandah (ummarappadi) under its own tiled slope, on two pillars
+        const vw = Math.min(w * 0.7, 6), rt = [Math.cos(rot), -Math.sin(rot)];
+        leanTos.push([x + fwd[0] * (d / 2 + 0.95), z + fwd[1] * (d / 2 + 0.95), vw, rot]);
+        for (const sd of [-1, 1]) pillars.push([x + fwd[0] * (d / 2 + 1.7) + rt[0] * sd * (vw / 2 - 0.25), z + fwd[1] * (d / 2 + 1.7) + rt[1] * sd * (vw / 2 - 0.25)]);
+      }
     }
     if (board) {
       const bw = Math.min(w * 0.95, board.w || w * 0.95), bh = board.h || Math.max(1.1, bw * 0.25);
@@ -726,8 +746,25 @@ float inR(vec2 p, vec4 r){ return step(r.x,p.x)*step(p.x,r.y)*step(r.z,p.y)*step
   inst(fl, unit, lam({ color: '#5a3a22' }), (s, o) => { o.position.set(s[0], s[6] || 0.12, s[1]); o.rotation.set(0, s[5], 0); o.scale.set(s[2], s[3], s[4]); }, false);
   inst(ml, new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), lam({ color: '#8a5a2b' }), (s, o) => { o.position.set(s[0], 0.14, s[1]); o.rotation.set(0, s[4], 0); o.scale.set(s[2], 1, s[3]); }, false);
   // Kerala tiled hip roofs
-  const roofGeo = new THREE.ConeGeometry(0.7072, 1, 4, 1); roofGeo.rotateY(Math.PI / 4); roofGeo.translate(0, 0.5, 0);
-  inst(roofs, roofGeo, lam({ color: '#ffffff', map: (() => { const t = tileTex().clone(); t.repeat.set(10, 6); t.needsUpdate = true; return t; })(), flatShading: true }), (s, o) => { o.position.set(s[0], s[6], s[1]); o.rotation.set(0, s[5], 0); o.scale.set(s[2], s[4], s[3]); });
+  const roofGeo = (() => { // a Kerala hip roof: a gentle eave skirt, then a steeper hip up to a short ridge
+    const P = [], U = []; const tri = (a, b, c, ua, ub, uc) => { P.push(...a, ...b, ...c); U.push(...ua, ...ub, ...uc); };
+    const q = (a, b, c, d, ua, ub, uc, ud) => { tri(a, b, c, ua, ub, uc); tri(a, c, d, ua, uc, ud); };
+    const E = 0.5, B = 0.38, yb = 0.2, R = 0.16;
+    for (let k = 0; k < 4; k++) { const rot = (v) => { const [x, y, z] = v; const c = [[1, 0], [0, 1], [-1, 0], [0, -1]][k]; return [x * c[0] - z * c[1], y, x * c[1] + z * c[0]]; };
+      q(rot([-E, 0, E]), rot([E, 0, E]), rot([B, yb, B]), rot([-B, yb, B]), [0, 0], [1, 0], [0.88, 0.3], [0.12, 0.3]); }
+    // upper hip: front/back trapezoids to the ridge, triangles on the ends
+    q([-B, yb, B], [B, yb, B], [R, 1, 0], [-R, 1, 0], [0, 0.3], [1, 0.3], [0.66, 1.3], [0.34, 1.3]);
+    q([B, yb, -B], [-B, yb, -B], [-R, 1, 0], [R, 1, 0], [0, 0.3], [1, 0.3], [0.66, 1.3], [0.34, 1.3]);
+    tri([B, yb, B], [B, yb, -B], [R, 1, 0], [0, 0.3], [1, 0.3], [0.5, 1.3]);
+    tri([-B, yb, -B], [-B, yb, B], [-R, 1, 0], [0, 0.3], [1, 0.3], [0.5, 1.3]);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.computeVertexNormals(); return g; })();
+  const tileM = (rx, ry) => { const t = tileTex().clone(); t.repeat.set(rx, ry); t.needsUpdate = true; return t; };
+  { const lg = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2 + 0.32); // the verandah's lean-to, sloping down to the street
+    inst(leanTos, lg, lam({ color: '#ffffff', map: tileM(4, 2), side: THREE.DoubleSide }), (s, o) => { o.position.set(s[0], 3.0, s[1]); o.rotation.set(0, s[3], 0); o.scale.set(s[2], 1, 1.9); });
+    inst(leanTos, new THREE.BoxGeometry(1, 0.1, 0.1), lam({ color: '#6b3f22' }), (s, o) => { o.position.set(s[0] + Math.sin(s[3]) * 0.9, 2.7, s[1] + Math.cos(s[3]) * 0.9); o.rotation.set(0, s[3], 0); o.scale.set(s[2], 1, 1); }, false);
+    const pg = new THREE.CylinderGeometry(0.15, 0.18, 2.62, G.q === 'low' ? 6 : 10).translate(0, 1.31, 0);
+    inst(pillars, pg, lam({ color: '#f4f0e6' }), (s, o) => { o.position.set(s[0], 0.1, s[1]); o.rotation.set(0, 0, 0); o.scale.set(1, 1, 1); }); }
+  inst(roofs, roofGeo, lam({ color: '#ffffff', map: tileM(7, 5), flatShading: true, side: THREE.DoubleSide }), (s, o) => { const sw = s[3] > s[2]; o.position.set(s[0], s[6], s[1]); o.rotation.set(0, s[5] + (sw ? Math.PI / 2 : 0), 0); o.scale.set(sw ? s[3] : s[2], Math.min(s[4] * 1.05, 3.2), sw ? s[2] : s[3]); }); // ridge along the long side
 
   // boards: one instanced mesh per board design (unlit so they glow at night like real flex boards)
   const boardGeo = new THREE.PlaneGeometry(1, 1);
@@ -1116,20 +1153,33 @@ export function makeVehicle(type, color) {
     addSteerWheel(g, -0.38, 1.12, 0.46, 0.19, 0.5, '#1b1b1b');
     for (const x of [-0.6, 0.6]) { add(new THREE.BoxGeometry(0.35, 0.14, 0.05), new THREE.MeshBasicMaterial({ color: '#fff8d8' }), x, 0.8, 1.96); add(new THREE.BoxGeometry(0.35, 0.12, 0.05), new THREE.MeshBasicMaterial({ color: '#c1121f' }), x, 0.85, -1.96); }
   } else if (type === 'bike') {
-    const c = color || '#1d3557';
-    add(new THREE.BoxGeometry(0.4, 0.45, 1.3), P(c), 0, 0.65, -0.1);
-    add(new THREE.BoxGeometry(0.35, 0.18, 0.8), L('#111'), 0, 0.95, -0.25);
-    add(new THREE.BoxGeometry(0.45, 0.8, 0.15), P(c), 0, 0.85, 0.6);
+    // a commuter bike: round tank, long black seat, side panel, engine, forks, mudguards and a silver exhaust
+    const c = color || '#1d3557', dk = '#' + new THREE.Color(c).multiplyScalar(0.6).getHexString(), chrome = lam({ color: '#c9ccd1', roughness: 0.3, metalness: 0.6 });
+    const tank = add(new THREE.SphereGeometry(1, 14, 10), P(c), 0, 0.98, 0.18); tank.scale.set(0.2, 0.15, 0.34);
+    const seatG = new THREE.CapsuleGeometry(0.12, 0.55, 4, 10); seatG.rotateX(Math.PI / 2); const st = add(seatG, L('#151515'), 0, 0.98, -0.38); st.scale.set(1, 0.55, 1);
+    add(new THREE.BoxGeometry(0.34, 0.24, 0.5), P(c), 0, 0.76, -0.42);
+    add(new THREE.BoxGeometry(0.28, 0.32, 0.42), L('#4a4d52'), 0, 0.52, 0.04);
+    add(new THREE.BoxGeometry(0.1, 0.1, 1.1), L('#2a2a2a'), 0, 0.55, -0.1);
+    for (const sx of [-0.09, 0.09]) { const f = add(new THREE.CylinderGeometry(0.025, 0.025, 0.85, 6), chrome, sx, 0.72, 0.64); f.rotation.x = 0.35; }
+    const hl = add(new THREE.CylinderGeometry(0.1, 0.09, 0.1, 12).rotateX(Math.PI / 2), P(dk), 0, 1.08, 0.66);
+    for (const [z, r] of [[0.72, 0.36], [-0.62, 0.36]]) { const mg = add(new THREE.CylinderGeometry(r, r, 0.14, 12, 1, true, -Math.PI * 0.15, Math.PI * 0.75).rotateZ(Math.PI / 2), lam({ color: c, side: THREE.DoubleSide }), 0, 0.32, z); mg.rotation.y = z > 0 ? 0 : Math.PI; }
+    const ex = add(new THREE.CylinderGeometry(0.05, 0.06, 0.8, 8).rotateX(Math.PI / 2), chrome, 0.17, 0.4, -0.45); ex.rotation.x = 0.12;
     addBar(g, 0, 1.2, 0.5, 0.78, true, c);
     g.userData.front.push(wheel(0.32, 0.12, 0, 0.32, 0.72)); wheel(0.32, 0.12, 0, 0.32, -0.62);
-    add(new THREE.CircleGeometry(0.09, 10), new THREE.MeshBasicMaterial({ color: '#fff7c2' }), 0, 1.05, 0.69);
-  } else { // jeep
-    const c = color || '#386641';
-    add(new THREE.BoxGeometry(1.8, 0.8, 3.7), P(c), 0, 0.85, 0);
-    add(new THREE.BoxGeometry(1.7, 0.08, 1.9), L('#2b2b2b'), 0, 2.15, -0.6);
-    for (const [x, z] of [[-0.82, 0.3], [0.82, 0.3], [-0.82, -1.5], [0.82, -1.5]]) add(new THREE.BoxGeometry(0.07, 0.95, 0.07), L('#2b2b2b'), x, 1.7, z);
-    const fw = add(new THREE.BoxGeometry(1.6, 0.6, 0.05), phong({ color: '#9ecae1', transparent: true, opacity: .4 }), 0, 1.55, 0.35);
-    add(new THREE.CylinderGeometry(0.4, 0.4, 0.25, 12).rotateX(Math.PI / 2), tyreMat, 0, 1.0, -1.95);
+    add(new THREE.CircleGeometry(0.08, 10), new THREE.MeshBasicMaterial({ color: '#fff7c2' }), 0, 1.08, 0.715);
+  } else { // jeep: the Kerala hill jeep, low bonnet, high tub, flared arches, canvas hood
+    const c = color || '#386641', dk = '#' + new THREE.Color(c).multiplyScalar(0.55).getHexString();
+    const sh = new THREE.Shape(); [[-1.85, 0.5], [-1.85, 1.32], [0.32, 1.32], [0.42, 1.2], [1.8, 1.12], [1.9, 0.95], [1.9, 0.55], [1.8, 0.5]].forEach(([u, v], i) => i ? sh.lineTo(u, v) : sh.moveTo(u, v));
+    const bg = new THREE.ExtrudeGeometry(sh, { depth: 1.62, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.05, bevelSegments: 2 }); bg.rotateY(-Math.PI / 2); bg.translate(0.81, 0, 0); bg.computeVertexNormals(); add(bg, P(c), 0, 0, 0);
+    for (const z of [1.2, -1.2]) for (const x of [-0.84, 0.84]) add(new THREE.CylinderGeometry(0.56, 0.56, 0.34, 14, 1, true, 0, Math.PI).rotateZ(Math.PI / 2), lam({ color: dk, side: THREE.DoubleSide }), x, 0.5, z);
+    add(new THREE.BoxGeometry(1.1, 0.42, 0.06), L('#1c1c1c'), 0, 0.88, 1.97);
+    for (let i = -3; i <= 3; i++) add(new THREE.BoxGeometry(0.05, 0.34, 0.04), L('#8d9196'), i * 0.14, 0.88, 2.0);
+    add(new THREE.BoxGeometry(1.9, 0.12, 0.16), L('#2b2b2b'), 0, 0.55, 2.0);
+    const hood = new THREE.CylinderGeometry(0.84, 0.84, 2.0, 16, 1, true, -Math.PI / 2, Math.PI); hood.rotateX(-Math.PI / 2); hood.scale(1, 0.5, 1);
+    add(hood, lam({ color: '#d6ccaa', side: THREE.DoubleSide }), 0, 1.82, -0.78);
+    add(new THREE.BoxGeometry(1.68, 0.5, 0.05), lam({ color: '#c9bf9c' }), 0, 1.57, -1.78);
+    const fw = add(new THREE.BoxGeometry(1.6, 0.55, 0.05), phong({ color: '#9ecae1', transparent: true, opacity: .4 }), 0, 1.6, 0.34); fw.rotation.x = -0.12;
+    add(new THREE.CylinderGeometry(0.4, 0.4, 0.25, 12).rotateX(Math.PI / 2), tyreMat, 0, 1.0, -1.98);
     for (const [x, z] of [[-0.85, 1.2], [0.85, 1.2], [-0.85, -1.2], [0.85, -1.2]]) { const w = wheel(0.42, 0.3, x, 0.42, z); if (z > 0) g.userData.front.push(w); }
     add(new THREE.BoxGeometry(1.7, 0.3, 0.35), L('#2b2b2b'), 0, 1.3, 0.55);
     addSteerWheel(g, -0.45, 1.42, 0.36, 0.2, 0.6, '#1b1b1b');
