@@ -281,21 +281,21 @@ const VEH = {
     hull: [[12, 352, 0], [8, 240, 0], [330, 378, 0], [600, 378, 0], [676, 300, 0], [30, 10, 1], [270, 3, 1], [505, 14, 1], [575, 60, 1]],
     M: 300, wheelM: 12, drive: [1, 0], sag: 0.055, up: 0.12, down: 0.05, zeta: 0.42,
     T: 440, sMax: 64, rev: 0.45, brake: 260, mu: 1.0, tank: 100, burn: 2.8, idle: 0.45, air: 1250, drag: 0.55, cost: 0,
-    view: [11, 20], upBase: 110,
+    view: [8, 14.5], upBase: 110,
   },
   jeep: {
     img: { w: 905, h: 457, ppm: 229, com: [470, 270], wheels: [[225.7, 365.3, 90.4], [734.3, 363.8, 91.6]] },
     hull: [[40, 330, 0], [60, 352, 0], [4, 200, 0], [480, 362, 0], [895, 330, 0], [800, 160, 0], [80, 6, 1], [300, 3, 1], [510, 6, 1]],
     M: 520, wheelM: 24, drive: [1, 1], sag: 0.08, up: 0.17, down: 0.07, zeta: 0.5,
     T: 820, sMax: 44, rev: 0.5, brake: 700, mu: 1.15, tank: 125, burn: 3.1, idle: 0.5, air: 2600, drag: 0.7, cost: 2500,
-    view: [12, 22], upBase: 220,
+    view: [8.6, 16], upBase: 220,
   },
   bus: {
     img: { w: 1543, h: 543, ppm: 142.9, com: [850, 330], wheels: [[464.2, 457.8, 84.6], [1260.4, 457.8, 84.4]] },
     hull: [[20, 440, 0], [30, 120, 0], [620, 468, 0], [860, 472, 0], [1100, 468, 0], [1540, 440, 0], [1530, 120, 0], [60, 46, 1], [780, 40, 1], [1490, 58, 1]],
     M: 2600, wheelM: 90, drive: [1, 0], sag: 0.07, up: 0.15, down: 0.06, zeta: 0.55,
     T: 9800, sMax: 26, rev: 0.4, brake: 6000, mu: 1.05, tank: 190, burn: 3.0, idle: 0.6, air: 14000, drag: 2.6, cost: 6000,
-    view: [16, 30], upBase: 380,
+    view: [11.5, 22], upBase: 380,
   },
 };
 const UPS = ['engine', 'tank', 'susp', 'tyre'];
@@ -1112,7 +1112,7 @@ function updateCam(dt, snap) {
   const sp = Math.hypot(car.vx, car.vy);
   let ts, tx, ty;
   if (mode === 'garage') {
-    ts = baseScale(car.vk) * (W > H ? 1.35 : 1.15);
+    ts = baseScale(car.vk) * (W > H ? 1.1 : 1.0);
     const fx = W > H ? W * 0.22 : W * 0.5, fy = W > H ? H * 0.66 : H * 0.3;
     tx = car.x + (W * 0.5 - fx) / ts; ty = car.y + (fy - H * 0.56) / ts + 0.6;
   } else {
@@ -1141,7 +1141,7 @@ function drawBackground() {
   // where is the road on screen? the painting sits on it, smoothed so it doesn't bounce
   const gy = sy(TH(gx)); if (bgGround === null) bgGround = gy;
   bgGround += (clamp(gy, H * 0.42, H * 0.98) - bgGround) * 0.06;
-  const bgH = Math.max(H * 0.74, Math.min(H * 0.95, W / 3.2));
+  const bgH = Math.max(H * 0.64, Math.min(H * 0.88, W / 3.4));
   const bottom = bgGround + bgH * 0.1, top = bottom - bgH;
   const z = zoneAt(gx), fade = 70;
   const draw = (zi, alpha) => {
@@ -1509,7 +1509,7 @@ function drawRiders(vk) {
     const wow = car.air || Math.abs(car.w) > 1.5;
     drawAami(ctx, { t: time, dir: 1, mood: wow ? 'wow' : car.fatal ? 'worry' : 'happy', blink: (time % 4) < 0.12 ? 1 : 0, wave: run && run.wave > 0 });
     ctx.restore();
-    ctx.save(); ctx.translate(ax - 70 * (vk === 'auto' ? 0.5 : 0.6), ay - 190); ctx.scale(ka * 0.55, ka * 0.55);
+    ctx.save(); ctx.translate(ax + 52, ay - 118); ctx.scale(ka * 0.5, ka * 0.5);
     drawKittu(ctx, { t: time, dir: 1, mood: wow ? 'scared' : 'happy', blink: (time % 5) < 0.1 ? 1 : 0 });
     ctx.restore();
   }
@@ -1630,10 +1630,11 @@ function startRun() {
   AU.init(); AU.click();
   if (!SV.own[viewVk]) return;
   SV.sel = viewVk; save();
-  car = makeCar(viewVk, SV.ups[viewVk], 2);
+  const dbgX = +(new URLSearchParams(location.search).get('x') || 0);
+  car = makeCar(viewVk, SV.ups[viewVk], location.search.includes('debug') && dbgX ? dbgX : 2);
   for (let i = 0; i < 300; i++) physStep(car, {}, 1 / 600, { grip: 1, burnMul: 0 });
   items = buildItems();
-  run = { coins: 0, air: 0, airNow: 0, rot: 0, flips: 0, cps: 0, zone: 0, fuels: 0, horns: 0, rainDist: 0, lastX: car.x, coinStreak: 0, coinT: 0, stopT: 0, crashT: 0, upT: 0, hair: 0, said: {}, wave: 0, maxX: car.x, bestSaid: false, elephant: {}, lowSaid: false, started: false, t: 0 };
+  run = { coins: 0, maxX0: car.x, air: 0, airNow: 0, rot: 0, flips: 0, cps: 0, zone: 0, fuels: 0, horns: 0, rainDist: 0, lastX: car.x, coinStreak: 0, coinT: 0, stopT: 0, crashT: 0, upT: 0, hair: 0, said: {}, wave: 0, maxX: car.x, bestSaid: false, elephant: {}, lowSaid: false, started: false, t: 0 };
   inp.gas = inp.brake = false;
   parts = []; floats = []; dq.length = 0;
   mode = 'play'; $('garage').classList.add('hidden'); $('resOv').classList.add('hidden'); $('pauseOv').classList.add('hidden');
