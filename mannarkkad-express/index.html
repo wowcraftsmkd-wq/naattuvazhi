@@ -413,7 +413,7 @@ function physStep(car, inp, dt, env) {
     if (Tw) { wh.s += Tw / wh.J * dt; T += Tw; }
     if (inp.brake && wh.s > 1.2) { const ds = Math.min(wh.s, car.V.brake / wh.J * dt); wh.s -= ds; T -= ds * wh.J / dt; }
     if (!wh.contact) wh.s *= (1 - 0.6 * dt);
-    else if (!thr && !inp.brake && Math.abs(wh.s * wh.r) < 0.8) wh.s *= Math.max(0, 1 - 14 * dt);   // hand brake when stopped, so you can wait on a slope
+    else if (!thr && !inp.brake && Math.abs(wh.s * wh.r) < 1.2) wh.s = 0;   // hand brake when nearly stopped, so you can wait on a slope
     // suspension
     let spr = -wh.k * (wh.c - wh.c0) - wh.b * wh.cv;
     if (wh.c < wh.cMin) spr += car.kStop * (wh.cMin - wh.c) - car.bStop * Math.min(0, wh.cv);
