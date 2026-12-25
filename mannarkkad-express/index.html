@@ -1374,7 +1374,7 @@ function drawRoad() {
   // river under the bridge
   const bL = sx(BR0 - 30), bR = sx(BR1 + 30);
   if (bR > 0 && bL < W) {
-    const wy = sy(-3.4);
+    const wy = sy(BR_H - 2.7);
     const g = ctx.createLinearGradient(0, wy, 0, H); g.addColorStop(0, '#5aa7c4'); g.addColorStop(1, '#2f6f8c');
     ctx.fillStyle = g; ctx.fillRect(Math.max(0, bL), wy, Math.min(W, bR) - Math.max(0, bL), H - wy);
     ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1.5;
@@ -1504,12 +1504,12 @@ function drawRiders(vk) {
   ctx.restore();
   // Aami (and Kittu on her shoulder) in the back
   if (typeof drawAami === 'function') {
-    const [ax, ay] = R.kids, ka = (vk === 'auto' ? 248.7 : 229) * 0.043;
+    const [ax, ay] = R.kids, ka = (vk === 'auto' ? 248.7 : 229) * 0.037;
     ctx.save(); ctx.translate(ax, ay + Math.sin(time * 8 + 1) * (Math.abs(car.vx) > 1 ? 1 : 0)); ctx.scale(ka, ka);
     const wow = car.air || Math.abs(car.w) > 1.5;
     drawAami(ctx, { t: time, dir: 1, mood: wow ? 'wow' : car.fatal ? 'worry' : 'happy', blink: (time % 4) < 0.12 ? 1 : 0, wave: run && run.wave > 0 });
     ctx.restore();
-    ctx.save(); ctx.translate(ax + 52, ay - 118); ctx.scale(ka * 0.5, ka * 0.5);
+    ctx.save(); ctx.translate(ax + 45, ay - 102); ctx.scale(ka * 0.5, ka * 0.5);
     drawKittu(ctx, { t: time, dir: 1, mood: wow ? 'scared' : 'happy', blink: (time % 5) < 0.1 ? 1 : 0 });
     ctx.restore();
   }
@@ -1877,6 +1877,7 @@ function frame(now) {
   // draw
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   if (shake > 0) { ctx.translate((Math.random() - 0.5) * shake * 8, (Math.random() - 0.5) * shake * 8); shake = Math.max(0, shake - dt * 2.5); }
+  ctx.fillStyle = '#6e3f26'; ctx.fillRect(-20, -20, W + 40, H + 40);
   drawBackground();
   drawProps();
   drawItems();
