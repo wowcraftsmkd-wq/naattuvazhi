@@ -1160,6 +1160,7 @@ function drawBackground() {
     else { const q = (gx - 2100) / 1600; p = q - Math.floor(q); }
     const off = -p * (bw - W);
     ctx.drawImage(im, off, top, bw, bgH);
+    if (top > -2) { const fg = ctx.createLinearGradient(0, top - 1, 0, top + bgH * 0.12); fg.addColorStop(0, skyEdge[zi]); fg.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = fg; ctx.fillRect(0, top - 1, W, bgH * 0.12 + 1); }
     if (zi === 3 && p > 0.85) { ctx.globalAlpha = alpha * (p - 0.85) / 0.15; ctx.drawImage(im, off + (bw - W) , top, bw, bgH); ctx.globalAlpha = alpha; }
     if (zi === 0) { // shop boards, written fresh in Malayalam
       const k = bgH / im.height; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
