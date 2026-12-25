@@ -2030,7 +2030,7 @@ function lifeStart(preview) {
   for (const gx of GOATS) if (r() < 0.8) L.ents.push({ k: 'goats', x: gx + (r() - 0.5) * 30, v: 0, laneT: 0, len: 3.2, h: 0.8, solid: true, st: 'stand', t: 0, n: 3 + Math.floor(r() * 3), herder: makeLook(r, 'adult'), ph: r() * 6 });
   for (const ex of E_CROSS) L.ents.push({ k: 'ele', x: ex, v: 0, laneT: 1, len: 5.4, h: 3.2, solid: false, st: 'wait', t: 0, calf: r() < 0.6, ph: r() * 6 });
   for (const zx of SCHOOLS) L.zebra[zx] = { kids: Array.from({ length: 3 + Math.floor(r() * 3) }, () => makeLook(r, 'kid')), warden: makeLook(r, 'adult'), st: 'wait', t: 0, done: false, fast: false };
-  L.fest = Array.from({ length: 12 }, (_, i) => ({ look: makeLook(r, i % 5 === 4 ? 'kid' : 'adult'), x: FEST[0] + 4 + i * 4.6 + r() * 2, ph: r() * 6, drum: i >= 3 && i <= 5, balloons: i === 8 }));
+  L.fest = Array.from({ length: 24 }, (_, i) => ({ look: makeLook(r, i % 4 === 3 ? 'kid' : 'adult'), x: FEST[0] + 3 + i * 2.5 + r() * 1.4, ph: r() * 6, drum: i >= 9 && i <= 12, balloons: i === 5 || i === 18 }));
 }
 function jobFor(i, r) {
   const kinds = ['parcel'];
@@ -2226,12 +2226,14 @@ function stepAnimal(e, dt, sp) {
 }
 function stepEle(e, dt, sp) {
   const dx = e.x - car.x;
-  if (e.st === 'wait' && dx < 70 && dx > 20) { e.st = 'in'; e.t = 0; AU.trumpet(); if (!L.said.eleX) { L.said.eleX = 1; say('eleCross'); } }
-  if (e.st === 'in') { e.laneT = Math.max(0, e.laneT - dt / 2.4); e.t += dt; if (e.laneT <= 0.5) e.solid = true; if (e.laneT <= 0) { e.st = 'on'; e.t = 7.5; e.patient = true; } }
+  if (e.st === 'wait' && dx < 52 && dx > 14) { e.st = 'in'; e.t = 0; AU.trumpet(); if (!L.said.eleX) { L.said.eleX = 1; say('eleCross'); } }
+  if (e.st === 'in') { e.laneT = Math.max(0, e.laneT - dt / 2.4); e.t += dt; if (e.laneT <= 0.5) e.solid = true; if (e.laneT <= 0) { e.st = 'on'; e.t = 0; e.waitT = 0; e.patient = true; } }
   else if (e.st === 'on') {
-    e.t -= dt;
-    if (honked(e.x - 45, e.x + 3)) { if (!e.angry) { e.angry = 1; e.t += 4; e.patient = false; AU.trumpet(); shake = 0.6; vib([60, 40, 60]); say('eleAngry'); bubble(e.x, TH(e.x) + 4, '!!'); } }
-    if (e.t <= 0) { e.st = 'out'; e.t = 0; }
+    e.t += dt;
+    if (dx > 0 && dx < 40 && sp < 1) e.waitT += dt;   // it leaves once you have waited quietly for a while
+    if (honked(e.x - 45, e.x + 3)) { if (!e.angry) { e.angry = 1; e.waitT -= 4; e.patient = false; AU.trumpet(); shake = 0.6; vib([60, 40, 60]); say('eleAngry'); bubble(e.x, TH(e.x) + 4, '!!'); } }
+    if (e.t > 2 && Math.random() < dt * 0.25) AU.tone('sawtooth', 70, 0.2, 0.6, 0.03, 55);
+    if (e.waitT > 4.5 || e.t > 22 || dx > 80 || dx < -10) { e.st = 'out'; e.t = 0; }
   } else if (e.st === 'out') {
     e.laneT -= dt / 2.6; if (e.laneT < -0.6) { e.gone = true; }
     if (e.laneT < -0.15) e.solid = false;
