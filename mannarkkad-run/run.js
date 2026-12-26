@@ -287,15 +287,32 @@ function startRun() {
 
 // ---------------- input ----------------
 let tStart = null;
-canvas.addEventListener('pointerdown', e => { tStart = { x: e.clientX, y: e.clientY, done: false }; A.initAudio(); });
-canvas.addEventListener('pointermove', e => { if (!tStart || tStart.done) return; const dx = e.clientX - tStart.x, dy = e.clientY - tStart.y; const th = Math.max(24, Math.min(innerWidth, innerHeight) * 0.045); if (Math.hypot(dx, dy) > th) { tStart.done = true; act(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'R' : 'L') : (dy > 0 ? 'D' : 'U')); } });
-addEventListener('pointerup', () => { tStart = null; });
+// Touch works through touch events first (the surest way on iPhone Safari and the Instagram / Facebook in-app
+// browsers), with pointer events for mouse and pens. A swipe moves, jumps or slides; a quick tap also works:
+// left third = move left, right third = move right, middle = jump.
+let lastTouchT = 0;
+function gStart(x, y) { tStart = { x, y, t: performance.now(), done: false }; A.initAudio(); }
+function gMove(x, y) { if (!tStart || tStart.done) return; const dx = x - tStart.x, dy = y - tStart.y; const th = Math.max(22, Math.min(innerWidth, innerHeight) * 0.04); if (Math.hypot(dx, dy) > th) { tStart.done = true; act(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'R' : 'L') : (dy > 0 ? 'D' : 'U')); } }
+function gEnd(x, y) { if (tStart && !tStart.done && performance.now() - tStart.t < 350 && state === 'run' && !paused) { const w = innerWidth; act(x < w * 0.33 ? 'L' : x > w * 0.67 ? 'R' : 'U'); } tStart = null; }
+const onPlayfield = t => t === canvas || t === document.body || t?.id === 'hud' || !!t?.closest?.('#hud');
+document.addEventListener('touchstart', e => { lastTouchT = performance.now(); A.initAudio(); if (state !== 'run' || !onPlayfield(e.target)) return; const t = e.changedTouches[0]; gStart(t.clientX, t.clientY); e.preventDefault(); }, { passive: false });
+document.addEventListener('touchmove', e => { if (state === 'run' && tStart) { const t = e.changedTouches[0]; gMove(t.clientX, t.clientY); } if (state === 'run' || e.target === canvas) e.preventDefault(); }, { passive: false });
+document.addEventListener('touchend', e => { lastTouchT = performance.now(); if (state !== 'run' || !tStart) return; const t = e.changedTouches[0]; gEnd(t.clientX, t.clientY); }, { passive: false });
+document.addEventListener('touchcancel', () => { tStart = null; });
+canvas.addEventListener('pointerdown', e => { if (e.pointerType === 'touch' || performance.now() - lastTouchT < 800) return; gStart(e.clientX, e.clientY); });
+canvas.addEventListener('pointermove', e => { if (e.pointerType === 'touch' || performance.now() - lastTouchT < 800) return; gMove(e.clientX, e.clientY); });
+addEventListener('pointerup', e => { if (e.pointerType === 'touch' || performance.now() - lastTouchT < 800) return; gEnd(e.clientX, e.clientY); });
 addEventListener('keydown', e => {
   const k = e.key; if (['ArrowLeft', 'a', 'A'].includes(k)) act('L'); else if (['ArrowRight', 'd', 'D'].includes(k)) act('R'); else if (['ArrowUp', 'w', 'W', ' '].includes(k)) act('U'); else if (['ArrowDown', 's', 'S'].includes(k)) act('D');
   else if (k === 'Escape' || k === 'p' || k === 'P') togglePause(); else if (k === 'Enter' && state === 'menu') startRun();
   if (k.startsWith('Arrow') || k === ' ') e.preventDefault();
 });
-for (const [id, a] of [['pL', 'L'], ['pR', 'R'], ['pU', 'U'], ['pD', 'D']]) $(id).addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); A.initAudio(); act(a); });
+for (const [id, a] of [['pL', 'L'], ['pR', 'R'], ['pU', 'U'], ['pD', 'D']]) {
+  $(id).addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); lastTouchT = performance.now(); A.initAudio(); act(a); }, { passive: false });
+  $(id).addEventListener('pointerdown', e => { if (e.pointerType === 'touch' || performance.now() - lastTouchT < 800) return; e.preventDefault(); e.stopPropagation(); A.initAudio(); act(a); });
+}
+// buttons answer on the first touch too (some in-app browsers drop or delay the click after a touch)
+function fastTap(el, fn) { let tt = 0; el.addEventListener('touchend', e => { e.preventDefault(); tt = performance.now(); fn(e); }, { passive: false }); el.addEventListener('click', e => { if (performance.now() - tt < 700) return; fn(e); }); }
 function act(a) {
   if (state !== 'run' || paused || !P.alive) return;
   const seg = P.seg;
@@ -342,9 +359,7 @@ const clock = { t: 0 };
 function frame(now) {
   requestAnimationFrame(frame);
   let dt = Math.min(0.05, (now - tPrev) / 1000) * TS; tPrev = now; if (paused) dt = 0; clock.t += dt;
-  if (state === 'run' && dt > 0) step(dt);
-  else if (state === 'dead') deadStep(dt);
-  else if (state === 'menu') menuStep(dt);
+  try { if (state === 'run' && dt > 0) step(dt); else if (state === 'dead') deadStep(dt); else if (state === 'menu') menuStep(dt); } catch (e) { if (!window.__errShown) { window.__errShown = 1; console.error(e); } }
   // things everywhere
   const t = clock.t;
   for (const seg of segs) for (const o of seg.obs) if (o.type === 'pow' && o.m.visible) { o.inner.rotation.y = t * 2; o.inner.position.y = 0.9 + Math.sin(t * 3 + o.s0) * 0.15; }
@@ -586,11 +601,11 @@ function menuStep(dt) {
 function togglePause() { if (state !== 'run') return; paused = !paused; $('cPause').classList.toggle('hide', !paused); $('pMis').innerHTML = misHTML(true); if (paused) A.stopMusic(); else A.startMusic(); }
 
 // buttons
-$('bPlay').onclick = () => { A.initAudio(); A.sfx('click'); startRun(); };
-$('bAgain').onclick = () => { A.sfx('click'); startRun(); };
-$('bMenu').onclick = () => { A.sfx('click'); goMenu(); };
-$('bRevive').onclick = () => revive();
-$('bPause').onclick = () => togglePause(); $('bResume').onclick = () => togglePause(); $('bQuit').onclick = () => { showOverFromPause(); };
+fastTap($('bPlay'), () => { if (state !== 'menu') return; A.initAudio(); A.sfx('click'); startRun(); });
+fastTap($('bAgain'), () => { if (state !== 'dead') return; A.initAudio(); A.sfx('click'); startRun(); });
+fastTap($('bMenu'), () => { A.sfx('click'); goMenu(); });
+fastTap($('bRevive'), () => { if (state === 'dead') revive(); });
+fastTap($('bPause'), () => togglePause()); fastTap($('bResume'), () => togglePause()); $('bQuit').onclick = () => { showOverFromPause(); };
 function showOverFromPause() { paused = false; $('cPause').classList.add('hide'); die('crash', ''); deadT = 1.7; }
 $('bPad').onclick = () => { SV.pad = padOn ? 0 : 1; save(); showPad(); };
 $('bLang').onclick = () => { LANG = LANG === 'en' ? 'ml' : 'en'; try { localStorage.setItem('nv_lang', LANG); } catch (e) { } applyLang(); renderMenu(); A.sfx('click'); };

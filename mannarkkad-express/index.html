@@ -1194,17 +1194,26 @@ let viewVk = SV.sel;
 let bgGround = null;
 
 // ---------- input
+// touch events first (surest on iPhone Safari and in-app browsers), pointer events for mouse
+let lastTouchT = 0; const viaTouch = e => e.pointerType === 'touch' || performance.now() - lastTouchT < 800;
 function bindPedal(el, key) {
-  const on = e => { e.preventDefault(); AU.init(); inp[key] = true; el.classList.add('on'); try { el.setPointerCapture(e.pointerId); } catch (x) { } };
-  const off = e => { e.preventDefault(); inp[key] = false; el.classList.remove('on'); };
-  el.addEventListener('pointerdown', on); el.addEventListener('pointerup', off); el.addEventListener('pointercancel', off); el.addEventListener('lostpointercapture', off);
+  const on = () => { AU.init(); inp[key] = true; el.classList.add('on'); };
+  const off = () => { inp[key] = false; el.classList.remove('on'); };
+  el.addEventListener('touchstart', e => { e.preventDefault(); lastTouchT = performance.now(); on(); }, { passive: false });
+  el.addEventListener('touchend', e => { e.preventDefault(); lastTouchT = performance.now(); if (!e.targetTouches.length) off(); }, { passive: false });
+  el.addEventListener('touchcancel', () => off());
+  el.addEventListener('pointerdown', e => { if (viaTouch(e)) return; e.preventDefault(); on(); try { el.setPointerCapture(e.pointerId); } catch (x) { } });
+  el.addEventListener('pointerup', e => { if (!viaTouch(e)) off(); }); el.addEventListener('pointercancel', e => { if (!viaTouch(e)) off(); }); el.addEventListener('lostpointercapture', e => { if (!viaTouch(e)) off(); });
   el.addEventListener('contextmenu', e => e.preventDefault());
 }
 bindPedal($('pGas'), 'gas'); bindPedal($('pBrake'), 'brake');
 const hb = $('bHorn');
-hb.addEventListener('pointerdown', e => { e.preventDefault(); AU.init(); hb.classList.add('on'); hornDown(); try { hb.setPointerCapture(e.pointerId); } catch (x) { } });
-const hu = e => { hb.classList.remove('on'); AU.hornOff(); };
-hb.addEventListener('pointerup', hu); hb.addEventListener('pointercancel', hu);
+const hd = () => { AU.init(); hb.classList.add('on'); hornDown(); };
+const hu = () => { hb.classList.remove('on'); AU.hornOff(); };
+hb.addEventListener('touchstart', e => { e.preventDefault(); lastTouchT = performance.now(); hd(); }, { passive: false });
+hb.addEventListener('touchend', e => { e.preventDefault(); lastTouchT = performance.now(); hu(); }, { passive: false }); hb.addEventListener('touchcancel', hu);
+hb.addEventListener('pointerdown', e => { if (viaTouch(e)) return; e.preventDefault(); hd(); try { hb.setPointerCapture(e.pointerId); } catch (x) { } });
+hb.addEventListener('pointerup', e => { if (!viaTouch(e)) hu(); }); hb.addEventListener('pointercancel', e => { if (!viaTouch(e)) hu(); });
 function hornDown() { if (car) AU.hornOn(car.vk); if (run) run.horns++; lifeHorn(); }
 window.addEventListener('keydown', e => {
   if (e.repeat) return; AU.init();
@@ -2035,7 +2044,7 @@ $('sLang').onclick = () => { LANG = LANG === 'en' ? 'ml' : 'en'; try { localStor
 $('sSnd').onclick = () => { SV.sound = SV.sound ? 0 : 1; save(); AU.init(); AU.setOn(!!SV.sound); AU.click(); refreshChips(); };
 $('sRain').onclick = () => { AU.click(); toggleRain(); };
 $('sTime').onclick = () => { SV.time = SV.time === 'live' ? 'day' : SV.time === 'day' ? 'night' : 'live'; save(); DS = dayState(); AU.click(); refreshChips(); };
-$('bStart').onclick = () => startRun();
+{ let tt = 0; const go = () => { if (mode === 'garage') startRun(); }; $('bStart').addEventListener('touchend', e => { e.preventDefault(); tt = performance.now(); go(); }, { passive: false }); $('bStart').addEventListener('click', () => { if (performance.now() - tt > 700) go(); }); }
 
 // ===================== LIFE: stops & passengers, traffic, animals, people, hazards, jobs =====================
 const PSC = 1.65 / 31;                              // drawPerson units -> metres
