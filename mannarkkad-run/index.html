@@ -117,7 +117,6 @@ button{font-family:inherit;cursor:pointer;border:0;color:inherit}
 }
 @media (orientation:portrait){ .mid{margin-bottom:4px} }
 </style>
-<script type="importmap">{"imports":{"three":"../vendor/three.js","../js/arena.js":"../js/arena.js?v=0a9ed720","../js/atm.js":"../js/atm.js?v=c3727986","../js/character.js":"../js/character.js?v=35186c2e","../js/countryside.js":"../js/countryside.js?v=e2a337a1","../js/genspot.js":"../js/genspot.js?v=5ea7ae2c","../js/gentown.js":"../js/gentown.js?v=35af4d6b","../js/gfx.js":"../js/gfx.js?v=748e9928","../js/i18n.js":"../js/i18n.js?v=5f9cbc6a","../js/i18n_en.js":"../js/i18n_en.js?v=dde47e3c","../js/interior.js":"../js/interior.js?v=1c755e95","../js/kerala.js":"../js/kerala.js?v=9df3c4ca","../js/keralamap.js":"../js/keralamap.js?v=aaf63caa","../js/listings.js":"../js/listings.js?v=ba261f14","../js/main.js":"../js/main.js?v=46b94714","../js/net.js":"../js/net.js?v=dc3ff24f","../js/people.js":"../js/people.js?v=8415fb7e","../js/regions.js":"../js/regions.js?v=66c90c23","../js/rides.js":"../js/rides.js?v=07648377","../js/sevens.js":"../js/sevens.js?v=64a6b6d4","../js/shops.js":"../js/shops.js?v=c81d88c2","../js/spots.js":"../js/spots.js?v=1fc84313","../js/street.js":"../js/street.js?v=a0215ffa","../js/tourism.js":"../js/tourism.js?v=c6b884fd","../js/townlife.js":"../js/townlife.js?v=77d601e0","../js/towns.js":"../js/towns.js?v=c66d56f8","../js/voicehen.js":"../js/voicehen.js?v=40ed8c53","../js/work.js":"../js/work.js?v=d4efe541","../js/world.js":"../js/world.js?v=9ae08e99","../vendor/gltf/BufferGeometryUtils.js":"../vendor/gltf/BufferGeometryUtils.js?v=955c6364","../vendor/gltf/GLTFLoader.js":"../vendor/gltf/GLTFLoader.js?v=6461dd03","../vendor/gltf/SkeletonUtils.js":"../vendor/gltf/SkeletonUtils.js?v=457d6868","./scene.js":"./scene.js?v=47b80bba","./audio.js":"./audio.js?v=84949f4c","./chars.js":"./chars.js?v=3fe88a21"}}</script>
 </head>
 <body>
 <canvas id="c"></canvas>
@@ -176,6 +175,14 @@ button{font-family:inherit;cursor:pointer;border:0;color:inherit}
     <div class="row"><a class="btn wa" id="bShare" target="_blank" rel="noopener">WhatsApp</a><button class="btn" id="bMenu" data-t="menu"></button></div>
   </div>
 </div>
-<script type="module" src="run.js?v=f596a544"></script>
+<script>
+(function(){var shown=0;function msg(t,sub){if(shown||window.__booted)return;shown=1;var l=document.getElementById('load');if(!l)return;l.classList.remove('hide');var p=document.getElementById('loadTxt');p.innerHTML=t+'<br><small style="opacity:.8">'+(sub||'')+'</small><br><button onclick="location.reload()" style="margin-top:14px;font:700 17px inherit;padding:10px 22px;border:0;border-radius:14px;background:#ffd24a;color:#222">വീണ്ടും ശ്രമിക്കാം / Retry</button>';}
+window.__bootMsg=msg;
+try{var c=document.createElement('canvas');if(!(c.getContext('webgl2')||c.getContext('webgl')))msg('ഈ ബ്രൗസറിൽ 3D കളിക്കാൻ പറ്റുന്നില്ല','Safari / Chrome-ൽ തുറക്കൂ: മുകളിലെ ⋯ മെനു → Open in browser');}catch(e){}
+window.addEventListener('error',function(e){if(!window.__booted)msg('ലോഡ് ചെയ്യുന്നതിൽ പ്രശ്നം','Safari / Chrome-ൽ തുറന്ന് നോക്കൂ · '+String(e.message||'').slice(0,80));});
+window.addEventListener('unhandledrejection',function(e){if(!window.__booted)msg('ലോഡ് ചെയ്യുന്നതിൽ പ്രശ്നം','Safari / Chrome-ൽ തുറന്ന് നോക്കൂ');});
+setTimeout(function(){msg('ലോഡ് ആകാൻ സമയമെടുക്കുന്നു','നെറ്റ് സ്പീഡ് നോക്കൂ, അല്ലെങ്കിൽ Safari / Chrome-ൽ തുറക്കൂ');},25000);})();
+</script>
+<script src="run.bundle.js?v=f4f11bec"></script>
 </body>
 </html>

@@ -359,7 +359,7 @@ const clock = { t: 0 };
 function frame(now) {
   requestAnimationFrame(frame);
   let dt = Math.min(0.05, (now - tPrev) / 1000) * TS; tPrev = now; if (paused) dt = 0; clock.t += dt;
-  try { if (state === 'run' && dt > 0) step(dt); else if (state === 'dead') deadStep(dt); else if (state === 'menu') menuStep(dt); } catch (e) { if (!window.__errShown) { window.__errShown = 1; console.error(e); } }
+  try { if (state === 'run' && dt > 0) step(dt); else if (state === 'dead') deadStep(dt); else if (state === 'menu') menuStep(dt); } catch (e) { if (!window.__errShown) { window.__errShown = 1; console.error(e); try { const d = document.createElement('div'); d.style.cssText = 'position:fixed;left:6px;bottom:6px;z-index:99;font:11px sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:3px 6px;border-radius:6px;pointer-events:none'; d.textContent = 'err: ' + String(e && e.message || e).slice(0, 90); document.body.appendChild(d); } catch (_) { } } }
   // things everywhere
   const t = clock.t;
   for (const seg of segs) for (const o of seg.obs) if (o.type === 'pow' && o.m.visible) { o.inner.rotation.y = t * 2; o.inner.position.y = 0.9 + Math.sin(t * 3 + o.s0) * 0.15; }
@@ -621,13 +621,13 @@ A.setMusic(!!SV.music); A.setSound(!!SV.sound);
 (async () => {
   applyLang(); refillMissions();
   const bar = $('loadBar'); let pr = 10; const tick = setInterval(() => { pr = Math.min(92, pr + 4); bar.style.width = pr + '%'; }, 120);
-  try { rigOK = await loadRig('../models/'); } catch (e) { rigOK = false; }
+  try { rigOK = await Promise.race([loadRig('../models/'), new Promise(r => setTimeout(() => r(false), 9000))]); } catch (e) { rigOK = false; }
   clearInterval(tick); bar.style.width = '100%';
   initPeds();
   buildHero(); goMenu();
   // warm up the shaders so the first run doesn't stutter
   try { renderer.compile(scene, camera); } catch (e) { }
-  $('load').classList.add('hide');
+  $('load').classList.add('hide'); window.__booted = 1;
   if (location.hash === '#play' || /[?&]autoplay/.test(location.search)) startRun();
   window.__mr = { P, SV, segs, setTS: v => TS = v, setD: v => START_D = v, get state() { return state; }, startRun, act, PW, run: () => run, die };
   requestAnimationFrame(t => { tPrev = t; frame(t); });
