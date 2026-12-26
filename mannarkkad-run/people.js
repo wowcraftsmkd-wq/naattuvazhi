@@ -3,13 +3,13 @@
 // Their own animations (run, jump, walk, idle, clap) drive them; a slide and a fall are made from those poses
 // by tilting the whole body from the feet. Falls back to the drawn chibis if the models could not load.
 import * as THREE from 'three';
-import { makeCharacter, rigReady, rigSkirts, playRig } from '../js/character.js';
+import { makeCharacter, makeRigCharacter, ubcReady, rigReady, rigSkirts, playRig } from '../js/character.js';
 import { makeChibi, animChibi } from './chars.js';
 
 // who they are: the two heroes and the people on the street
 export const LOOKS = {
   appu: { sx: 0, age: 1, sk: 1, hair: 0, top: 4, bot: 0, md: 1, ft: 2 },          // blue check shirt, folded white mundu, sandals
-  ammu: { sx: 1, age: 1, sk: 2, hair: 0, top: 20, bot: 8, ft: 1 },               // school churidar, plait
+  ammu: { sx: 1, age: 1, sk: 2, hair: 0, top: 20, bot: 9, ft: 2 },               // school churidar with white pants, plait
   street: [
     { sx: 0, age: 2, sk: 0, top: 0, bot: 2, mu: 1, ft: 1 },                      // white shirt, kalli mundu, moustache
     { sx: 1, age: 2, sk: 1, top: 14, bot: 8, hair: 1, ft: 2 },                   // red saree
@@ -27,12 +27,16 @@ const CHIBI_ST = ['man', 'saree', 'oldman', 'kid', 'woman', 'man', 'saree', 'kid
 
 export function makePerson(look, key, i = 0) {
   const g = new THREE.Group();
-  if (!rigReady()) { const c = makeChibi(CHIBI[key] || { kind: CHIBI_ST[i % CHIBI_ST.length] }); g.add(c); g.userData = { chibi: c, handR: c.userData.handR }; return g; }
+  if (!rigReady() && !ubcReady()) { const c = makeChibi(CHIBI[key] || { kind: CHIBI_ST[i % CHIBI_ST.length] }); g.add(c); g.userData = { chibi: c, handR: c.userData.handR }; return g; }
   const pose = new THREE.Group(); g.add(pose);
-  const ch = makeCharacter(look);
+  // realistic people first (Quaternius Universal Base Characters: real proportions, smooth body, face), the stylised ones if those failed
+  const real = ubcReady(); const ch = real ? makeRigCharacter(look) : makeCharacter(look);
+  if (real && look.age === 0) ch.scale.setScalar(0.68);
   const ink = []; ch.traverse(o => { if (o.userData.ink) ink.push(o); }); ink.forEach(o => o.parent.remove(o)); // natural light: no cartoon outline
   ch.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; } });
-  if (look.md) for (const sk of ch.userData.skirts || []) sk.scale.y *= 0.5; // a folded mundu (madakki kuthu) stops at the knee: free to run
+  if (look.md) { // a folded mundu (madakki kuthu) stops at the knee: free to run, and the shins show below it
+    for (const sk of ch.userData.skirts || []) sk.scale.y *= 0.6;
+    ch.traverse(o => { const U = o.material?.userData?.U; if (U?.uHideLo) U.uHideLo.value = 0.5; }); }
   pose.add(ch);
   g.userData = { pose, ch, handR: ch.userData.handR, acc: 0, st: '' };
   return g;

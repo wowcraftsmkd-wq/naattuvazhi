@@ -561,6 +561,8 @@ export function addOutline(g) {
 const RIG = { m: null, f: null, clips: null, loading: null, hip: { m: [0.17, 0.13], f: [0.18, 0.13] }, head: {} };
 export const rigReady = () => !!Q.ready;
 export function loadRig(base = 'models/') { return loadQ(base); }
+export function loadRigUBC(base = 'models/') { return loadUBC(base); }
+export const ubcReady = () => !!(RIG.m && RIG.f && RIG.clips);
 function loadUBC(base = 'models/') {
   if (RIG.loading) return RIG.loading;
   const L = new GLTFLoader(); const get = u => new Promise((res, rej) => L.load(base + u + '?v=20261224b', res, undefined, rej));
@@ -673,7 +675,7 @@ export function makeRigCharacter(L0) {
   u.tight = !sk || !!L.md;
   // animations
   const mixer = new THREE.AnimationMixer(model); const acts = {};
-  for (const [key, clip] of Object.entries({ idle: 'Idle_Loop', walk: 'Walk_Loop', run: 'Jog_Fwd_Loop', sprint: 'Sprint_Loop', sit: 'Sitting_Idle_Loop', drive: 'Driving_Loop', talk: 'Idle_Talking_Loop', dance: 'Dance_Loop' })) { const c = RIG.clips[sx][clip]; if (c) acts[key] = mixer.clipAction(c); }
+  for (const [key, clip] of Object.entries({ idle: 'Idle_Loop', walk: 'Walk_Loop', run: 'Jog_Fwd_Loop', sprint: 'Sprint_Loop', sit: 'Sitting_Idle_Loop', drive: 'Driving_Loop', talk: 'Idle_Talking_Loop', dance: 'Dance_Loop', jump: 'Jump_Loop' })) { const c = RIG.clips[sx][clip]; if (c) acts[key] = mixer.clipAction(c); }
   u.mixer = mixer; u.acts = acts; u.cur = null; u.lastT = 0; u.spd = 0; u.lastP = new THREE.Vector3(); u.model = model;
   play(g, 'idle', 0); mixer.update(Math.random() * 2);
   return g;

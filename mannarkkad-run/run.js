@@ -3,7 +3,7 @@
 // street dog, has smelt it. Three lanes, swipe to change lane, jump, slide, and take the turns at the junctions.
 import * as THREE from 'three';
 import { skyMaterial, waterMaterial, setGfx } from '../js/gfx.js';
-import { loadRig } from '../js/character.js';
+import { loadRig, loadRigUBC } from '../js/character.js';
 import * as S from './scene.js';
 import * as A from './audio.js';
 import { makeTiger, animTiger } from './chars.js';
@@ -57,16 +57,16 @@ const UPC = [250, 600, 1200, 2500, 5000];
 const canvas = $('c');
 const coarse = matchMedia('(pointer:coarse)').matches;
 let renderer;
-try { renderer = new THREE.WebGLRenderer({ canvas, antialias: !coarse || devicePixelRatio < 2, powerPreference: 'high-performance' }); }
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); }
 catch (e) { $('loadTxt').textContent = LANG === 'en' ? '3D does not run in this browser. Open it in Chrome on your phone.' : 'ഈ ബ്രൗസറിൽ 3D ഓടുന്നില്ല. ഫോണിൽ Chrome-ൽ തുറന്ന് നോക്കൂ.'; throw e; }
-renderer.setPixelRatio(Math.min(devicePixelRatio, coarse ? 1.5 : 1.75));
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 const LITE = globalThis.NV_LOOK !== 'natural'; // phones: the same look with cheaper light
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = LITE ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.08; renderer.outputColorSpace = THREE.SRGBColorSpace;
 setGfx('med', renderer);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(68, 1, 0.1, 600);
-function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w < h ? 74 : 62; camera.updateProjectionMatrix(); }
+function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w < h ? 70 : 60; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 
 const IST = (() => { const d = new Date(Date.now() + 5.5 * 3600e3); return d.getUTCHours() + d.getUTCMinutes() / 60; })();
@@ -109,8 +109,9 @@ const rain = new THREE.LineSegments(rainGeo, new THREE.LineBasicMaterial({ color
 
 // ---------------- coins (one instanced mesh for all) ----------------
 const COINS_MAX = 420;
-const coinGeo = new THREE.CylinderGeometry(0.3, 0.3, 0.07, 18).rotateX(Math.PI / 2);
-const coinMat = new THREE.MeshToonMaterial({ color: '#ffc21a', emissive: '#7a4f00' });
+// a real coin: a raised rim round a sunk face, so it catches the light as it spins
+const coinGeo = new THREE.LatheGeometry([[0, 0.028], [0.17, 0.028], [0.19, 0.04], [0.245, 0.044], [0.26, 0.03], [0.26, -0.03], [0.245, -0.044], [0.19, -0.04], [0.17, -0.028], [0, -0.028]].map(([x, y]) => new THREE.Vector2(x, y)), 28).rotateX(Math.PI / 2);
+const coinMat = globalThis.NV_LOOK === 'natural' ? new THREE.MeshStandardMaterial({ color: '#ffc629', metalness: 0.85, roughness: 0.28, emissive: '#5a3a00', emissiveIntensity: 0.6 }) : new THREE.MeshPhongMaterial({ color: '#f5b81c', specular: '#fff1b0', shininess: 70, emissive: '#6b4400' });
 const coinIM = new THREE.InstancedMesh(coinGeo, coinMat, COINS_MAX); coinIM.instanceMatrix.setUsage(THREE.DynamicDrawUsage); coinIM.frustumCulled = false; coinIM.castShadow = false; scene.add(coinIM);
 const coinFree = []; for (let i = COINS_MAX - 1; i >= 0; i--) coinFree.push(i);
 const coins = []; const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _s1 = new THREE.Vector3(1, 1, 1), _s0 = new THREE.Vector3(0, 0, 0), UP = new THREE.Vector3(0, 1, 0);
@@ -372,7 +373,7 @@ const clock = { t: 0 };
 let pfT = 0, pfN = 0, pfLvl = 0;
 function perf(ms) { if (state !== 'run' || paused || ms > 250) return; pfT += ms; pfN++; if (pfT < 2500) return; const avg = pfT / pfN; pfT = 0; pfN = 0;
   if (avg > 25 && pfLvl < 3) { pfLvl++; const pr = renderer.getPixelRatio();
-    if (pfLvl <= 2 && pr > 1) renderer.setPixelRatio(Math.max(1, pr - 0.25));
+    if (pfLvl <= 2 && pr > 1.5) renderer.setPixelRatio(Math.max(1.5, pr - 0.25));
     else { sun.shadow.mapSize.set(512, 512); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } renderer.shadowMap.type = THREE.PCFShadowMap; }
     resize(); } }
 function frame(now) {
@@ -384,7 +385,7 @@ function frame(now) {
   const t = clock.t;
   for (const seg of segs) for (const o of seg.obs) if (o.type === 'pow' && o.m.visible) { o.inner.rotation.y = t * 2; o.inner.position.y = 0.9 + Math.sin(t * 3 + o.s0) * 0.15; }
   // coins spin and fly
-  _q.setFromAxisAngle(UP, t * 3.2);
+  _q.setFromAxisAngle(UP, t * 2.2);
   for (const c of coins) { if (!c.alive || c.i < 0) continue; _m.compose(c.w, _q, _s1); coinIM.setMatrixAt(c.i, _m); }
   coinIM.instanceMatrix.needsUpdate = true;
   // people
@@ -515,9 +516,9 @@ function placeHero(dt, v) {
   const dp = _v2.copy(hp).addScaledVector(_f, -dogGap).addScaledVector(_r, (P.lane < 1 ? 1.35 : -1.35) + Math.sin(clock.t * 1.3) * 0.3); dp.y = 0;
   dog.position.lerp(dp, Math.min(1, dt * 10)); dog.rotation.y = camH; dog.visible = dogGap < 8.5; animTiger(tiger, dt, v);
   // camera: behind and above, leaning into the turn
-  const cp = _v.copy(hp).addScaledVector(_f, -4.3).addScaledVector(_r, -P.x * 0.22); cp.y = 2.5 + P.y * 0.35;
+  const cp = _v.copy(hp).addScaledVector(_f, -3.7).addScaledVector(_r, -P.x * 0.22); cp.y = 2.05 + P.y * 0.35;
   camPos.lerp(cp, Math.min(1, dt * 10));
-  const lk = _v2.copy(hp).addScaledVector(_f, 7).addScaledVector(_r, -P.x * 0.15); lk.y = 1.15 + P.y * 0.25;
+  const lk = _v2.copy(hp).addScaledVector(_f, 10).addScaledVector(_r, -P.x * 0.15); lk.y = 1.3 + P.y * 0.25;
   camLook.lerp(lk, Math.min(1, dt * 12));
   camera.position.copy(camPos); camera.lookAt(camLook);
   const fovT = (innerWidth < innerHeight ? 74 : 62) + (PW.chaya > 0 ? 9 : 0) + Math.min(6, (v - 11) * 0.4); camera.fov += (fovT - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix();
@@ -641,7 +642,7 @@ A.setMusic(!!SV.music); A.setSound(!!SV.sound);
 (async () => {
   applyLang(); refillMissions();
   const bar = $('loadBar'); let pr = 10; const tick = setInterval(() => { pr = Math.min(92, pr + 4); bar.style.width = pr + '%'; }, 120);
-  try { rigOK = await Promise.race([loadRig('../models/'), new Promise(r => setTimeout(() => r(false), 9000))]); } catch (e) { rigOK = false; }
+  try { rigOK = await Promise.race([Promise.all([loadRig('../models/'), loadRigUBC('../models/')]).then(([a, b]) => a || b), new Promise(r => setTimeout(() => r(false), 12000))]); } catch (e) { rigOK = false; }
   clearInterval(tick); bar.style.width = '100%';
   initPeds();
   buildHero(); goMenu();

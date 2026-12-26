@@ -118,9 +118,25 @@ function shop(mb, grp, side, s0, w, kind) {
   // upper floors: windows with sunshades, a parapet, sometimes a sloped tiled roof
   for (let f = 1; f < floors; f++) {
     const y = f * 3.3 + 1.5; const nw = Math.max(1, Math.floor(w / 2.4));
-    for (let i = 0; i < nw; i++) { const z = zc - w / 2 + (i + 0.5) * w / nw; mb.box(0.08, 1.3, 1.1, fx - side * 0.02, y, z, NIGHT && R() < 0.6 ? '#d9b16a' : '#33536b', 0, 0, 0, NIGHT); mb.box(0.6, 0.08, 1.4, fx - side * 0.3, y + 0.8, z, shade(wall, -0.12)); }
+    mb.box(0.2, 0.2, w - 0.1, fx - side * 0.06, f * 3.3 + 0.15, zc, shade(wall, -0.16)); // the floor's band
+    const lit = NIGHT && R() < 0.6, fr = pick(['#efe9dc', '#e2d6bf', '#cfd8dc', '#6d4c41']);
+    for (let i = 0; i < nw; i++) { const z = zc - w / 2 + (i + 0.5) * w / nw;
+      mb.box(0.1, 1.5, 1.32, fx - side * 0.01, y, z, fr); // frame
+      mb.box(0.1, 1.28, 1.1, fx - side * 0.04, y, z, lit ? '#d9b16a' : '#2d4a5e', 0, 0, 0, lit); // glass
+      mb.box(0.12, 1.28, 0.04, fx - side * 0.05, y, z, fr); mb.box(0.12, 0.04, 1.1, fx - side * 0.05, y + 0.2, z, fr); // the window's cross bars
+      for (const dz of [-0.3, 0.3]) mb.box(0.03, 1.2, 0.025, fx - side * 0.1, y, z + dz, '#3a3a3a'); // a grill
+      mb.box(0.24, 0.07, 1.42, fx - side * 0.1, y - 0.78, z, shade(wall, -0.2)); // sill
+      mb.box(0.7, 0.08, 1.5, fx - side * 0.34, y + 0.85, z, shade(wall, -0.12)); }
   }
-  if (R() < 0.35 && kind !== 'market') { const rw = w + 0.4; for (const k of [-1, 1]) mb.box(D * 0.62, 0.18, rw, side * (FRONT + D / 2) + k * side * D * 0.27, H + 1.0, zc, '#b5523b', 0, 0, k * side * 0.52); mb.box(0.3, 0.3, rw, side * (FRONT + D / 2), H + 1.75, zc, '#8e3b28'); }
+  for (const k of [-1, 1]) mb.box(0.24, H, 0.3, fx - side * 0.05, H / 2, zc + k * (w / 2 - 0.2), shade(wall, -0.1)); // corner pillars
+  if (R() < 0.62 && kind !== 'market') { // a Kerala tiled roof: two slopes of terracotta with rows of tiles, eaves and a ridge
+    const rw = w + 0.6, tile = pick(['#b5523b', '#a8452f', '#c0603f']), dark = '#7f3322';
+    for (const k of [-1, 1]) { const cx = side * (FRONT + D / 2) + k * side * D * 0.27, cy = H + 1.0, rz = k * side * 0.52, cs = Math.cos(rz), sn = Math.sin(rz);
+      mb.box(D * 0.66, 0.16, rw, cx, cy, zc, tile, 0, 0, rz);
+      for (let j = 0; j < 7; j++) { const t = -D * 0.31 + j * D * 0.1; mb.box(0.07, 0.09, rw, cx + t * cs - 0.1 * sn, cy + t * sn + 0.1 * cs, zc, dark, 0, 0, rz); }
+      for (let j = 0; j < Math.floor(rw / 0.6); j++) { const z = zc - rw / 2 + 0.3 + j * 0.6; mb.box(D * 0.64, 0.05, 0.05, cx - 0.09 * sn, cy + 0.09 * cs, z, shade(tile, -0.12), 0, 0, rz); } }
+    mb.box(0.34, 0.34, rw, side * (FRONT + D / 2), H + 1.76, zc, dark);
+    mb.box(D + 0.4, 0.12, rw, side * (FRONT + D / 2), H + 0.1, zc, shade(wall, -0.2)); }
   else { mb.box(D, 0.5, w - 0.15, side * (FRONT + D / 2), H + 0.25, zc, shade(wall, -0.06)); if (R() < 0.3) { mb.cyl(0.6, 0.6, 1.1, side * (FRONT + 4), H + 1.0, zc, '#2b6cb0', 10); } } // a blue water tank on the terrace
   // night: a tube light in the shop front
   if (NIGHT) mb.box(0.06, 0.06, ow * 0.7, fx - side * 0.3, 2.78, zc, '#fffbe6', 0, 0, 0, true);
@@ -129,10 +145,10 @@ function shop(mb, grp, side, s0, w, kind) {
 function palm(mb, x, z, h = rr(6, 9)) {
   const lean = rr(-0.18, 0.18), n = 4; let px = x, py = 0;
   for (let i = 0; i < n; i++) { const sh = h / n; const a = lean * (i + 1) / n; mb.cyl(0.17 - i * 0.02, 0.2 - i * 0.02, sh + 0.1, px + Math.sin(a) * sh / 2, py + sh / 2, z, '#8a6d4e', 6, 0, 0, -a); px += Math.sin(a) * sh; py += Math.cos(a) * sh; }
-  for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2 + rr(-0.2, 0.2); const g = new THREE.ConeGeometry(0.42, 3.2, 4); g.scale(1, 1, 0.18); g.translate(0, 1.6, 0); g.rotateX(Math.PI / 2 + 0.75); g.rotateY(a); mb.geo(g, k % 2 ? '#3f8f3a' : '#2f7a30', px, py, z); }
+  for (let k = 0; k < 11; k++) { const a = k / 11 * Math.PI * 2 + rr(-0.2, 0.2); const g = new THREE.ConeGeometry(0.42, 3.4, 6); g.scale(1, 1, 0.16); g.translate(0, 1.6, 0); g.rotateX(Math.PI / 2 + 0.75); g.rotateY(a); mb.geo(g, k % 2 ? '#3f8f3a' : '#2f7a30', px, py, z); }
   mb.sph(0.35, px, py - 0.25, z, '#6b8e23', 1, 1, 1, 6);
 }
-function tree(mb, x, z, s = 1, y0 = 0) { mb.cyl(0.18 * s, 0.26 * s, 2.4 * s, x, y0 + 1.2 * s, z, '#6d4c34', 6); mb.sph(1.5 * s, x, y0 + 3.2 * s, z, pick(['#3c8d40', '#2e7d32', '#4e9a3c', '#357a38']), 1, 0.85, 1, 7); mb.sph(1.0 * s, x + 0.6 * s, y0 + 3.9 * s, z + 0.3 * s, pick(['#58a64a', '#46953f']), 1, 0.9, 1, 6); }
+function tree(mb, x, z, s = 1, y0 = 0) { mb.cyl(0.16 * s, 0.26 * s, 2.6 * s, x, y0 + 1.3 * s, z, '#6d4c34', 8); const c = pick(['#3c8d40', '#2e7d32', '#4e9a3c', '#357a38']); mb.sph(1.45 * s, x, y0 + 3.2 * s, z, c, 1, 0.85, 1, 12); for (let i = 0; i < 4; i++) { const a = i * 1.7 + R(); mb.sph(rr(0.8, 1.05) * s, x + Math.cos(a) * 0.9 * s, y0 + rr(3.3, 4.1) * s, z + Math.sin(a) * 0.9 * s, pick(['#58a64a', '#46953f', c]), 1, 0.85, 1, 10); } }
 function post(mb, x, z, light) {
   mb.box(0.2, 7.2, 0.2, x, 3.6, z, '#b8b8b0'); mb.box(1.6, 0.12, 0.12, x, 6.9, z, '#8f8f88', Math.PI / 2);
   if (light) { const sd = Math.sign(-x); mb.box(1.4, 0.08, 0.08, x + sd * 0.7, 6.0, z, '#8f8f88'); mb.box(0.5, 0.12, 0.25, x + sd * 1.35, 5.95, z, NIGHT ? '#fff2c0' : '#dfe6e9', 0, 0, 0, NIGHT); }
@@ -389,6 +405,16 @@ export function glowRing() { const m = new THREE.Mesh(new THREE.RingGeometry(0.4
 
 // ---------- far hills on the horizon (unlit, beyond the fog) ----------
 export function makeHills() {
-  const mb = new MB(); for (let i = 0; i < 26; i++) { const a = i / 26 * Math.PI * 2 + rr(-0.08, 0.08), r = rr(230, 300), h = rr(35, 85); mb.cone(rr(45, 80), h, Math.cos(a) * r, h / 2 - 6, Math.sin(a) * r, pick(['#6f93a6', '#7d9fb0', '#5f8597']), 6); }
-  const g = mb.build(false); g.traverse(o => { if (o.isMesh) { o.material = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }); o.castShadow = o.receiveShadow = false; } }); return g;
+  // the Western Ghats round Mannarkkad: three rings of rolling ridges, the far ones fading into blue haze
+  const g = new THREE.Group(); const H = (t, k) => { let h = 0; for (const [f, a, p] of [[3, 0.5, k], [7, 0.3, k * 2.1], [13, 0.14, k * 3.7], [29, 0.06, k * 5.3]]) h += a * (0.5 + 0.5 * Math.sin(t * f + p)); return h; };
+  const L = [[300, 105, '#9db8c6', '#c9d8de', 3.1], [250, 78, '#6f9a86', '#a9c2b6', 1.7], [205, 48, '#4c7d4e', '#86a87e', 0.4]];
+  for (const [r, hmax, top, bot, k] of L) {
+    const N = 160, pos = [], col = [], idx = [], ct = new THREE.Color(top), cb = new THREE.Color(bot), c = new THREE.Color();
+    for (let i = 0; i <= N; i++) { const t = i / N * Math.PI * 2, h = 10 + hmax * H(t, k), x = Math.cos(t) * r, z = Math.sin(t) * r;
+      pos.push(x, -12, z, x, h, z); c.copy(cb); col.push(c.r, c.g, c.b); c.copy(ct).lerp(cb, 0.15); col.push(c.r, c.g, c.b); }
+    for (let i = 0; i < N; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.setIndex(idx);
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide })); m.renderOrder = -1; g.add(m);
+  }
+  return g;
 }
