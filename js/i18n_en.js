@@ -1555,6 +1555,8 @@ export const EN = {
   "കൂവൽ കോഴി": "Kooval Kozhi (Shout Hen)",
   "കോഴി ഗെയിം": "Hen game",
   "എക്സ്പ്രസ്": "Express",
+  "ഓട്ടം": "Run",
+  "മണ്ണാർക്കാട് ഓട്ടം: പൊതിച്ചോറുമായി ടൗണിലൂടെ ഓടുന്ന ഗെയിം": "Mannarkkad Run: race through town with the lunch packet",
   "കൂവൽ കോഴി: ശബ്ദം കൊണ്ട് കളിക്കാം": "Kooval Kozhi: play with your voice",
   "നടക്കൂ (അമർത്തിപ്പിടിക്കൂ)": "Walk (hold)",
   "ചാടൂ": "Jump",

@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="ml">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#123a5c">
+<title>മണ്ണാർക്കാട് ഓട്ടം — Mannarkkad Run</title>
+<meta name="description" content="പൊതിച്ചോറുമായി മണ്ണാർക്കാട് ടൗണിലൂടെ ഓടെടാ ഓട്ടം! 3D റണ്ണർ ഗെയിം. Creator Kerala">
+<meta property="og:title" content="മണ്ണാർക്കാട് ഓട്ടം">
+<meta property="og:description" content="ബസ് സ്റ്റാൻഡ് മുതൽ കുന്തിപ്പുഴ പാലം വരെ. പിന്നാലെ ടൈഗർ! കോയിൻ പെറുക്കി ഓടിക്കോ.">
+<style>
+@font-face{font-family:'Anek Malayalam';src:url(fonts/ml400.ttf) format('truetype');font-weight:400;font-display:swap}
+@font-face{font-family:'Anek Malayalam';src:url(fonts/ml600.ttf) format('truetype');font-weight:600;font-display:swap}
+@font-face{font-family:'Anek Malayalam';src:url(fonts/ml800.ttf) format('truetype');font-weight:800;font-display:swap}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html,body{margin:0;height:100%;overflow:hidden;background:#0d2236;font-family:'Anek Malayalam','Noto Sans Malayalam',system-ui,sans-serif;color:#fff;touch-action:none;overscroll-behavior:none}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+.hide{display:none!important}
+button{font-family:inherit;cursor:pointer;border:0;color:inherit}
+/* loading */
+#load{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:radial-gradient(circle at 50% 35%,#1f5a8a,#0b1d30 70%)}
+#load h1{margin:0;font-size:clamp(34px,8vw,56px);font-weight:800;letter-spacing:.5px;background:linear-gradient(180deg,#fff3c4,#ffc93c);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:0 4px 30px rgba(255,201,60,.25)}
+#load .bar{width:220px;height:7px;border-radius:9px;background:rgba(255,255,255,.14);overflow:hidden}
+#load .bar i{display:block;height:100%;width:8%;background:linear-gradient(90deg,#ffd24a,#ff8a3d);border-radius:9px;transition:width .3s}
+#load p{margin:0;opacity:.8;font-size:15px}
+/* menu */
+#menu{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;justify-content:space-between;padding:calc(14px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left));background:linear-gradient(180deg,rgba(6,20,36,.72),rgba(6,20,36,0) 38%,rgba(6,20,36,0) 55%,rgba(6,20,36,.85))}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:999px;background:rgba(10,25,45,.62);border:1px solid rgba(255,255,255,.18);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);font-weight:600;font-size:15px}
+.pill b{color:#ffd24a}
+.coin{width:16px;height:16px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff3b0,#f5b301 55%,#b97800);box-shadow:0 0 0 2px #8a5a00 inset;display:inline-block;flex:none}
+.ttl{text-align:center;margin-top:4px}
+.ttl h1{margin:0;font-size:clamp(36px,9vw,64px);line-height:1.02;font-weight:800;background:linear-gradient(180deg,#fff7d6,#ffc93c 60%,#ff9f1c);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 3px 0 #7a3b00) drop-shadow(0 8px 18px rgba(0,0,0,.45))}
+.ttl .tag{font-size:15px;opacity:.92;margin-top:4px;text-shadow:0 2px 6px rgba(0,0,0,.6)}
+.story{max-width:420px;margin:8px auto 0;font-size:14px;line-height:1.45;opacity:.9;text-align:center;text-shadow:0 2px 6px rgba(0,0,0,.7)}
+.mid{display:flex;flex-direction:column;align-items:center;gap:10px}
+#bPlay{min-width:220px;padding:14px 26px 12px;border-radius:18px;font-size:24px;font-weight:800;background:linear-gradient(180deg,#3be37a,#16a34a);box-shadow:0 6px 0 #0d6b30,0 12px 26px rgba(0,0,0,.35);text-shadow:0 2px 0 rgba(0,0,0,.25);animation:pulse 1.6s ease-in-out infinite}
+#bPlay:active{transform:translateY(4px);box-shadow:0 2px 0 #0d6b30}
+@keyframes pulse{50%{transform:scale(1.04)}}
+.heroes{display:flex;gap:8px}
+.hero{padding:7px 14px;border-radius:14px;background:rgba(10,25,45,.6);border:2px solid rgba(255,255,255,.15);font-weight:600;font-size:15px}
+.hero.on{border-color:#ffd24a;background:rgba(255,210,74,.18)}
+.row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.btn{padding:9px 14px;border-radius:14px;background:rgba(10,25,45,.66);border:1px solid rgba(255,255,255,.2);font-weight:600;font-size:15px;display:inline-flex;align-items:center;gap:6px;text-decoration:none;color:#fff}
+.btn.y{background:linear-gradient(180deg,#ffd24a,#f0a500);color:#2b1a00;border:0}
+.small{font-size:12px;opacity:.75}
+/* cards */
+.card{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:30;width:min(92vw,420px);max-height:86vh;overflow:auto;padding:18px 16px 16px;border-radius:22px;background:linear-gradient(180deg,rgba(18,40,66,.97),rgba(9,22,40,.97));border:1px solid rgba(255,255,255,.18);box-shadow:0 20px 60px rgba(0,0,0,.55)}
+.card h2{margin:0 0 10px;font-size:24px;font-weight:800;text-align:center}
+.card .x{position:absolute;right:10px;top:8px;width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.1);font-size:18px}
+.up{display:flex;align-items:center;gap:10px;padding:10px;border-radius:14px;background:rgba(255,255,255,.06);margin-bottom:8px}
+.up .ic{font-size:28px;width:38px;text-align:center}
+.up .nm{flex:1;font-weight:600;font-size:15px;line-height:1.2}
+.up .nm small{display:block;font-weight:400;opacity:.75;font-size:12px}
+.lv{display:flex;gap:3px;margin-top:4px}.lv i{width:16px;height:6px;border-radius:3px;background:rgba(255,255,255,.18)}.lv i.on{background:#ffd24a}
+.mis{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:12px;background:rgba(255,255,255,.06);margin-bottom:7px;font-size:14px}
+.mis.done{background:rgba(59,227,122,.16)}
+.mis .pb{flex:none;width:72px;height:6px;border-radius:4px;background:rgba(255,255,255,.15);overflow:hidden}.mis .pb i{display:block;height:100%;background:#3be37a}
+.stat{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0 12px}
+.stat div{padding:10px;border-radius:14px;background:rgba(255,255,255,.07);text-align:center}
+.stat b{display:block;font-size:24px;font-weight:800}
+.stat span{font-size:12px;opacity:.75}
+.big{font-size:46px;font-weight:800;text-align:center;line-height:1;margin:4px 0 2px;color:#ffd24a;text-shadow:0 3px 0 #7a3b00}
+.rec{text-align:center;font-weight:800;color:#3be37a;font-size:18px;margin-bottom:4px}
+.why{text-align:center;opacity:.9;font-size:15px;margin-bottom:6px}
+.acts{display:flex;flex-direction:column;gap:8px}
+.acts .btn{justify-content:center;font-size:17px;padding:12px}
+.g{background:linear-gradient(180deg,#3be37a,#16a34a)!important;border:0!important}
+.wa{background:#25d366!important;color:#06240f!important;border:0!important}
+/* hud */
+#hud{position:fixed;inset:0;z-index:10;pointer-events:none}
+#hud .tl{position:absolute;left:calc(10px + env(safe-area-inset-left));top:calc(10px + env(safe-area-inset-top));display:flex;flex-direction:column;gap:6px}
+#hud .tr{position:absolute;right:calc(10px + env(safe-area-inset-right));top:calc(10px + env(safe-area-inset-top));display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+#score{font-size:30px;font-weight:800;line-height:1;text-shadow:0 2px 0 rgba(0,0,0,.45),0 0 14px rgba(0,0,0,.35)}
+#mult{font-size:14px;font-weight:800;color:#ffd24a;margin-left:6px}
+#dist{font-size:14px;opacity:.9;text-shadow:0 1px 3px rgba(0,0,0,.7)}
+#coinsH{font-size:20px}
+#bPause{pointer-events:auto;width:42px;height:42px;border-radius:50%;background:rgba(10,25,45,.6);border:1px solid rgba(255,255,255,.25);font-size:18px}
+#pws{display:flex;flex-direction:column;gap:5px;margin-top:4px}
+.pw{display:flex;align-items:center;gap:6px;padding:4px 8px 4px 5px;border-radius:12px;background:rgba(10,25,45,.6);font-size:18px}
+.pw i{display:block;width:70px;height:6px;border-radius:4px;background:rgba(255,255,255,.18);overflow:hidden}.pw i b{display:block;height:100%;background:#ffd24a}
+#toast{position:absolute;left:50%;top:22%;transform:translate(-50%,-50%) scale(.9);text-align:center;opacity:0;transition:opacity .35s,transform .35s}
+#toast.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+#toast b{display:block;font-size:clamp(22px,5.5vw,38px);white-space:nowrap;font-weight:800;color:#fff;text-shadow:0 3px 0 rgba(0,0,0,.5),0 0 24px rgba(0,0,0,.4)}
+#toast span{font-size:15px;opacity:.95;text-shadow:0 2px 4px rgba(0,0,0,.8)}
+#pop{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);font-size:26px;font-weight:800;color:#ffd24a;text-shadow:0 3px 0 #6b3400;opacity:0;transition:opacity .2s}
+#pop.on{opacity:1}
+#hint{position:absolute;left:50%;bottom:calc(26% + env(safe-area-inset-bottom));transform:translateX(-50%);padding:10px 16px;border-radius:16px;background:rgba(10,25,45,.72);font-size:17px;font-weight:600;white-space:nowrap;opacity:0;transition:opacity .3s}
+#hint.on{opacity:1}
+#turnA{position:absolute;left:50%;top:34%;transform:translate(-50%,-50%);font-size:64px;color:#ffd24a;font-weight:800;white-space:pre;text-shadow:0 4px 0 #7a3b00,0 0 20px rgba(0,0,0,.5);opacity:0;transition:opacity .2s;filter:drop-shadow(0 4px 8px rgba(0,0,0,.5))}
+#turnA.on{opacity:1;animation:blink .5s infinite alternate}
+@keyframes blink{to{opacity:.45}}
+#count{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);font-size:90px;font-weight:800;color:#fff;text-shadow:0 5px 0 rgba(0,0,0,.4)}
+/* on-screen buttons */
+#pad{position:fixed;left:0;right:0;bottom:0;z-index:12;display:flex;justify-content:space-between;align-items:flex-end;padding:0 calc(10px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left));pointer-events:none}
+#pad .grp{display:flex;gap:8px;pointer-events:auto}
+#pad .grp.v{flex-direction:column}
+#pad button{width:58px;height:52px;border-radius:16px;background:rgba(10,25,45,.42);border:1px solid rgba(255,255,255,.28);font-size:24px;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+#pad button:active{background:rgba(255,210,74,.45)}
+#flash{position:fixed;inset:0;z-index:9;pointer-events:none;background:radial-gradient(circle,rgba(255,0,0,0) 40%,rgba(255,40,40,.45));opacity:0;transition:opacity .25s}
+#speedfx{position:fixed;inset:0;z-index:9;pointer-events:none;background:radial-gradient(circle,rgba(255,220,120,0) 45%,rgba(255,190,60,.35));opacity:0;transition:opacity .3s}
+#rot{display:none}
+@media (max-height:520px) and (orientation:landscape){
+ .ttl h1{font-size:40px}.ttl .tag{font-size:13px;margin-top:0}.story{display:none}
+ #menu{flex-direction:row;flex-wrap:wrap;align-content:space-between}
+ #menu .top{width:100%}
+ .ttl{width:52%;text-align:left;margin:0;align-self:center}
+ .mid{width:46%;align-self:flex-end;align-items:flex-end;gap:7px}
+ .mid .row{justify-content:flex-end}
+ #bPlay{min-width:180px;font-size:22px;padding:11px 20px 9px}
+ .card{max-height:92vh;padding:12px}.big{font-size:36px}.stat b{font-size:19px}.stat div{padding:6px}.acts .btn{padding:9px}
+ #hint{bottom:calc(30% + env(safe-area-inset-bottom));font-size:15px}
+ #cOver{width:min(94vw,640px)} #cOver .stat{grid-template-columns:repeat(4,1fr);margin:6px 0} #cOver h2{font-size:20px;margin-bottom:2px} #cOver .why{margin-bottom:2px;font-size:13px}
+ #oMis{display:none} #cOver .acts{flex-direction:row;flex-wrap:wrap;justify-content:center} #cOver .acts>*{flex:1 1 40%} #bRevive{flex-basis:100%!important}
+}
+@media (orientation:portrait){ .mid{margin-bottom:4px} }
+</style>
+<script type="importmap">{"imports":{"three":"../vendor/three.js","../js/arena.js":"../js/arena.js?v=0a9ed720","../js/atm.js":"../js/atm.js?v=c3727986","../js/character.js":"../js/character.js?v=35186c2e","../js/countryside.js":"../js/countryside.js?v=e2a337a1","../js/genspot.js":"../js/genspot.js?v=5ea7ae2c","../js/gentown.js":"../js/gentown.js?v=35af4d6b","../js/gfx.js":"../js/gfx.js?v=748e9928","../js/i18n.js":"../js/i18n.js?v=5f9cbc6a","../js/i18n_en.js":"../js/i18n_en.js?v=7d6b18d8","../js/interior.js":"../js/interior.js?v=1c755e95","../js/kerala.js":"../js/kerala.js?v=9df3c4ca","../js/keralamap.js":"../js/keralamap.js?v=aaf63caa","../js/listings.js":"../js/listings.js?v=ba261f14","../js/main.js":"../js/main.js?v=46b94714","../js/net.js":"../js/net.js?v=dc3ff24f","../js/people.js":"../js/people.js?v=8415fb7e","../js/regions.js":"../js/regions.js?v=66c90c23","../js/rides.js":"../js/rides.js?v=07648377","../js/sevens.js":"../js/sevens.js?v=64a6b6d4","../js/shops.js":"../js/shops.js?v=c81d88c2","../js/spots.js":"../js/spots.js?v=1fc84313","../js/street.js":"../js/street.js?v=a0215ffa","../js/tourism.js":"../js/tourism.js?v=c6b884fd","../js/townlife.js":"../js/townlife.js?v=77d601e0","../js/towns.js":"../js/towns.js?v=c66d56f8","../js/voicehen.js":"../js/voicehen.js?v=40ed8c53","../js/work.js":"../js/work.js?v=d4efe541","../js/world.js":"../js/world.js?v=9ae08e99","../vendor/gltf/BufferGeometryUtils.js":"../vendor/gltf/BufferGeometryUtils.js?v=955c6364","../vendor/gltf/GLTFLoader.js":"../vendor/gltf/GLTFLoader.js?v=6461dd03","../vendor/gltf/SkeletonUtils.js":"../vendor/gltf/SkeletonUtils.js?v=457d6868","./scene.js":"./scene.js?v=47b80bba","./audio.js":"./audio.js?v=84949f4c"}}</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="flash"></div><div id="speedfx"></div>
+<div id="load"><h1>മണ്ണാർക്കാട് ഓട്ടം</h1><div class="bar"><i id="loadBar"></i></div><p id="loadTxt">ലോഡ് ആകുന്നു…</p></div>
+
+<div id="menu" class="hide">
+  <div class="top">
+    <div class="row" style="justify-content:flex-start"><a class="btn" id="bHome" href="../">← <span data-t="home"></span></a></div>
+    <div class="row" style="justify-content:flex-end"><span class="pill"><span class="coin"></span><b id="mCoins">0</b></span><button class="btn" id="bLang">English</button><button class="btn" id="bSnd">🔊</button></div>
+  </div>
+  <div class="ttl">
+    <h1 data-t="title"></h1>
+    <div class="tag" data-t="tag"></div>
+    <div class="story" data-t="story"></div>
+  </div>
+  <div class="mid">
+    <div class="row"><span class="pill">🏆 <span data-t="best"></span> <b id="mBest">0</b></span><span class="pill">📅 <span data-t="today"></span> <b id="mDay">0</b></span></div>
+    <div class="heroes"><button class="hero" data-h="0">🧑🏽 <span data-t="appu"></span></button><button class="hero" data-h="1">👧🏽 <span data-t="ammu"></span></button></div>
+    <button id="bPlay" data-t="play"></button>
+    <div class="row"><button class="btn y" id="bShop">🛍️ <span data-t="shop"></span></button><button class="btn" id="bMis">🎯 <span data-t="missions"></span> <b id="mMult" style="color:#ffd24a"></b></button><a class="btn" href="../mannarkkad-express/">🛺 <span data-t="express"></span></a></div>
+    <div class="small">Creator Kerala · <span data-t="ctrlHelp"></span></div>
+  </div>
+</div>
+
+<div id="hud" class="hide">
+  <div class="tl"><div><span id="score">0</span><span id="mult">x1</span></div><div id="dist">0 m</div><div id="pws"></div></div>
+  <div class="tr"><span class="pill" id="coinsH"><span class="coin"></span><b id="hCoins">0</b></span><button id="bPause">⏸</button></div>
+  <div id="toast"><b id="toastB"></b><span id="toastS"></span></div>
+  <div id="pop"></div>
+  <div id="turnA">↰</div>
+  <div id="hint"></div>
+  <div id="count" class="hide"></div>
+</div>
+
+<div id="pad" class="hide">
+  <div class="grp"><button id="pL" aria-label="left">◀</button><button id="pR" aria-label="right">▶</button></div>
+  <div class="grp v"><button id="pU" aria-label="jump">▲</button><button id="pD" aria-label="slide">▼</button></div>
+</div>
+
+<div id="cShop" class="card hide"><button class="x" data-close>✕</button><h2>🛍️ <span data-t="shop"></span></h2><div class="row" style="margin-bottom:10px"><span class="pill"><span class="coin"></span><b id="sCoins">0</b></span></div><div id="ups"></div></div>
+<div id="cMis" class="card hide"><button class="x" data-close>✕</button><h2>🎯 <span data-t="missions"></span></h2><div class="why" data-t="misHelp"></div><div id="misL"></div></div>
+<div id="cPause" class="card hide"><h2 data-t="paused"></h2><div id="pMis"></div><div class="acts"><button class="btn g" id="bResume" data-t="resume"></button><button class="btn" id="bQuit" data-t="quit"></button><button class="btn" id="bPad"></button></div></div>
+<div id="cOver" class="card hide">
+  <h2 id="oT"></h2>
+  <div class="why" id="oWhy"></div>
+  <div class="rec hide" id="oRec"></div>
+  <div class="big" id="oScore">0</div>
+  <div class="stat"><div><b id="oDist">0</b><span data-t="distance"></span></div><div><b id="oCoins">0</b><span data-t="coins"></span></div><div><b id="oBest">0</b><span data-t="best"></span></div><div><b id="oZone" style="font-size:17px;line-height:1.3">-</b><span data-t="reached"></span></div></div>
+  <div class="why small" id="oBank"></div>
+  <div id="oMis"></div>
+  <div class="acts">
+    <button class="btn y hide" id="bRevive"></button>
+    <button class="btn g" id="bAgain" data-t="again"></button>
+    <div class="row"><a class="btn wa" id="bShare" target="_blank" rel="noopener">WhatsApp</a><button class="btn" id="bMenu" data-t="menu"></button></div>
+  </div>
+</div>
+<script type="module" src="run.js?v=7a7c94de"></script>
+</body>
+</html>
