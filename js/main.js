@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { TOWNS, townById, fixHome } from './towns.js';
 import { DISTRICTS, KTOWNS, TALUKS } from './kerala.js';
 import { openKeralaMap, closeKeralaMap, keralaMapOpen } from './keralamap.js';
+import { openRealMap, closeRealMap, realMapOpen } from './realmap.js';
 import { buildWorld, makeVehicle, VEHICLES, STEER, makeBus, boardTexture } from './world.js';
 import { SKIN, TOPS, BOTTOMS, FEET, HAIR, HAIR_W, AGES, AGES_W, topsFor, botsFor, fitsLook, normLook, lookKey, decodeLook, faceTexture, makeCharacter, addOutline, loadRig, rigReady, setCharEye, animateCharacter, setGear, holdFood, showHead } from './character.js';
 import { buildRoom } from './interior.js';
@@ -186,7 +187,7 @@ function showMe() {
   const h = homeId(), hk = KTOWNS.find(t => t.id === h);
   const list = [h, ...(hk ? hk.near : []), ...(h !== 'mannarkkad' ? ['mannarkkad'] : [])].filter((v, i, a) => a.indexOf(v) === i).slice(0, 5);
   list.forEach((id, i) => { const t = townById(id); if (!t) return; const d = document.createElement('div'); d.innerHTML = esc(t.ml) + (i === 0 ? '<small>എന്റെ നാട്</small>' : ''); if (i === 0) d.classList.add('on'); d.onclick = () => safeStart(id); tw.appendChild(d); });
-  const m = document.createElement('div'); m.className = 'map'; m.innerHTML = '🗺️ കേരളം<small>' + KTOWNS.length + ' ടൗണുകൾ</small>'; m.onclick = () => openKeralaMap({ spots: SPOTS, current: null, home: h, esc, onPick: id => safeStart(id) }); tw.appendChild(m);
+  const m = document.createElement('div'); m.className = 'map'; m.innerHTML = '🗺️ കേരളം<small>' + KTOWNS.length + ' ടൗണുകൾ</small>'; m.onclick = () => openKeralaReal({ home: h, onTown: id => safeStart(id), fallback: () => openKeralaMap({ spots: SPOTS, current: null, home: h, esc, onPick: id => safeStart(id) }) }); tw.appendChild(m);
   const ht = townById(h); $('play').textContent = 'കയറാം: ' + (ht ? ht.ml : 'മണ്ണാർക്കാട്');
 }
 function setupCrop() {
@@ -593,7 +594,7 @@ function setupInput() {
     if (e.code === 'KeyT') { e.preventDefault(); openChat(); }
     if (e.code === 'KeyG' && me.veh) toggleGear();
     if (e.code === 'KeyR') racePanel();
-    if (e.code === 'KeyM') enterSky();
+    if (e.code === 'KeyM') openTownMap();
     if (e.code === 'KeyC' && me.veh) setFirst(!cam.first);
     if (e.code === 'KeyQ' && me.char?.userData.held) eatBite();
     if (e.code === 'KeyX') doSlap();
@@ -633,7 +634,7 @@ function setupInput() {
   const cup = e => { lpClear(); pts.delete(e.pointerId); if (sky.on && downAt && moved < 12 && performance.now() - downAt[2] < 600 && !pts.size) skyTap(e.clientX, e.clientY); downAt = null; };
   cv.addEventListener('pointerup', cup); cv.addEventListener('pointercancel', e => { lpClear(); pts.delete(e.pointerId); downAt = null; });
   cv.addEventListener('wheel', e => { const k = 1 + e.deltaY * 0.001; if (sky.on) skyZoom(k); else zoomCam(k); }, { passive: true });
-  $('minimap').addEventListener('click', () => enterSky());
+  $('minimap').addEventListener('click', () => openTownMap());
   // buttons
   // a pedal or arrow stays pressed while your thumb is on it, even if it slides a little; it can never get stuck down
   const holds = [];
@@ -792,6 +793,7 @@ function backLayer() {
   if (!$('panel').classList.contains('hidden')) { closePanel(); return true; }
   if (busyOverlay()) { const b = ['wgClose', 'atmX', 'arHome', 'cExit', 'fExit', 'arBack', 'henX'].map(i => document.getElementById(i)).find(x => x && !x.closest('.hidden')); if (b) { b.click(); return true; } }
   if (!$('chatBar').classList.contains('hidden')) { closeChat(); return true; }
+  if (realMapOpen()) { closeRealMap(); return true; }
   if (sky.on) { exitSky(); return true; }
   if (me.room) { leaveShop(); return true; }
   if (me.bus) { leaveBus(); return true; }
@@ -1054,7 +1056,7 @@ function goPanel(q = '') {
   openPanel(body);
   const qi = $('goQ'); qi.oninput = () => { clearTimeout(goPanel.t); goPanel.t = setTimeout(() => { const v = qi.value; goPanel(v); const n = $('goQ'); n.focus(); n.setSelectionRange(v.length, v.length); }, 250); };
   $('panelBody').querySelectorAll('[data-gulf]').forEach(b => b.onclick = () => { const c = gulfCountry(b.dataset.gulf); toast(`✈️ ${c.flag} ${c.ml} അടുത്ത അപ്ഡേറ്റിൽ വരും • ${KERALA_AIRPORTS.map(a => a.ml.split(' ')[0]).join(', ')} എയർപോർട്ടിൽ നിന്ന് ഫ്ലൈറ്റിൽ പോകാം`); });
-  $('goMap').onclick = () => { closePanel(); openKeralaMap({ current: town.id, home: homeId(), esc, spots: SPOTS, onPick: id => goTown(id) }); };
+  $('goMap').onclick = () => { closePanel(); openKeralaReal({ inGame: true }); };
   $('panelBody').querySelectorAll('[data-t]').forEach(b => b.onclick = () => { closePanel(); goTown(b.dataset.t); });
 }
 // a tourist place: a short card about it, with the towns nearby
@@ -1090,7 +1092,7 @@ function setupSky() {
   // ponds and paddy fields too, so you can pick one and go straight there
   (W.country?.ponds || []).forEach(p => add({ ml: '🏞️ കുളം', x: p.x, z: p.z, free: 'pond', pri: 0.6 }, 'pond'));
   (W.country?.fields || []).filter(f => f.c).slice(0, 8).forEach(f => add({ ml: '🌾 പാടം', x: f.c[0], z: f.c[1], free: 'field', pri: 0.5 }, 'field'));
-  $('skyKerala').onclick = () => openKeralaMap({ current: town.id, home: homeId(), esc, spots: SPOTS, onPick: id => goTown(id) });
+  $('skyKerala').onclick = () => { exitSky(); openKeralaReal({ inGame: true }); };
   $('skyClose').onclick = exitSky; $('skyMe').onclick = () => { const p = myXZ(); sky.x = p.x; sky.z = p.z; };
 }
 const myXZ = () => me.veh ? { x: me.veh.x, z: me.veh.z } : me.pos;
@@ -1122,7 +1124,30 @@ function skyTap(cx, cy) {
   if (best) { skyPick(best); return; }
   const C = W.country, x = _hit.x, z = _hit.z;
   const pond = C?.inPond?.(x, z, 14), field = !pond && C?.plotAt?.(x, z);
-  skyPick({ ml: pond ? '🏞️ കുളം' : field ? '🌾 പാടം' : W.inRiver(x, z) ? '🌊 ' + (W.rivers.find(r => r.segs.some(sg => { const k = clamp((x - sg.ax) * sg.dx + (z - sg.az) * sg.dz, 0, sg.L); return Math.hypot(sg.ax + sg.dx * k - x, sg.az + sg.dz * k - z) < r.hw; }))?.ml || 'പുഴയോരം') : W.roadDist(x, z).road?.ml || 'ഈ സ്ഥലം', x, z, free: pond ? 'pond' : field ? 'field' : 'spot' });
+  skyPick({ ml: describeAt(x, z), x, z, free: pond ? 'pond' : field ? 'field' : 'spot' });
+}
+function describeAt(x, z) {
+  const C = W.country; const pond = C?.inPond?.(x, z, 14), field = !pond && C?.plotAt?.(x, z);
+  return pond ? '🏞️ കുളം' : field ? '🌾 പാടം' : W.inRiver(x, z) ? '🌊 ' + (W.rivers.find(r => r.segs.some(sg => { const k = clamp((x - sg.ax) * sg.dx + (z - sg.az) * sg.dz, 0, sg.L); return Math.hypot(sg.ax + sg.dx * k - x, sg.az + sg.dz * k - z) < r.hw; }))?.ml || 'പുഴയോരം') : W.roadDist(x, z).road?.ml || 'ഈ സ്ഥലം';
+}
+// the real map (MapLibre on OpenStreetMap with real hills). The town on it is the game's own, so a tap lands right there.
+// If the phone can't show it, the old 3D overview opens instead.
+function townOrigin(id) { return (KTOWNS.find(t => t.id === id) || SPOTS.find(t => t.id === id))?.at || null; }
+function mapSpots() { return SPOTS.map(s => ({ ...s, icon: SPOT_ICON[s.type] || '📍' })); }
+function openTownMap() {
+  if (!W || !town || me.race) return; if (me.room) { toast('ആദ്യം കടയിൽ നിന്ന് പുറത്തിറങ്ങൂ'); return; }
+  const origin = townOrigin(town.id); if (!origin) { enterSky(); return; }
+  closePanel(); if (sky.on) exitSky(); Object.assign(input, { x: 0, y: 0, run: false, gas: 0, brake: 0, sl: 0, sr: 0 }); input.keys.clear(); if (me.veh) me.veh.speed = 0;
+  const ppl = []; for (const r of remotes.values()) if (!r.room) ppl.push({ x: r.group.position.x, z: r.group.position.z, n: r.n || '', img: r.img?.src || '' });
+  openRealMap({ mode: 'town', origin, W, me: myXZ(), townId: town.id, townMl: town.ml, spots: mapSpots(), people: ppl, esc, inVehicle: !!(me.veh || me.bus),
+    describe: describeAt, onLand: (x, z, name, exact) => fade('⬇️ ' + name, 500, () => arrive({ x, z, name, exact })),
+    onWalk: (x, z, name) => startAuto(x, z, name), onWay: (x, z, name) => setWaypoint(x, z, name), onTown: id => goTown(id), fallback: () => enterSky() });
+}
+function openKeralaReal({ inGame, home, onTown, fallback } = {}) {
+  const g = inGame && W && town; const origin = g ? townOrigin(town.id) : null;
+  openRealMap({ mode: 'kerala', origin, W: g ? W : null, me: g ? myXZ() : null, townId: g ? town.id : home, townMl: g ? town.ml : '', spots: mapSpots(), esc,
+    describe: g ? describeAt : null, onLand: (x, z, name, exact) => fade('⬇️ ' + name, 500, () => arrive({ x, z, name, exact })), onWalk: g ? (x, z, name) => startAuto(x, z, name) : null, onWay: (x, z, name) => setWaypoint(x, z, name),
+    onTown: onTown || (id => goTown(id)), fallback: fallback || (() => openKeralaMap({ current: town?.id, home: homeId(), esc, spots: SPOTS, onPick: id => goTown(id) })) });
 }
 function skyPick(p) {
   sky.sel = p; const pop = $('skyPop'); const d = Math.hypot(p.x - myXZ().x, p.z - myXZ().z);
@@ -1154,8 +1179,10 @@ function skyGo(x, z, name, exact) {
 function skyFlyStep(dt) {
   const f = sky.fly; f.t = Math.min(1, f.t + dt / 1.6); const e = f.t * f.t * (3 - 2 * f.t);
   sky.x = f.x0 + (f.x - f.x0) * e; sky.z = f.z0 + (f.z - f.z0) * e; sky.h = f.h0 + (30 - f.h0) * e;
-  if (f.t >= 1) {
-    sky.fly = null; exitSky();
+  if (f.t >= 1) { sky.fly = null; exitSky(); arrive(f); }
+}
+function arrive(f) {
+  {
     if (f.exact && !me.veh) { landAt(f.x, f.z, f.name); return; }
     if (me.veh) { const rp = roadPlace(f.x, f.z, me.veh.yaw) || { x: f.x, z: f.z, yaw: me.veh.yaw }; Object.assign(me.veh, { x: rp.x, z: rp.z, yaw: rp.yaw, speed: 0 }); placeVeh(me.veh); cam.yaw = rp.yaw + Math.PI; }
     else if (me.bus) { leaveBus(); }
@@ -1976,7 +2003,7 @@ function menuPanel() {
   <div class="list" style="margin-top:12px"><button id="mHome"><span>ഹോം സ്ക്രീനിലേക്ക്</span><b>🏠</b></button></div>`);
   $('mLook').onclick = () => { location.href = location.pathname; };
   $('mPhoto').onclick = photoPanel; $('mSevens').onclick = () => openSevensPanel();
-  $('mSky').onclick = () => enterSky(); $('mMine').onclick = () => myShopHere(); $('mOwner').onclick = () => ownerPanel(); $('mDrive').onclick = () => { nextDriveMode(); menuPanel(); }; $('mGfx').onclick = () => { const L = ['low', 'med', 'high']; const nx = L[(L.indexOf(GFX) + 1) % 3]; localStorage.setItem('nv_gfx', nx); toast('🖼️ ' + ({ low: 'കുറവ്', med: 'ഇടത്തരം', high: 'കൂടിയത്' })[nx] + '…'); setTimeout(() => { location.href = location.pathname + '?town=' + town.id + '&go=1'; }, 600); };
+  $('mSky').onclick = () => openTownMap(); $('mMine').onclick = () => myShopHere(); $('mOwner').onclick = () => ownerPanel(); $('mDrive').onclick = () => { nextDriveMode(); menuPanel(); }; $('mGfx').onclick = () => { const L = ['low', 'med', 'high']; const nx = L[(L.indexOf(GFX) + 1) % 3]; localStorage.setItem('nv_gfx', nx); toast('🖼️ ' + ({ low: 'കുറവ്', med: 'ഇടത്തരം', high: 'കൂടിയത്' })[nx] + '…'); setTimeout(() => { location.href = location.pathname + '?town=' + town.id + '&go=1'; }, 600); };
   $('mPb').onclick = () => { localStorage.setItem('nv_nopb', pbOff() ? '0' : '1'); toast(pbOff() ? '🎨 പെയിന്റ്ബോൾ ഓഫ്' : '🎨 പെയിന്റ്ബോൾ ഓൺ'); $('bPaint').classList.toggle('hidden', pbOff()); menuPanel(); };
   $('mAb').onclick = () => { const L = ['', ...GULF.map(c => c.id)]; profile.ab = L[(L.indexOf(profile.ab || '') + 1) % L.length]; saveProfileLocal(); const c = gulfCountry(profile.ab);
     toast(c ? `${c.flag} ${c.ml} • നിങ്ങളുടെ പേരിനൊപ്പം കൊടി കാണിക്കും` : '🌍 ഗൾഫ് കൊടി മാറ്റി'); People?.beat?.(); People?.showCount?.(); if (myTag) myTag.querySelector('.nm').textContent = (c ? c.flag + ' ' : '') + profile.n; menuPanel(); };
@@ -2321,7 +2348,7 @@ const tmpV = new THREE.Vector3(); let slowT = 0;
 function frame() {
   const dt = Math.min(0.05, clock.getDelta()); const t = performance.now() / 1000;
   updateTraffic(dt); updatePushed(dt); updateFx(dt);
-  const inp = readInput(); const panelOpen = !$('panel').classList.contains('hidden') || document.activeElement === $('chatInput') || sky.on || busyOverlay();
+  const inp = readInput(); const panelOpen = !$('panel').classList.contains('hidden') || document.activeElement === $('chatInput') || sky.on || realMapOpen() || busyOverlay();
   const ix = panelOpen ? 0 : inp.x, iy = panelOpen ? 0 : inp.y;
   if (Rides?.active()) { // flying the helicopter or taking the thoni down the river
     Rides.step(dt, ix, iy, t, cam.yaw, !panelOpen && (input.up || input.keys.has('KeyE') || input.keys.has('PageUp')), !panelOpen && (input.down || input.keys.has('KeyQ') || input.keys.has('PageDown')));

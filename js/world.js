@@ -713,6 +713,7 @@ float inR(vec2 p, vec4 r){ return step(r.x,p.x)*step(p.x,r.y)*step(r.z,p.y)*step
   // laterite compound walls along the lanes, with a coping on top
   inst(laneWalls, new THREE.BoxGeometry(1, 1.15, 0.28).translate(0, 0.575, 0), lam({ color: '#b5603f' }), (l, o) => { o.position.set(l[0], 0, l[1]); o.rotation.set(0, l[3], 0); o.scale.set(l[2], 1, 1); });
   inst(laneWalls, new THREE.BoxGeometry(1, 0.08, 0.36).translate(0, 1.19, 0), lam({ color: '#d9d4c7' }), (l, o) => { o.position.set(l[0], 0, l[1]); o.rotation.set(0, l[3], 0); o.scale.set(l[2], 1, 1); }, false);
+  W.bodies = bodies; W.roofs = roofs; // the real map draws the same buildings
   const bodyIM = new THREE.InstancedMesh(unit, bodyMat, bodies.length);
   bodies.forEach((b, i) => { const [x, z, w, d, H, rot, c] = b; dummy.position.set(x, 0, z); dummy.rotation.set(0, rot, 0); dummy.scale.set(w, H, d); dummy.updateMatrix(); bodyIM.setMatrixAt(i, dummy.matrix); bodyIM.setColorAt(i, col(c)); });
   bodyIM.castShadow = true; bodyIM.receiveShadow = true; scene.add(bodyIM);
@@ -983,6 +984,8 @@ float inR(vec2 p, vec4 r){ return step(r.x,p.x)*step(p.x,r.y)*step(r.z,p.y)*step
       const pIM = new THREE.InstancedMesh(W.palmG, vcMat, NP), tIM = new THREE.InstancedMesh(W.treeG, vcMat, NTr);
       for (const im of [pIM, tIM]) { im.count = 0; im.frustumCulled = false; im.castShadow = true; im.receiveShadow = true; scene.add(im); }
       const yard = (x, z) => W.grassAt(x, z) && W.grassAt(x + 1.6, z) && W.grassAt(x - 1.6, z) && W.grassAt(x, z + 1.6) && W.grassAt(x, z - 1.6) && !(W.grassAt(x + 8, z) && W.grassAt(x - 8, z) && W.grassAt(x, z + 8) && W.grassAt(x, z - 8));
+      // the same yard palms for the real map, over the whole town at once
+      W.yardTrees = (x0, z0, x1, z1, max = 30000) => { const out = []; for (let j = Math.floor(z0 / CEL); j <= Math.floor(z1 / CEL) && out.length < max; j++) for (let i = Math.floor(x0 / CEL); i <= Math.floor(x1 / CEL); i++) { const hp = h2(i, j, 11); if (hp > 0.62) continue; const px = (i + 0.15 + h2(i, j, 12) * 0.7) * CEL, pz = (j + 0.15 + h2(i, j, 13) * 0.7) * CEL; if (!yard(px, pz)) continue; out.push([px, pz, 0, hp < 0.5 ? 0.75 + h2(i, j, 14) * 0.45 : 0.6 + h2(i, j, 14) * 0.4, hp < 0.5]); } return out; };
       let ax = 1e9, az = 1e9; W.nearTrees = [];
       const tick0 = W.groundTick; W.groundTick = (x, z) => { tick0(x, z); if (Math.hypot(x - ax, z - az) < 14) return; ax = x; az = z; let np = 0, nt = 0; W.nearTrees = [];
         const i0 = Math.floor((x - RR) / CEL), i1 = Math.floor((x + RR) / CEL), j0 = Math.floor((z - RR) / CEL), j1 = Math.floor((z + RR) / CEL);
@@ -996,6 +999,7 @@ float inR(vec2 p, vec4 r){ return step(r.x,p.x)*step(p.x,r.y)*step(r.z,p.y)*step
   const placeTrees = (list, geo) => { const cells = new Map(); for (const t of list) { const k = Math.floor(t[0] / 200) + ',' + Math.floor(t[1] / 200); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(t); }
     for (const part of cells.values()) { const im = inst(part, geo, vcMat, (t, o) => { o.position.set(t[0], 0, t[1]); o.rotation.set(0, t[2], 0); o.scale.setScalar(t[3]); }); if (!im) continue; im.computeBoundingSphere?.(); im.frustumCulled = true; let cx = 0, cz = 0; for (const t of part) { cx += t[0]; cz += t[1]; } W.treeChunks.push({ im, x: cx / part.length, z: cz / part.length }); } };
   placeTrees(palms, W.palmG); placeTrees(trees, W.treeG); placeTrees(bananas, bananaGeometry());
+  W.mapTrees = { palms, trees }; // for the real map
   for (const t of palms) addCollider(t[0], t[1], 0.3, 0.3, 0, 8);
   for (const t of trees) addCollider(t[0], t[1], 0.5, 0.5, 0, 8);
 
