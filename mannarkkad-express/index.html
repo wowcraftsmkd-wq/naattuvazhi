@@ -64,6 +64,7 @@ button{font-family:var(--f);color:inherit;border:0;background:none;cursor:pointe
 /* ---------- dialog banner */
 #dlg{position:fixed;left:50%;top:calc(62px + env(safe-area-inset-top));transform:translate(-50%,-260%);visibility:hidden;transition:transform .35s cubic-bezier(.2,1.3,.4,1);display:flex;align-items:center;gap:8px;max-width:min(92vw,520px);background:var(--cream);border:2.5px solid var(--ink);border-radius:20px;box-shadow:0 4px 0 rgba(58,36,24,.6);padding:6px 14px 6px 6px;z-index:7;pointer-events:auto}
 #dlg.show{transform:translate(-50%,0);visibility:visible}
+@media (orientation:portrait){#dlg{width:92vw;top:calc(84px + env(safe-area-inset-top))}#dlgC{width:46px;height:46px}#dlg p{font-size:14px}}
 #dlgC{width:62px;height:62px;flex:none;border-radius:50%;border:2.5px solid var(--ink);background:#bfe3c9}
 #dlg b{display:block;font-size:13px;color:#c93b73}#dlg.k b{color:#a8442a}
 #dlg p{font-size:15px;font-weight:600;line-height:1.25}
@@ -221,7 +222,7 @@ const ZONES = [
   { id: 'forest', x0: 2100, ml: 'സൈലന്റ് വാലി', en: 'Silent Valley' },
 ];
 const BR0 = 620, BR1 = 760, BR_H = 1.8;          // bridge deck
-const HUMPS = [75, 165, 262, 350, 455, 540];       // town speed breakers
+const HUMPS = [62, 140, 228, 318, 402, 470, 548, 1460, 1880, 2180, 2245, 3420, 3480, 4880]; // speed breakers: town, ghat villages, forest checkposts
 const HAIRPINS = []; for (let i = 0; i < 9; i++) HAIRPINS.push(985 + i * 128);
 const SAIRANDHRI = 3600;
 function zoneAt(x) { let z = 0; for (let i = 0; i < ZONES.length; i++) if (x >= ZONES[i].x0) z = i; return z; }
@@ -233,13 +234,13 @@ const TH_ARR = new Float32Array(TN + 2);
 function slopeProfile(x) {
   if (x < 0) return 0;
   let tr = 0, A = 0, maxS = 0.9;
-  if (x < 600) { A = 0.55; }
+  if (x < 600) { A = 3.4 * sstep(30, 110, x); maxS = 0.32; } // town: rolling roads, not a flat line
   else if (x < 780) { // bridge approach, deck, way down
     if (x < BR0) return BR_H * Math.PI / (2 * (BR0 - 600)) * Math.sin((x - 600) / (BR0 - 600) * Math.PI);
     if (x < BR1) return 0;
     return -(BR_H - 0.6) * Math.PI / 40 * Math.sin((x - BR1) / 20 * Math.PI);
   }
-  else if (x < 900) { A = 1.8 * sstep(780, 820, x); }
+  else if (x < 900) { A = 2.6 * sstep(780, 820, x); maxS = 0.42; } // the diversion road after the bridge
   else if (x < 2100) {
     const p = (x - 900) / 1200;
     tr = 0.1 * sstep(900, 960, x);
@@ -264,15 +265,34 @@ function slopeProfile(x) {
 })();
 // ---------- things on the road surface: speed humps, potholes, fallen stones, logs, river fords
 const FEAT_B = 10, FEAT = [];
-const HAZ = { pot: [], rock: [], log: [], ford: [2660, 4590, 6950, 9800], mud: [] };
+const HAZ = { pot: [], rock: [], log: [], ford: [2660, 4590, 6950, 9800], mud: [], ramp: [], rough: [], ditch: [], hump: HUMPS };
+// ramps: [lip x, run-up length, height]. Road works mounds in town, the bridge diversion, kickers in the ghat, and over streams in the forest
+const RAMPS = [[118, 6, 0.9], [262, 6.5, 1.05], [382, 6, 1.0], [512, 7, 1.15], [800, 6, 1.1], [835, 7, 1.3], [868, 6.5, 1.2],
+  [1095, 5.5, 0.9], [1330, 6, 1.0], [1590, 6, 1.05], [1765, 6.5, 1.1], [1990, 6, 1.0]];
+for (let x = 2300, k = 0; x < TMAX - 60; k++) { x += 150 + hash(k * 29 + 3) * 140; RAMPS.push([Math.round(x), 6 + hash(k * 7) * 2, 1.0 + hash(k * 11) * 0.5]); }
 (function buildFeatures() {
-  const add = (x, hw, h, kind) => { const b0 = Math.floor((x - hw) / FEAT_B), b1 = Math.floor((x + hw) / FEAT_B); for (let b = b0; b <= b1; b++) (FEAT[b] = FEAT[b] || []).push([x, hw, h, kind]); };
-  const clear = (x, d) => HUMPS.some(h => Math.abs(h - x) < d) || (x > BR0 - 30 && x < BR1 + 30) || HAIRPINS.some(h => Math.abs(h - x) < 16) || HAZ.ford.some(f => Math.abs(f - x) < 20) || Math.abs(x - SAIRANDHRI) < 25;
-  for (const hx of HUMPS) add(hx, 0.9, 0.12, 'hump');
+  const add = (x, hw, h, kind, extra) => { const b0 = Math.floor((x - hw) / FEAT_B), b1 = Math.floor((x + hw) / FEAT_B); for (let b = b0; b <= b1; b++) (FEAT[b] = FEAT[b] || []).push([x, hw, h, kind, extra]); };
+  const busy = [];
+  const clear = (x, d) => busy.some(([a, b]) => x > a - d && x < b + d) || (x > BR0 - 30 && x < BR1 + 30) || HAIRPINS.some(h => Math.abs(h - x) < 16) || HAZ.ford.some(f => Math.abs(f - x) < 20) || Math.abs(x - SAIRANDHRI) < 25;
+  for (const hx of HUMPS) { add(hx, 1.0, 0.24, 'hump'); busy.push([hx - 2, hx + 2]); }
+  const baseS = x => (TH_ARR[Math.floor((x + 0.12) / TDX)] - TH_ARR[Math.floor((x - 0.12) / TDX)]) / 0.24;
+  for (let ri = 0; ri < RAMPS.length; ri++) {
+    // a ramp needs a fairly level run-up and landing: slide it to the nearest level stretch
+    let [lx, lu, h] = RAMPS[ri]; let ok = false;
+    for (let d = 0; d < 60 && !ok; d += 2) for (const c of [lx + d, lx - d]) { let flat = true; for (let q = c - lu - 2; q < c + 16; q += 1) if (Math.abs(baseS(q)) > 0.2) { flat = false; break; } if (flat) { lx = c; ok = true; break; } }
+    if (!ok) continue;
+    if ((lx > BR0 - 20 && lx < BR1 + 20) || HAIRPINS.some(hp => Math.abs(hp - lx) < 20) || HAZ.ford.some(f => Math.abs(f - lx) < 26)) continue;
+    if (busy.some(([a, b]) => lx + 14 > a && lx - lu - 2 < b)) continue;
+    add(lx - lu / 2 + 0.25, lu / 2 + 0.3, h, 'ramp', [lx, lu]); HAZ.ramp.push([lx, lu, h]); busy.push([lx - lu - 2, lx + 14]);
+    // in the forest a stream runs just past the lip: fly over it, or splash through and climb out
+    if (lx > 2300 && hash(lx) < 0.6) { const dx = lx + 7; add(dx, 3.0, -0.5, 'ditch'); HAZ.ditch.push(dx); }
+  }
+  // broken road: washboard patches where you must slow down
+  for (let x = 700, k = 0; x < TMAX; k++) { x += (x < 2100 ? 170 : 260) + hash(k * 37) * 120; const len = 14 + hash(k * 5) * 14; if (clear(x, 6) || clear(x + len, 6)) continue; add(x + len / 2, len / 2, 0.075, 'rough', [x, len]); HAZ.rough.push([x, len]); busy.push([x, x + len]); }
   let k = 0;
-  for (let x = 120; x < TMAX; x += 0) { const z = zoneAt(x); x += (z === 0 ? 70 : z === 2 ? 260 : 150) + hash(++k * 31) * 80; if (z === 2 || clear(x, 12)) continue; HAZ.pot.push(x); add(x, 0.6, -0.11, 'pot'); }
-  for (let x = 1000; x < TMAX; x += 0) { x += (x < 2100 ? 70 : 230) + hash(++k * 17) * 60; if (clear(x, 10)) continue; HAZ.rock.push(x); add(x, 0.42, 0.15, 'rock'); }
-  for (let x = 2300; x < TMAX; x += 0) { x += 210 + hash(++k * 13) * 120; if (clear(x, 12)) continue; HAZ.log.push(x); add(x, 0.36, 0.2, 'log'); }
+  for (let x = 40; x < TMAX; x += 0) { const z = zoneAt(x); x += (z === 0 ? 34 : z === 2 ? 150 : 95) + hash(++k * 31) * 60; if (clear(x, 5)) continue; const n = z === 0 && hash(k) < 0.5 ? 2 : 1; for (let j = 0; j < n; j++) { const px = x + j * 2.6; HAZ.pot.push(px); add(px, 0.75, -0.26, 'pot'); } busy.push([x - 1, x + n * 2.6]); }
+  for (let x = 1000; x < TMAX; x += 0) { x += (x < 2100 ? 75 : 210) + hash(++k * 17) * 60; if (clear(x, 4)) continue; HAZ.rock.push(x); add(x, 0.42, 0.2, 'rock'); busy.push([x - 1, x + 1]); }
+  for (let x = 2300; x < TMAX; x += 0) { x += 200 + hash(++k * 13) * 120; if (clear(x, 6)) continue; HAZ.log.push(x); add(x, 0.36, 0.24, 'log'); busy.push([x - 1, x + 1]); }
   for (const f of HAZ.ford) add(f, 6.5, -0.55, 'ford');
   for (let x = 1500; x < TMAX; x += 0) { x += 190 + hash(++k * 7) * 140; HAZ.mud.push([x, 10 + hash(k) * 14]); }
 })();
@@ -280,7 +300,13 @@ function bumpH(x) {
   if (x < 0) return 0;
   const L = FEAT[Math.floor(x / FEAT_B)]; if (!L) return 0;
   let h = 0;
-  for (const f of L) { const d = x - f[0]; if (d > -f[1] && d < f[1]) { const u = d / f[1]; h += f[3] === 'log' ? f[2] * Math.sqrt(Math.max(0, 1 - u * u)) : f[2] * (0.5 + 0.5 * Math.cos(u * Math.PI)); } }
+  for (const f of L) {
+    const d = x - f[0]; if (!(d > -f[1] && d < f[1])) continue; const u = d / f[1];
+    if (f[3] === 'log') h += f[2] * Math.sqrt(Math.max(0, 1 - u * u));
+    else if (f[3] === 'ramp') { const [lx, lu] = f[4]; const e = x - lx; if (e < -lu || e > 0.45) continue; h += e <= 0 ? f[2] * Math.pow(1 + e / lu, 1.35) : f[2] * (1 - e / 0.45); }
+    else if (f[3] === 'rough') { const e = x - f[4][0]; const edge = Math.min(1, e / 2, (f[4][1] - e) / 2); h += f[2] * edge * (0.55 + 0.45 * hash(Math.floor(e / 0.9) + 77)) * Math.abs(Math.sin(e / 0.9 * Math.PI)); }
+    else h += f[2] * (0.5 + 0.5 * Math.cos(u * Math.PI));
+  }
   return h;
 }
 function fordAt(x) { for (const f of HAZ.ford) if (Math.abs(x - f) < 6.2) return f; return 0; }
@@ -469,21 +495,37 @@ function buildItems() {
   let k = 0, fx = 230;
   while (fx < TMAX) { fuels.push({ x: fx, got: false }); k++; fx += Math.min(720, 230 * Math.pow(1.13, k)); }
   let bx = 390; while (bx < TMAX) { bonus.push({ x: bx, got: false }); bx += 430 + hash(bx | 0) * 120; }
+  const valAt = x => x > 3600 ? 50 : x > 2100 ? 25 : x > 780 ? 10 : 5;
+  const taken = [];
+  const free = (a, b) => !taken.some(([p, q]) => b > p && a < q) && !fuels.some(f => f.x > a - 6 && f.x < b + 6) && !bonus.some(o => o.x > a - 5 && o.x < b + 5);
+  // 1) the air coins: along the flight path off every ramp, for a good (not flat-out) take-off speed. Slow down and you miss them.
+  for (const [lx, lu, h] of HAZ.ramp) {
+    const y0 = TH(lx - 0.02), th = Math.atan(h * 1.35 / lu), v = 13, vx = v * Math.cos(th), vy = v * Math.sin(th);
+    const pts = []; for (let dx = 1.2; dx < 30; dx += 1.6) { const t = dx / vx, y = y0 + vy * t - 0.5 * G * t * t; if (y < TH(lx + dx) + 0.35) break; pts.push([lx + dx, y + 0.75 - TH(lx + dx)]); }
+    if (pts.length >= 3) { for (const [x, dy] of pts) coins.push({ x, dy, v: valAt(x) * 2, got: false, air: true }); taken.push([lx - lu - 2, pts[pts.length - 1][0] + 3]); }
+  }
+  // 2) crest coins in the hills: high over the top, for those who come over fast enough to lift off
+  for (let x = 950, n = 0; x < TMAX - 20; x += 1) {
+    const c = TS(x - 3) - TS(x + 3); if (c < 0.55 || TS(x) > 0.12 || TS(x) < -0.12) continue;
+    if (!free(x - 6, x + 8)) continue;
+    for (let i = 0; i < 5; i++) { const t = i / 4; coins.push({ x: x - 3 + i * 1.7, dy: 1.25 + Math.sin(t * Math.PI) * 0.9, v: valAt(x), got: false, air: true }); }
+    taken.push([x - 6, x + 8]); x += 40; n++;
+  }
+  // 3) ordinary coins along the road, on the ground, away from the ramps
   let x = 22, n = 0;
   while (x < TMAX) {
-    const len = 5 + Math.floor(hash(n * 7 + 3) * 4), arch = hash(n * 11 + 5) < 0.3;
-    const z = zoneAt(x), val = x > 3600 ? 50 : z === 3 ? 25 : x > 1500 ? 25 : (z === 2 || (x > 780)) ? 10 : 5;
-    const near = fuels.some(f => Math.abs(f.x - x) < 10 + len * 1.7) || bonus.some(b => Math.abs(b.x - x) < 8 + len * 1.7);
-    if (!near && !(x > BR0 - 6 && x < BR0 + 4)) for (let i = 0; i < len; i++) {
+    const len = 4 + Math.floor(hash(n * 7 + 3) * 4), arch = hash(n * 11 + 5) < 0.25;
+    if (free(x - 2, x + len * 1.75 + 2) && !(x > BR0 - 6 && x < BR0 + 4)) for (let i = 0; i < len; i++) {
       const cx = x + i * 1.75, t = len > 1 ? i / (len - 1) : 0;
-      coins.push({ x: cx, dy: 0.85 + (arch ? Math.sin(t * Math.PI) * 1.3 : 0), v: val, got: false });
+      coins.push({ x: cx, dy: 0.85 + (arch ? Math.sin(t * Math.PI) * 1.2 : 0), v: valAt(cx), got: false });
     }
-    x += len * 1.75 + 20 + hash(n * 13 + 1) * 22; n++;
+    x += len * 1.75 + 26 + hash(n * 13 + 1) * 26; n++;
   }
+  coins.sort((a, b) => a.x - b.x);
   return { coins, fuels, bonus };
 }
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { HAZ, fordAt, mudAt, G, TH, TS, ZONES, VEH, UPS, makeCar, physStep, buildItems, zoneAt, HAIRPINS, HUMPS, BR0, BR1, upCost, SAIRANDHRI };
+if (typeof module !== 'undefined' && module.exports) module.exports = { RAMPS, HAZ, fordAt, mudAt, G, TH, TS, ZONES, VEH, UPS, makeCar, physStep, buildItems, zoneAt, HAIRPINS, HUMPS, BR0, BR1, upCost, SAIRANDHRI };
 
 // ---- Aami & Kittu, drawn in code (same art as ആമിയും കിട്ടുവും: കാട്ടുവഴി)
 const INK = '#3a2418';
@@ -937,7 +979,7 @@ const STR = {
   rainOn: ['☔ മഴ', '☔ Rain'], rainOff: ['🌤 മഴ ഇല്ല', '🌤 No rain'], tLive: ['🕒 ഇപ്പോഴത്തെ സമയം', '🕒 Real time'], tDay: ['☀️ പകൽ', '☀️ Day'], tNight: ['🌙 രാത്രി', '🌙 Night'],
   rotate: ['ഫോൺ ചരിച്ച് പിടിച്ചാൽ കൂടുതൽ റോഡ് കാണാം', 'Turn your phone sideways to see more road'],
   daily: ['ഇന്നത്തെ സമ്മാനം: +{0} നാണയം 🎁', 'Daily gift: +{0} coins 🎁'],
-  air: ['പറക്കൽ', 'Air'], flip: ['കറക്കം!', 'Flip!'], jack: ['ചക്ക! +{0}', 'Jackfruit! +{0}'], fuelUp: ['പെട്രോൾ ഫുൾ!', 'Tank full!'],
+  air: ['പറക്കൽ', 'Air'], joltPax: ['യാത്രക്കാർക്ക് കുലുക്കം', 'bumpy ride'], smooth: ['സ്മൂത്ത്!', 'smooth!'], rampSign: ['റോഡ് പണി', 'Road works'], divSign: ['ഡൈവേർഷൻ', 'Diversion'], roughSign: ['മോശം റോഡ്', 'Bad road'], humpSign: ['ഹമ്പ്', 'Hump'], flip: ['കറക്കം!', 'Flip!'], jack: ['ചക്ക! +{0}', 'Jackfruit! +{0}'], fuelUp: ['പെട്രോൾ ഫുൾ!', 'Tank full!'],
   hairpin: ['വളവ് {0}/9', 'Hairpin {0}/9'], cp: ['ചെക്ക്പോസ്റ്റ് +{0}', 'Checkpoint +{0}'],
   nvBank: ['നാട്ടുവഴി ബാങ്കിലേക്കും +{0} കോയിൻ', '+{0} coins also sent to your Naattuvazhi bank'],
   misDone: ['ദൗത്യം പൂർത്തിയായി! ഗാരേജിൽ സമ്മാനം വാങ്ങാം', 'Mission done! Claim it in the garage'],
@@ -973,6 +1015,8 @@ const LINES = {
   airTip: [['a', 'വായുവിൽ ആക്സിലറേറ്റർ അമർത്തിയാൽ വണ്ടി പിന്നോട്ട് ചരിയും, ബ്രേക്ക് അമർത്തിയാൽ മുന്നോട്ട്.', 'In the air, gas tilts us back and brake tilts us forward.']],
   bigAir: [['k', 'ഹൊയ്! നമ്മൾ പറക്കുന്നു!', "Wheee! We're flying!"]],
   flip: [['a', 'അയ്യോ, ഒരു മുഴുവൻ കറക്കം! ബോണസ് കിട്ടി.', 'Whoa, a full flip! Bonus!']],
+  bumpTip: [['k', 'ഹമ്പും കുഴിയും കണ്ടാൽ ബ്രേക്ക് പിടിച്ച് പതുക്കെ! യാത്രക്കാർ ഹാപ്പി, ഫെയർ കുറയില്ല.', 'Brake for humps and potholes! Happy passengers keep the full fare.']],
+  rampTip: [['a', 'മുന്നിൽ മൺകൂന! വേഗത്തിൽ കയറിയാൽ പറന്ന് മുകളിലെ നാണയം പിടിക്കാം.', 'A ramp ahead! Hit it fast to fly up to the coins.']],
   rain: [['a', 'മഴ! റോഡ് വഴുക്കും, ശ്രദ്ധിക്കണേ.', 'Rain! The road gets slippery.'], ['k', 'എന്റെ രോമം മുഴുവൻ നനഞ്ഞു!', 'My fur is soaked!']],
   elephant: [['k', 'ആന! ശബ്ദം ഉണ്ടാക്കാതെ പതുക്കെ പോകാം.', "An elephant! Let's go quietly."]],
   record: [['k', 'പുതിയ റെക്കോർഡ്! ഇതുവരെ ഇത്ര ദൂരം വന്നിട്ടില്ല!', "New record! We've never come this far!"]],
@@ -1306,6 +1350,7 @@ function pSign(x, kind, text) {
     ctx.strokeStyle = INK2; ctx.lineWidth = 0.07; ctx.fillStyle = '#9c9c96'; ctx.fillRect(-0.05, -2.1, 0.1, 2.1); ctx.strokeRect(-0.05, -2.1, 0.1, 2.1);
     if (kind === 'tri') { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(0, -3.1); ctx.lineTo(0.62, -2.0); ctx.lineTo(-0.62, -2.0); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#d2473a'; ctx.lineWidth = 0.12; ctx.stroke(); ctx.fillStyle = INK2; ctx.beginPath(); ctx.ellipse(0, -2.25, 0.3, 0.14, 0, Math.PI, 0); ctx.fill(); }
     else if (kind === 'hair') { ctx.fillStyle = '#f2c230'; rr(-0.7, -3.3, 1.4, 1.25, 0.12); ctx.fill(); ctx.stroke(); ctx.strokeStyle = INK2; ctx.lineWidth = 0.14; ctx.beginPath(); ctx.moveTo(-0.25, -2.3); ctx.lineTo(-0.25, -2.85); ctx.arc(0, -2.85, 0.25, Math.PI, 0); ctx.lineTo(0.25, -2.45); ctx.stroke(); ctx.beginPath(); ctx.moveTo(0.1, -2.55); ctx.lineTo(0.25, -2.35); ctx.lineTo(0.4, -2.55); ctx.stroke(); txt(text, 0, -2.15, 0.3, INK2); }
+    else if (kind === 'work' || kind === 'rough') { ctx.fillStyle = kind === 'work' ? '#ff8a1c' : '#f2c230'; rr(-0.95, -3.15, 1.9, 0.95, 0.1); ctx.fill(); ctx.stroke(); txt(text, 0, -2.68, 0.36, INK2); ctx.fillStyle = INK2; for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.moveTo(-0.95 + i * 0.5, -2.2); ctx.lineTo(-0.75 + i * 0.5, -2.2); ctx.lineTo(-0.95 + i * 0.5 + 0.45, -2.05); ctx.lineTo(-1.15 + i * 0.5 + 0.45, -2.05); ctx.fill(); } }
     else if (kind === 'ele') { ctx.fillStyle = '#f2c230'; ctx.save(); ctx.translate(0, -2.7); ctx.rotate(Math.PI / 4); ctx.fillRect(-0.55, -0.55, 1.1, 1.1); ctx.strokeRect(-0.55, -0.55, 1.1, 1.1); ctx.restore(); ctx.fillStyle = INK2; ctx.beginPath(); ctx.ellipse(0, -2.72, 0.32, 0.22, 0, 0, 7); ctx.fill(); ctx.fillRect(-0.25, -2.62, 0.08, 0.25); ctx.fillRect(0.12, -2.62, 0.08, 0.25); ctx.beginPath(); ctx.moveTo(0.3, -2.8); ctx.quadraticCurveTo(0.5, -2.6, 0.42, -2.4); ctx.lineWidth = 0.08; ctx.strokeStyle = INK2; ctx.stroke(); txt(text, 0, -1.75, 0.26, '#fff', true); }
   });
 }
@@ -1450,6 +1495,8 @@ function drawProps(behind) {
   if (vis(6)) pShelter(6);
   if (vis(46)) pBillboard(46);
   for (const hx of HUMPS) if (vis(hx - 14)) pSign(hx - 14, 'tri');
+  for (const [lx, lu] of HAZ.ramp) { const sx0 = lx - lu - 13; if (vis(sx0)) pSign(sx0, 'work', T(lx > 780 && lx < 900 ? 'divSign' : 'rampSign')); }
+  for (const [r0] of HAZ.rough) if (vis(r0 - 12)) pSign(r0 - 12, 'rough', T('roughSign'));
   HAIRPINS.forEach((hx, i) => { if (vis(hx)) pSign(hx, 'hair', LANG === 'en' ? `Bend ${i + 1}/9` : `വളവ് ${i + 1}/9`); });
   for (const ex of [2420, 4300, 6100]) if (vis(ex)) pSign(ex, 'ele', LANG === 'en' ? 'Elephants' : 'ആന ഇറങ്ങും');
   for (const ex of ELEPHANTS) if (vis(ex + 6)) pElephant(ex);
@@ -1485,7 +1532,13 @@ function drawRoad(pass) {
     let i1 = i0; while (i1 < n - 1 && zsAt(wx[i1 + 1]) === st && ((wx[i1 + 1] >= BR0 && wx[i1 + 1] < BR1) === deck)) i1++;
     const a = Math.max(0, i0 - 1), b = Math.min(n - 1, i1 + 1);
     const thick = 0.34 * cam.s;
-    if (pass === 'verge') { if (!deck) { ctx.fillStyle = st.verge; ctx.beginPath(); ctx.moveTo(xs[a], ys[a]); for (let i = a; i <= b; i++) ctx.lineTo(xs[i], ys[i] - (0.55 + 0.18 * Math.sin(wx[i] * 1.7) + 0.12 * Math.sin(wx[i] * 4.3)) * cam.s); for (let i = b; i >= a; i--) ctx.lineTo(xs[i], ys[i]); ctx.fill(); } }
+    if (pass === 'verge') { if (!deck) {
+      // the far lane (oncoming traffic) runs behind ours, then the verge behind it
+      const yb = []; for (let i = a; i <= b; i++) yb[i] = sy(TH(wx[i]) - bumpH(wx[i]));
+      ctx.fillStyle = st.verge; ctx.beginPath(); ctx.moveTo(xs[a], yb[a] - 0.5 * cam.s); for (let i = a; i <= b; i++) ctx.lineTo(xs[i], yb[i] - (1.05 + 0.18 * Math.sin(wx[i] * 1.7) + 0.12 * Math.sin(wx[i] * 4.3)) * cam.s); for (let i = b; i >= a; i--) ctx.lineTo(xs[i], yb[i] - 0.48 * cam.s); ctx.fill();
+      ctx.fillStyle = st.road; ctx.globalAlpha = 0.82; ctx.beginPath(); ctx.moveTo(xs[a], yb[a] - 0.5 * cam.s); for (let i = a; i <= b; i++) ctx.lineTo(xs[i], yb[i] - 0.5 * cam.s); for (let i = b; i >= a; i--) ctx.lineTo(xs[i], ys[i]); ctx.fill(); ctx.globalAlpha = 1;
+      ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = Math.max(1, cam.s * 0.04); ctx.setLineDash([cam.s * 1.2, cam.s * 1.4]); ctx.beginPath(); for (let i = a; i <= b; i++) (i === a ? ctx.moveTo : ctx.lineTo).call(ctx, xs[i], yb[i] - 0.06 * cam.s); ctx.stroke(); ctx.setLineDash([]);
+    } }
     else if (deck) {
       // bridge deck and its railing
       ctx.fillStyle = '#b5ae9e'; ctx.beginPath(); ctx.moveTo(xs[a], ys[a] - 1.1 * cam.s);
@@ -1782,6 +1835,29 @@ $('bResume').onclick = () => { AU.click(); togglePause(); };
 $('bRestart').onclick = () => { $('pauseOv').classList.add('hidden'); startRun(); };
 $('bQuit').onclick = () => { $('pauseOv').classList.add('hidden'); mode = 'play'; endRun('quit'); };
 
+// ---------- feeling the road: humps, potholes and broken patches taken too fast jolt the vehicle and everyone in it
+const SAFE = { hump: 6, pot: 8.5, rough: 8 };
+function jolt(sev, kind) {
+  sev = Math.min(2.2, sev); shake = Math.min(1, 0.35 + sev * 0.35); AU.thud(Math.min(1, 0.4 + sev * 0.3)); vib(Math.min(70, 20 + sev * 25));
+  car.vy += sev * 1.1; car.w += (car.vx > 0 ? -1 : 1) * sev * 0.35 * (kind === 'hump' ? 1 : 0.5);
+  for (let i = 0; i < 6; i++) addPart(car.x + (Math.random() - 0.5) * 2, TH(car.x) + 0.15, (Math.random() - 0.5) * 3, 1 + Math.random() * 2, 0.5, '#bba98a', 0.08, 'dust');
+  const n = paxN();
+  if (n > 0) { const fine = Math.round(3 * n * Math.max(0.6, sev)); L.pen += fine; floatText(`-${fine} ${T('joltPax')}`, '#ffb3a0'); bubble(car.x, car.y + 2.6, pickL('ouch'), 1.4); if (!SV.seen.bumpTip) { SV.seen.bumpTip = 1; say('bumpTip'); } }
+  if (L && L.job && (L.job.k === 'parcel' || L.job.k === 'patient') && sev > 0.6) lifeLand(8);
+  run.jolts = (run.jolts || 0) + 1;
+}
+function pickL(k) { const a = { ouch: [['അയ്യോ, പതുക്കെ!', 'Easy, easy!'], ['എന്റെ നടുവ്!', 'My back!'], ['ഡ്രൈവറേ, ഹമ്പ്!', 'Driver, the hump!'], ['പതുക്കെ പോടോ!', 'Slow down!']] }[k]; const l = a[Math.floor(Math.random() * a.length)]; return l[LANG === 'en' ? 1 : 0]; }
+let lastFeelX = 0, roughCool = 0;
+function roadFeel(dt, x, sp) {
+  if (mode !== 'play') { lastFeelX = x; return; }
+  const fx = x + car.V.img.w / car.V.img.ppm * 0.35, px = lastFeelX; lastFeelX = fx; if (fx <= px || fx - px > 3) return;
+  const v = Math.abs(car.vx), onGround = car.grounded;
+  for (const h of HUMPS) if (px < h && fx >= h) { if (v > SAFE.hump && onGround) jolt((v - SAFE.hump) / 3.5, 'hump'); else if (paxN() > 0) { run.coins += 2 * paxN(); floatText(`+${2 * paxN()} ${T('smooth')}`, '#c8ffd0'); } }
+  for (const p of HAZ.pot) if (px < p && fx >= p && v > SAFE.pot && onGround) jolt((v - SAFE.pot) / 4, 'pot');
+  if (!SV.seen.rampTip) for (const [lx] of HAZ.ramp) if (lx > x && lx - x < 35) { SV.seen.rampTip = 1; say('rampTip'); break; }
+  roughCool -= dt;
+  for (const [r0, rl] of HAZ.rough) if (fx > r0 && fx < r0 + rl && v > SAFE.rough && onGround && roughCool <= 0) { roughCool = 0.7; jolt((v - SAFE.rough) / 5, 'rough'); }
+}
 const CP_BONUS = [0, 100, 200, 400];
 function stepRun(dt) {
   run.t += dt;
@@ -1808,6 +1884,7 @@ function stepRun(dt) {
     run.airNow = 0; run.rot = 0; run.flipsNow = 0;
   }
   lifeLand(landHit);
+  roadFeel(dt, x, sp);
   if (landHit > 3) { AU.land(landHit / 4); vib(Math.min(60, landHit * 6)); shake = Math.min(1, landHit / 12); for (let i = 0; i < 8; i++) addPart(x + (Math.random() - 0.5) * 2, TH(x) + 0.1, (Math.random() - 0.5) * 4, 1 + Math.random() * 2, 0.6, zsAt(x).dust, 0.12, 'dust'); }
   // pickups
   const reach = car.V.img.w / car.V.img.ppm * 0.5 + 0.4;
@@ -1962,7 +2039,7 @@ $('bStart').onclick = () => startRun();
 
 // ===================== LIFE: stops & passengers, traffic, animals, people, hazards, jobs =====================
 const PSC = 1.65 / 31;                              // drawPerson units -> metres
-const LANE_Y = 0.12, LANE_S = 0.82;                  // the far lane sits a little higher and smaller
+const LANE_Y = 0.42, LANE_S = 0.74;                  // the far lane sits a little higher and smaller
 function rng(seed) { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 const pick = (r, a) => a[Math.floor(r() * a.length)];
 const SKINS = ['#b67a4e', '#9c6a44', '#c98d5e', '#8a5a3a', '#a8714a', '#d39a6a'];
@@ -2085,13 +2162,13 @@ function newVeh(k, x, v, laneT, r) {
 function viewHalf() { return W / 2 / cam.s; }
 function spawnTraffic() {
   const r = L.r, z = zoneAt(car.x), VW = viewHalf();
-  const alive = L.ents.filter(e => TK[e.k] && !e.rival).length; if (alive >= 5) return;
+  const alive = L.ents.filter(e => TK[e.k] && !e.rival).length; if (alive >= 3) return;
   const k = pickW(r, MIX[z === 1 || (car.x > BR0 - 60 && car.x < 900) ? 1 : z]);
   const sp = TK[k].spd[0] + r() * (TK[k].spd[1] - TK[k].spd[0]);
   const u = r(), csp = Math.abs(car.vx);
   if (L.preview) { L.ents.push(newVeh(k, u < 0.6 ? cam.x + VW + 15 : cam.x - VW - 15, u < 0.6 ? -sp : sp, 1, r)); return; }
   const frontFree = !L.ents.some(e => e.laneT < 0.5 && e.x > car.x && e.x < car.x + 160) && !STOPS.some(s => Math.abs(s.x - car.x) < 30) && !(car.x > BR0 - 20 && car.x < BR1);
-  if (u < 0.14 && frontFree && k !== 'car' && car.x > 60) { const v = k === 'bike' ? 4.5 : 3.2 + r() * 2.2; L.ents.push(newVeh(k, car.x + VW + 18 + TK[k].len, v, 0, r)); }
+  if (u < 0.06 && z === 0 && frontFree && k === 'bus' && car.x > 60) { const v = k === 'bike' ? 4.5 : 3.2 + r() * 2.2; L.ents.push(newVeh(k, car.x + VW + 18 + TK[k].len, v, 0, r)); }
   else if (u < 0.42 && csp > 3) L.ents.push(newVeh(k, cam.x - VW - TK[k].len - 6, csp + 4 + r() * 3, 1, r));
   else L.ents.push(newVeh(k, cam.x + VW + TK[k].len + 8, -sp, 1, r));
 }
@@ -2630,11 +2707,41 @@ function drawHazards() {
     for (let i = 0; i < 7; i++) { const x = x0 + ((i * 2.1 + time * 1.6) % (x1 - x0)), px = sx(x), py = top + 3 + (i % 3) * cam.s * 0.08; ctx.beginPath(); ctx.moveTo(px, py); ctx.quadraticCurveTo(px + cam.s * 0.3, py - 2, px + cam.s * 0.6, py); ctx.stroke(); }
     for (let x = x0 + 0.3; x < x1; x += 1.6) { ctx.fillStyle = 'rgba(120,120,110,.9)'; ctx.beginPath(); ctx.ellipse(sx(x), sy(TH(x)) + 0.3 * cam.s, cam.s * 0.14, cam.s * 0.07, 0, 0, 7); ctx.fill(); }
   }
+  // road-works mounds and the bridge diversion: packed laterite with a striped edge and cones
+  for (const [lx, lu, h] of HAZ.ramp) {
+    if (lx + 2 < Lx || lx - lu - 2 > Rx) continue;
+    const x0 = lx - lu, x1 = lx + 0.45;
+    ctx.fillStyle = '#b5652e'; ctx.beginPath(); ctx.moveTo(sx(x0), sy(TH(x0))); for (let x = x0; x <= x1; x += 0.2) ctx.lineTo(sx(x), sy(TH(x))); ctx.lineTo(sx(x1), sy(TH(x1) - bumpH(x1)) + 0.34 * cam.s); ctx.lineTo(sx(x0), sy(TH(x0) - bumpH(x0)) + 0.34 * cam.s); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = INK2; ctx.lineWidth = Math.max(1.5, cam.s * 0.05); ctx.stroke();
+    ctx.fillStyle = 'rgba(120,60,25,.55)'; for (let x = x0 + 0.6; x < lx - 0.3; x += 0.9) { const y = TH(x) - bumpH(x) * 0.5; ctx.beginPath(); ctx.ellipse(sx(x), sy(y), cam.s * 0.16, cam.s * 0.07, 0, 0, 7); ctx.fill(); }
+    // striped lip board
+    const ly = TH(lx - 0.05); for (let k = 0; k < 4; k++) { ctx.fillStyle = k % 2 ? '#202020' : '#f2c230'; ctx.fillRect(sx(lx) - 0.08 * cam.s, sy(ly) + k * 0.14 * cam.s, 0.16 * cam.s, 0.14 * cam.s); }
+    // cones before it
+    for (const cx of [x0 - 1.4, x0 - 2.6]) { const cy = TH(cx); withWorld(cx, cy, 1, () => { ctx.fillStyle = '#ff7a1a'; ctx.beginPath(); ctx.moveTo(-0.16, 0); ctx.lineTo(0, -0.55); ctx.lineTo(0.16, 0); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillRect(-0.09, -0.32, 0.18, 0.08); }); }
+  }
+  // streams after the forest ramps
+  for (const dx of HAZ.ditch) {
+    if (dx + 3 < Lx || dx - 3 > Rx) continue;
+    const wl = TH(dx) + 0.42; ctx.fillStyle = 'rgba(70,140,175,.75)'; ctx.beginPath(); ctx.moveTo(sx(dx - 2.4), sy(wl));
+    for (let x = dx - 2.4; x <= dx + 2.4; x += 0.2) { const y = Math.max(TH(x), wl - 0.01); ctx.lineTo(sx(x), sy(Math.min(y, wl)) + Math.sin(time * 3 + x * 3)); }
+    for (let x = dx + 2.4; x >= dx - 2.4; x -= 0.2) ctx.lineTo(sx(x), sy(Math.min(TH(x), wl)) + 0.25 * cam.s); ctx.closePath(); ctx.fill();
+  }
+  // speed breakers: painted yellow and black
+  for (const hx of HAZ.hump) {
+    if (hx < Lx - 2 || hx > Rx + 2) continue;
+    for (let k = -4; k < 4; k++) { const a = hx + k * 0.25, b = a + 0.25; ctx.fillStyle = (k & 1) ? '#202020' : '#f2c230'; ctx.beginPath(); ctx.moveTo(sx(a), sy(TH(a))); ctx.lineTo(sx(b), sy(TH(b))); ctx.lineTo(sx(b), sy(TH(b)) + 0.09 * cam.s); ctx.lineTo(sx(a), sy(TH(a)) + 0.09 * cam.s); ctx.closePath(); ctx.fill(); }
+  }
+  // broken road: loose gravel and cracked patches
+  for (const [r0, rl] of HAZ.rough) {
+    if (r0 + rl < Lx || r0 > Rx) continue;
+    ctx.fillStyle = 'rgba(60,50,40,.55)';
+    for (let x = Math.max(r0, Lx); x < Math.min(r0 + rl, Rx); x += 0.45) { const px = sx(x), py = sy(TH(x)) + (0.03 + pal(x * 7) * 0.1) * cam.s; ctx.beginPath(); ctx.ellipse(px, py, cam.s * (0.06 + pal(x * 3) * 0.08), cam.s * 0.035, 0, 0, 7); ctx.fill(); }
+  }
   // potholes, with puddles in the rain
   for (const x of HAZ.pot) {
     if (x < Lx || x > Rx) continue;
     const px = sx(x), py = sy(TH(x)) + 0.07 * cam.s;
-    ctx.fillStyle = rainK > 0.5 ? 'rgba(120,165,190,.85)' : 'rgba(40,25,15,.55)'; ctx.beginPath(); ctx.ellipse(px, py, 0.6 * cam.s, 0.09 * cam.s, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = rainK > 0.5 ? 'rgba(120,165,190,.85)' : 'rgba(40,25,15,.55)'; ctx.beginPath(); ctx.ellipse(px, py, 0.75 * cam.s, 0.12 * cam.s, 0, 0, 7); ctx.fill();
     if (rainK > 0.5) { ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.fillRect(px - 0.3 * cam.s, py - 1, 0.25 * cam.s, 1.5); }
     ctx.fillStyle = 'rgba(70,50,35,.5)'; for (const d of [-0.7, 0.68]) { ctx.beginPath(); ctx.arc(px + d * cam.s, py - 0.02 * cam.s, cam.s * 0.05, 0, 7); ctx.fill(); }
   }
@@ -2814,7 +2921,7 @@ loadAll(() => {
   };
   if (document.fonts && document.fonts.load) Promise.race([Promise.all([document.fonts.load('700 16px "Anek Malayalam"'), document.fonts.load('800 16px "Anek Latin"')]), new Promise(r => setTimeout(r, 2500))]).then(go, go); else go();
 });
-if (location.search.includes('debug')) window.__mx = { cam: () => cam, focus: () => lifeFocus(), car: () => car, L: () => L, run: () => run, mode: () => mode, STOPS, accept: () => acceptJob(), offer: () => offerShown, end: () => endRun('quit') };
+if (location.search.includes('debug')) window.__mx = { inp, HAZ, HUMPS, TH, cam: () => cam, focus: () => lifeFocus(), car: () => car, L: () => L, run: () => run, mode: () => mode, STOPS, accept: () => acceptJob(), offer: () => offerShown, end: () => endRun('quit') };
 requestAnimationFrame(frame);
 })();
 
