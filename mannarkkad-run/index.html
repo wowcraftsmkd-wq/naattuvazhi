@@ -101,7 +101,7 @@ button{font-family:inherit;cursor:pointer;border:0;color:inherit}
 #flash{position:fixed;inset:0;z-index:9;pointer-events:none;background:radial-gradient(circle,rgba(255,0,0,0) 40%,rgba(255,40,40,.45));opacity:0;transition:opacity .25s}
 #speedfx{position:fixed;inset:0;z-index:9;pointer-events:none;background:radial-gradient(circle,rgba(255,220,120,0) 45%,rgba(255,190,60,.35));opacity:0;transition:opacity .3s}
 #rot{display:none}
-.route{margin-top:6px;font-size:14px;font-weight:600;text-shadow:0 2px 6px rgba(0,0,0,.7)}.route b{color:#ffd24a}
+.route{display:inline-block;margin-top:6px;font-size:14px;font-weight:600;color:#fff;text-decoration:none;text-shadow:0 2px 6px rgba(0,0,0,.7);pointer-events:auto;touch-action:manipulation}.route b{color:#ffd24a}.route u{text-decoration:none;margin-left:4px;padding:2px 8px 1px;border-radius:10px;background:#ffd24a;color:#1b1406;font-weight:800;text-shadow:none}
 @media (max-height:520px) and (orientation:landscape){
  .ttl h1{font-size:40px}.ttl .tag{font-size:13px;margin-top:0}.story{display:none}
  #menu{flex-direction:row;flex-wrap:wrap;align-content:space-between}
@@ -131,7 +131,7 @@ button{font-family:inherit;cursor:pointer;border:0;color:inherit}
   <div class="ttl">
     <h1 data-t="title"></h1>
     <div class="tag" data-t="tag"></div>
-    <div class="route"><b data-t="route1"></b> · <span data-t="nextTown"></span></div>
+    <a class="route" href="./route.html"><b data-t="route1"></b> · <span data-t="nextTown"></span> <u data-t="voteNow"></u></a>
     <div class="story" data-t="story"></div>
   </div>
   <div class="mid">
@@ -184,6 +184,6 @@ window.addEventListener('unhandledrejection',function(e){if(!window.__booted)msg
 setTimeout(function(){msg('ലോഡ് ആകാൻ സമയമെടുക്കുന്നു','നെറ്റ് സ്പീഡ് നോക്കൂ, അല്ലെങ്കിൽ Safari / Chrome-ൽ തുറക്കൂ');},25000);})();
 </script>
 <script>(function(){var q=location.search,ph=matchMedia('(pointer:coarse)').matches;window.NV_LOOK=/[?&]hq=1/.test(q)?'natural':/[?&]hq=0/.test(q)?'natural-lite':(ph&&!(navigator.deviceMemory>=8))?'natural-lite':'natural';})();</script>
-<script src="run.bundle.js?v=0eb4e258"></script>
+<script src="run.bundle.js?v=fee64311"></script>
 </body>
 </html>

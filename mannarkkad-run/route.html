@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="ml">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>അടുത്ത റൂട്ട് ഏത് നാട്? — Run Kerala Run</title>
+<meta name="description" content="റൺ കേരള റൺ: അടുത്ത റൂട്ട് നിങ്ങളുടെ നാടാകണോ? വോട്ട് ചെയ്യൂ.">
+<meta property="og:title" content="അടുത്ത റൂട്ട് ഏത് നാട്? · Run Kerala Run">
+<meta property="og:description" content="Route 1: മണ്ണാർക്കാട് റെഡി. അടുത്തത് നിങ്ങളുടെ നാടിന് വോട്ട് ചെയ്യൂ!">
+<meta property="og:image" content="https://wowcraftsmkd-wq.github.io/naattuvazhi/og.jpg">
+<meta name="theme-color" content="#0b1d2c">
+<link rel="stylesheet" href="../vendor/maplibre/maplibre-gl.css">
+<style>
+@font-face{font-family:"Anek Malayalam";src:url(fonts/ml600.ttf) format("truetype");font-weight:400 600;font-display:swap}
+@font-face{font-family:"Anek Malayalam";src:url(fonts/ml800.ttf) format("truetype");font-weight:700 900;font-display:swap}
+:root{--gold:#ffd24a;--card:rgba(10,24,38,.82);--line:rgba(255,255,255,.14)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#0b1d2c;color:#fff;font-family:"Anek Malayalam","Noto Sans Malayalam",system-ui,sans-serif;overflow:hidden}
+#map{position:fixed;inset:0}
+.maplibregl-ctrl-attrib{font:10px system-ui;background:rgba(10,24,38,.6)!important;color:#cfd8dc}.maplibregl-ctrl-attrib a{color:#cfd8dc}
+button,a.btn{font:inherit;touch-action:manipulation;-webkit-touch-callout:none;cursor:pointer}
+#top{position:fixed;left:0;right:0;top:0;padding:calc(10px + env(safe-area-inset-top)) 12px 0;display:flex;gap:8px;align-items:flex-start;pointer-events:none;z-index:3}
+#top>*{pointer-events:auto}
+.chip{border:1px solid var(--line);background:var(--card);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:#fff;border-radius:14px;padding:8px 11px;font-size:14px;font-weight:600;text-decoration:none;white-space:nowrap}
+#head{flex:1;text-align:center;padding:9px 12px 8px;border-radius:18px;background:var(--card);border:1px solid var(--line);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);min-width:0}
+#head h1{margin:0;font-size:clamp(19px,5.2vw,26px);font-weight:800;line-height:1.15;color:var(--gold);text-shadow:0 2px 0 rgba(0,0,0,.35)}
+#head p{margin:3px 0 0;font-size:12.5px;opacity:.9}
+#head p b{color:#7ee2a0}
+#sheet{position:fixed;left:0;right:0;bottom:0;z-index:3;padding:0 12px calc(12px + env(safe-area-inset-bottom));pointer-events:none}
+#sheet>*{pointer-events:auto}
+#board{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:10px 12px 8px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);max-width:520px;margin:0 auto 10px}
+#board h2{margin:0 0 6px;font-size:14px;font-weight:700;display:flex;justify-content:space-between;opacity:.95}
+#board h2 span{opacity:.75;font-weight:600}
+.row{display:grid;grid-template-columns:22px 1fr auto;gap:8px;align-items:center;padding:4px 0;font-size:15px;font-weight:600}
+.row i{font-style:normal;font-weight:800;color:var(--gold);text-align:center}
+.row .bar{height:6px;border-radius:4px;background:rgba(255,255,255,.12);margin-top:3px;overflow:hidden}
+.row .bar u{display:block;height:100%;background:linear-gradient(90deg,#ffb703,#ffd24a);border-radius:4px;width:0;transition:width .8s cubic-bezier(.2,.8,.2,1)}
+.row b{font-size:16px;font-weight:800;min-width:34px;text-align:right}
+.row.me .nm{color:#7ee2a0}
+.empty{font-size:13.5px;opacity:.8;padding:4px 0 6px}
+#acts{display:flex;gap:8px;max-width:520px;margin:0 auto}
+.big{flex:1;border:0;border-radius:16px;padding:13px 12px 11px;font-size:18px;font-weight:800;color:#13212c;background:linear-gradient(180deg,#ffe07a,#ffbf1f);box-shadow:0 6px 18px rgba(0,0,0,.35),inset 0 -3px 0 rgba(0,0,0,.18)}
+.big.g{background:linear-gradient(180deg,#5ee38f,#22b35e);color:#062514;flex:0 0 auto;padding:13px 16px 11px}
+.small{font-size:12px;opacity:.85;text-align:center;margin-top:7px}
+/* town labels on the map */
+.tl{transform:translateY(-14px);display:flex;flex-direction:column;align-items:center;pointer-events:auto;cursor:pointer}
+.tl .p{background:rgba(10,24,38,.88);border:1.5px solid var(--gold);color:#fff;border-radius:12px;padding:3px 8px 2px;font-size:13px;font-weight:700;white-space:nowrap;box-shadow:0 3px 10px rgba(0,0,0,.4)}
+.tl .p b{color:var(--gold);margin-left:5px}
+.tl.r1 .p{border-color:#5ee38f;background:rgba(10,40,24,.9)}
+.tl.r1 .p b{color:#7ee2a0}
+.tl.me .p{border-color:#7ee2a0;box-shadow:0 0 0 3px rgba(126,226,160,.35),0 3px 10px rgba(0,0,0,.4)}
+.tl .t{width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:7px solid var(--gold)}
+.tl.r1 .t{border-top-color:#5ee38f}
+.tl.pop .p{animation:pop .7s cubic-bezier(.2,1.6,.4,1)}
+@keyframes pop{0%{transform:scale(.4)}100%{transform:scale(1)}}
+/* the town picker */
+#pick{position:fixed;inset:0;z-index:5;background:rgba(5,12,20,.6);display:flex;align-items:flex-end;justify-content:center}
+#pick.hide,.hide{display:none!important}
+#pickC{width:100%;max-width:520px;max-height:82vh;background:#102536;border-radius:22px 22px 0 0;border:1px solid var(--line);display:flex;flex-direction:column;padding:14px 14px calc(10px + env(safe-area-inset-bottom))}
+#pickC h3{margin:0 0 8px;font-size:18px;display:flex;justify-content:space-between;align-items:center}
+#pickC h3 button{border:0;background:none;color:#fff;font-size:22px;padding:2px 6px}
+#q{width:100%;border:1px solid var(--line);background:#0b1d2c;color:#fff;border-radius:12px;padding:11px 12px;font:600 16px "Anek Malayalam",sans-serif;outline:none}
+#list{overflow:auto;-webkit-overflow-scrolling:touch;margin-top:8px;flex:1}
+#list .d{font-size:12px;opacity:.6;margin:10px 2px 4px;letter-spacing:.3px}
+#list button{display:flex;justify-content:space-between;width:100%;text-align:left;border:0;border-bottom:1px solid rgba(255,255,255,.06);background:none;color:#fff;padding:11px 6px;font-size:16px;font-weight:600}
+#list button span{opacity:.6;font-size:13px}
+#list button.on{color:#7ee2a0}
+#toast{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%) scale(.9);z-index:6;background:rgba(10,24,38,.92);border:1px solid var(--gold);border-radius:18px;padding:14px 18px 12px;text-align:center;opacity:0;pointer-events:none;transition:opacity .3s,transform .3s;max-width:86vw}
+#toast.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+#toast b{display:block;font-size:20px;font-weight:800;color:var(--gold)}
+#toast span{font-size:14px;opacity:.9}
+#err{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;z-index:9;background:#0b1d2c}
+body.reel #sheet,body.reel #top .chip{display:none}
+body.reel #head{flex:0 1 auto;margin:0 auto}
+@media (orientation:landscape) and (max-height:560px){#sheet{left:auto;right:10px;width:330px;bottom:8px}#board{padding:8px 10px 6px;margin-bottom:6px}.row{padding:2px 0;font-size:14px}.big{padding:10px 10px 8px;font-size:16px}.small{display:none}#head p{display:none}#top{right:350px}}
+@media (min-width:900px){#sheet{left:auto;right:16px;width:400px;bottom:16px}#board{margin-bottom:10px}}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="top">
+  <a class="chip" href="./" id="bBack">← <span>ഗെയിം</span></a>
+  <div id="head"><h1>അടുത്ത റൂട്ട് ഏത് നാട്?</h1><p><b>Route 1: മണ്ണാർക്കാട് റെഡി</b> · നിങ്ങളുടെ നാടിന് വോട്ട് ചെയ്യൂ</p></div>
+</div>
+<div id="sheet">
+  <div id="board"><h2>🏆 മുന്നിലുള്ള നാടുകൾ <span id="tot">…</span></h2><div id="rows"><div class="empty">വോട്ടുകൾ വരുന്നു…</div></div></div>
+  <div id="acts"><button class="big" id="bVote">🗳️ എന്റെ നാടിന് വോട്ട്</button><a class="big g btn" id="bShare" target="_blank" rel="noopener">WhatsApp</a></div>
+  <div class="small" id="note">ഒരു ഫോണിന് ഒരു വോട്ട് · ഇൻസ്റ്റഗ്രാം കമന്റുകളും എണ്ണും</div>
+</div>
+<div id="pick" class="hide"><div id="pickC"><h3>നിങ്ങളുടെ നാട് ഏതാണ്? <button id="pX" aria-label="close">✕</button></h3><input id="q" placeholder="നാടിന്റെ പേര് തിരയൂ / Search" autocomplete="off"><div id="list"></div></div></div>
+<div id="toast"><b></b><span></span></div>
+<script>window.__routeBoot = setTimeout(function(){ if (!window.__routeOK) { var e = document.createElement('div'); e.id = 'err'; e.innerHTML = '<div><h2 style="color:#ffd24a">മാപ്പ് ലോഡ് ആയില്ല</h2><p>നെറ്റ് നോക്കൂ, അല്ലെങ്കിൽ Safari / Chrome-ൽ തുറക്കൂ.</p><button onclick="location.reload()" style="font:700 17px sans-serif;padding:10px 22px;border:0;border-radius:14px;background:#ffd24a">വീണ്ടും / Retry</button></div>'; document.body.appendChild(e); } }, 25000);</script>
+<script src="../vendor/maplibre/maplibre-gl.js?v=303b22c6"></script>
+<script src="route.bundle.js?v=4b8c63fe"></script>
+</body>
+</html>

@@ -17,7 +17,7 @@ const URL_SELF = 'https://wowcraftsmkd-wq.github.io/naattuvazhi/mannarkkad-run/'
 // ---------------- words ----------------
 let LANG = (() => { try { const s = localStorage.getItem('nv_lang'); if (s === 'en' || s === 'ml') return s; } catch (e) { } return 'ml'; })();
 const TX = {
-  title: ['റൺ കേരള റൺ', 'Run Kerala Run'], route1: ['Route 1: മണ്ണാർക്കാട്', 'Route 1: Mannarkkad'], nextTown: ['അടുത്തത് നിങ്ങളുടെ നാട്?', 'Your town next?'], tag: ['പൊതിച്ചോറുമായി ഓടെടാ ഓട്ടം!', 'Run with the lunch packet!'],
+  title: ['റൺ കേരള റൺ', 'Run Kerala Run'], route1: ['Route 1: മണ്ണാർക്കാട്', 'Route 1: Mannarkkad'], nextTown: ['അടുത്തത് നിങ്ങളുടെ നാട്?', 'Your town next?'], voteNow: ['വോട്ട് ചെയ്യൂ ›', 'Vote ›'], tag: ['പൊതിച്ചോറുമായി ഓടെടാ ഓട്ടം!', 'Run with the lunch packet!'],
   story: ['ബസ്സിറങ്ങിയതേയുള്ളൂ, ഉച്ചയ്ക്കത്തെ പൊതിച്ചോറ് കയ്യിൽ. മണം പിടിച്ച് ബസ് സ്റ്റാൻഡിലെ ടൈഗർ പിന്നാലെ! കോയിൻ പെറുക്കി, വണ്ടികൾ വെട്ടിച്ച് ഓടിക്കോ.', "Just off the bus with today's lunch packet, and Tiger, the bus stand dog, has smelt it! Grab coins, dodge the traffic, run!"],
   best: ['ബെസ്റ്റ്', 'Best'], today: ['ഇന്ന്', 'Today'], appu: ['അപ്പു', 'Appu'], ammu: ['അമ്മു', 'Ammu'], play: ['ഓടാം!', 'RUN!'], shop: ['കട', 'Shop'], missions: ['ദൗത്യങ്ങൾ', 'Missions'],
   express: ['എക്സ്പ്രസ്', 'Express'], home: ['നാട്ടുവഴി', 'Naattuvazhi'], ctrlHelp: ['സ്വൈപ്പ് ചെയ്ത് കളിക്കാം, കീബോർഡിൽ ആരോ കീകൾ', 'Swipe to play · arrow keys on a computer'],

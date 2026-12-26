@@ -144,6 +144,21 @@ export async function fetchVotes() {
   const count = {}; const mine = {}; for (const [pk, e] of last) { try { const v = JSON.parse(e.content); if (v && typeof v.team === 'string' && v.team.length < 24) { count[v.team] = (count[v.team] || 0) + 1; mine[pk] = v.team; } } catch { } }
   return { count, voters: last.size, byPk: mine };
 }
+// Run Kerala Run's next route: one vote per phone (a replaceable event, so a new vote replaces the old), and the
+// admin's hand count of Instagram comments per town (only the admin key's event is read)
+export const saveRouteVote = (acc, town) => publish(acc, K_DATA, [['d', 'nv-route'], ['t', 'nv-route1']], JSON.stringify({ town }));
+export async function fetchRouteVotes(ms = 4500) {
+  const evs = await query({ kinds: [K_DATA], '#t': ['nv-route1'], limit: 5000 }, ms); const last = new Map();
+  for (const e of evs) { const o = last.get(e.pubkey); if (!o || e.created_at > o.created_at) last.set(e.pubkey, e); }
+  const count = {}, byPk = {}; for (const [pk, e] of last) { try { const v = JSON.parse(e.content); if (v && typeof v.town === 'string' && /^[a-z0-9_-]{2,30}$/.test(v.town)) { count[v.town] = (count[v.town] || 0) + 1; byPk[pk] = v.town; } } catch { } }
+  return { count, voters: last.size, byPk };
+}
+export const publishRouteIG = (adminAcc, counts) => publish(adminAcc, K_DATA, [['d', 'nv-routeig'], ['t', 'nv-routeig1']], JSON.stringify({ counts, at: Date.now() }));
+export async function fetchRouteIG(adminPk, ms = 4000) {
+  const evs = await query({ kinds: [K_DATA], authors: [adminPk], '#d': ['nv-routeig'], limit: 3 }, ms); evs.sort((a, b) => b.created_at - a.created_at);
+  for (const e of evs) { try { if (!verifyEvent(e)) continue; const v = JSON.parse(e.content); const out = {}; for (const [k, n] of Object.entries(v.counts || {})) if (/^[a-z0-9_-]{2,30}$/.test(k)) out[k] = Math.max(0, Math.min(1e6, n | 0)); return out; } catch { } }
+  return {};
+}
 export const saveSevensStats = (acc, s) => publish(acc, K_DATA, [['d', 'nv-7st'], ['t', 'nv-7st1']], JSON.stringify(s));
 export async function fetchSevensStats() {
   const evs = await query({ kinds: [K_DATA], '#t': ['nv-7st1'], limit: 3000 }, 4500); const last = new Map();
