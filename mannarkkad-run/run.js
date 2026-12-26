@@ -16,7 +16,7 @@ const URL_SELF = 'https://wowcraftsmkd-wq.github.io/naattuvazhi/mannarkkad-run/'
 // ---------------- words ----------------
 let LANG = (() => { try { const s = localStorage.getItem('nv_lang'); if (s === 'en' || s === 'ml') return s; } catch (e) { } return 'ml'; })();
 const TX = {
-  title: ['റൺ MKD റൺ', 'Run MKD Run'], tag: ['പൊതിച്ചോറുമായി ഓടെടാ ഓട്ടം!', 'Run with the lunch packet!'],
+  title: ['റൺ കേരള റൺ', 'Run Kerala Run'], route1: ['Route 1: മണ്ണാർക്കാട്', 'Route 1: Mannarkkad'], nextTown: ['അടുത്തത് നിങ്ങളുടെ നാട്?', 'Your town next?'], tag: ['പൊതിച്ചോറുമായി ഓടെടാ ഓട്ടം!', 'Run with the lunch packet!'],
   story: ['ബസ്സിറങ്ങിയതേയുള്ളൂ, ഉച്ചയ്ക്കത്തെ പൊതിച്ചോറ് കയ്യിൽ. മണം പിടിച്ച് ബസ് സ്റ്റാൻഡിലെ ടൈഗർ പിന്നാലെ! കോയിൻ പെറുക്കി, വണ്ടികൾ വെട്ടിച്ച് ഓടിക്കോ.', "Just off the bus with today's lunch packet, and Tiger, the bus stand dog, has smelt it! Grab coins, dodge the traffic, run!"],
   best: ['ബെസ്റ്റ്', 'Best'], today: ['ഇന്ന്', 'Today'], appu: ['അപ്പു', 'Appu'], ammu: ['അമ്മു', 'Ammu'], play: ['ഓടാം!', 'RUN!'], shop: ['കട', 'Shop'], missions: ['ദൗത്യങ്ങൾ', 'Missions'],
   express: ['എക്സ്പ്രസ്', 'Express'], home: ['നാട്ടുവഴി', 'Naattuvazhi'], ctrlHelp: ['സ്വൈപ്പ് ചെയ്ത് കളിക്കാം, കീബോർഡിൽ ആരോ കീകൾ', 'Swipe to play · arrow keys on a computer'],
@@ -33,7 +33,7 @@ const TX = {
   misDone: ['ദൗത്യം പൂർത്തി! ഗുണനം x{n}', 'Mission done! Multiplier x{n}'], buy: ['വാങ്ങാം', 'Buy'], max: ['ഫുൾ', 'Max'],
   upChaya: ['ചായ ബൂസ്റ്റ്', 'Chaya boost'], upChayaD: ['കൂടുതൽ നേരം അതിവേഗം', 'Lasts longer'], upUmb: ['കുട', 'Umbrella'], upUmbD: ['കൂടുതൽ നേരം കൂടെ', 'Stays longer'], upMag: ['കാന്തം', 'Coin magnet'], upMagD: ['കൂടുതൽ നേരം കോയിൻ വലിക്കും', 'Pulls coins longer'],
   upHead: ['ഹെഡ് സ്റ്റാർട്ട്', 'Head start'], upHeadD: ['ഓട്ടം തുടങ്ങുമ്പോൾ ചായ കുടിച്ച് കുതിക്കും', 'Start each run with a chaya dash'],
-  share: ['റൺ MKD റൺ ഗെയിമിൽ ഞാൻ {s} പോയിന്റ്, {d} മീറ്റർ ഓടി! ടൈഗറിനെ തോൽപ്പിക്കാമോ? ', 'I scored {s} and ran {d} m in Run MKD Run! Can you beat Tiger? '],
+  share: ['റൺ കേരള റൺ ഗെയിമിൽ ഞാൻ {s} പോയിന്റ്, {d} മീറ്റർ ഓടി! ടൈഗറിനെ തോൽപ്പിക്കാമോ? ', 'I scored {s} and ran {d} m in Run Kerala Run! Can you beat Tiger? '],
   z_stand: ['മണ്ണാർക്കാട് ബസ് സ്റ്റാൻഡ്', 'Mannarkkad Bus Stand'], z_town: ['കോടതിപ്പടി', 'Kodathippadi'], z_market: ['മാർക്കറ്റ് റോഡ്', 'Market Road'], z_bridge: ['കുന്തിപ്പുഴ പാലം', 'Kunthipuzha Bridge'], z_ghat: ['ചുരം വഴി, അട്ടപ്പാടിയിലേക്ക്', 'Ghat road to Attappadi'],
   zs_stand: ['ഓട്ടം തുടങ്ങി!', 'And he is off!'], zs_town: ['തിരക്കുള്ള ജങ്ഷൻ', 'The busy junction'], zs_market: ['പഴവണ്ടികൾ സൂക്ഷിക്കണേ', 'Mind the fruit carts'], zs_bridge: ['പുഴയുടെ മുകളിലൂടെ', 'Over the river'], zs_ghat: ['വളവുകൾ, പാറകൾ, കുരങ്ങന്മാർ', 'Bends, rocks and monkeys'],
   o_auto: ['ഒരു ഓട്ടോ', 'an auto'], o_bus: ['ബസ്സ്', 'a bus'], o_cart: ['പഴവണ്ടി', 'a fruit cart'], o_cow: ['പശു', 'a cow'], o_goat: ['ആട്', 'a goat'], o_barricade: ['ബാരിക്കേഡ്', 'a barricade'], o_banner: ['ബാനർ', 'a banner'], o_car: ['കാർ', 'a car'], o_jeep: ['ജീപ്പ്', 'a jeep'], o_rock: ['പാറ', 'a rock'], o_log: ['മരത്തടി', 'a log'], o_tree: ['വീണ മരം', 'a fallen tree'], o_wall: ['കെട്ടിടം', 'a building'],
