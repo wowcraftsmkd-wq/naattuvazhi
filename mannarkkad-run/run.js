@@ -3,9 +3,10 @@
 // street dog, has smelt it. Three lanes, swipe to change lane, jump, slide, and take the turns at the junctions.
 import * as THREE from 'three';
 import { skyMaterial, waterMaterial, setGfx } from '../js/gfx.js';
-import { loadRig, makeQCharacter, animateRig } from '../js/character.js';
+import { loadRig } from '../js/character.js';
 import * as S from './scene.js';
 import * as A from './audio.js';
+import { makeChibi, animChibi, makeTiger, animTiger } from './chars.js';
 
 const $ = id => document.getElementById(id);
 const R = Math.random, rr = (a, b) => a + R() * (b - a), pick = a => a[(R() * a.length) | 0], clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -223,36 +224,32 @@ function row(seg, s, th, gap, diff, D) {
 
 // ---------------- people on the footpaths ----------------
 const PED_N = coarse ? 5 : 8; const peds = []; let rigOK = false;
-const PLOOKS = () => { const sx = R() < 0.45 ? 1 : 0; return sx ? { sx: 1, age: pick([1, 1, 2, 3, 0]), sk: R() * 5 | 0, top: pick([10, 11, 12, 13, 14, 16, 19, 20, 21]), bot: pick([8, 9, 10]), hair: R() * 3 | 0, ft: 1 } : { sx: 0, age: pick([1, 1, 2, 3, 0]), sk: R() * 5 | 0, top: R() * 10 | 0, bot: pick([0, 0, 1, 2, 4, 5, 7]), md: R() < 0.4 ? 1 : 0, mu: R() < 0.5 ? 1 : 0, ft: 1, hair: R() * 3 | 0 }; };
-function initPeds() { for (let i = 0; i < PED_N; i++) { const ch = makeQCharacter(PLOOKS()); ch.visible = false; peds.push({ ch, seg: null, s: 0, x: 0, v: 0, cheer: 0 }); } }
+const PKINDS = ['man', 'saree', 'oldman', 'kid', 'woman', 'man', 'saree', 'kid'];
+function initPeds() { for (let i = 0; i < PED_N; i++) { const ch = makeChibi({ kind: PKINDS[i % PKINDS.length], low: PKINDS[i % PKINDS.length] === 'saree' ? pick(['#b3122e', '#1f6fa8', '#2a9d55', '#7b2d8b']) : undefined }); ch.visible = false; peds.push({ ch, seg: null, s: 0, x: 0, v: 0, cheer: 0 }); } }
 function spawnPeds(seg, s0, s1, th) {
-  if (!rigOK || th === 'ghat' || th === 'bridge') return;
+  if (th === 'ghat' || th === 'bridge') return;
   for (let k = 0; k < 2; k++) {
     if (R() > 0.55) continue; const p = peds.find(q => !q.seg); if (!p) return;
     p.seg = seg; p.s = rr(s0, s1); const side = R() < 0.5 ? -1 : 1; p.x = side * rr(ROAD + 1.0, S.FRONT - 0.9); p.v = R() < 0.55 ? rr(0.8, 1.4) * (R() < 0.5 ? 1 : -1) : 0; p.cheer = 0;
-    p.ch.position.set(p.x, 0.2, -p.s); p.ch.rotation.y = p.v ? (p.v > 0 ? 0 : Math.PI) : (side > 0 ? -Math.PI / 2 : Math.PI / 2); p.ch.visible = true; seg.grp.add(p.ch); seg.peds.push(p);
+    p.ch.position.set(p.x, 0.2, -p.s); p.ch.rotation.y = p.v ? (p.v > 0 ? Math.PI : 0) : (side > 0 ? -Math.PI / 2 : Math.PI / 2); p.ch.position.y = 0.2; p.ch.visible = true; seg.grp.add(p.ch); seg.peds.push(p);
   }
 }
 function releasePed(p) { if (p.ch.parent) p.ch.parent.remove(p.ch); p.ch.visible = false; if (p.seg) { const i = p.seg.peds.indexOf(p); if (i >= 0) p.seg.peds.splice(i, 1); } p.seg = null; }
 
 // ---------------- the runner, the dog, the lunch ----------------
 let hero = null, heroLook = null; const heroBox = new THREE.Group(); scene.add(heroBox);
-const dog = S.makeDog(); scene.add(dog);
+const heroTurn = new THREE.Group(); heroTurn.rotation.y = Math.PI; heroBox.add(heroTurn); // the models face +z; the road runs to -z, so turn them round to run away from the camera
+const dog = new THREE.Group(); const tiger = makeTiger(); tiger.rotation.y = Math.PI; dog.add(tiger); scene.add(dog);
 const pothi = S.makePothi();
 const umbHeld = S.makeUmbrella(true); umbHeld.scale.setScalar(1.35); umbHeld.position.set(0.15, 1.15, 0.05); umbHeld.visible = false; heroBox.add(umbHeld);
 const magHeld = S.makeMagnet(); magHeld.scale.setScalar(1.4); magHeld.position.set(-0.45, 1.9, 0); magHeld.visible = false; heroBox.add(magHeld);
 const LOOKS = [{ sx: 0, age: 1, sk: 1, top: 4, bot: 0, md: 1, ft: 1, hair: 0, mu: 0 }, { sx: 1, age: 1, sk: 2, top: 11, bot: 8, ft: 1, hair: 0 }];
 function buildHero() {
-  if (hero) { heroBox.remove(hero); }
-  heroLook = LOOKS[SV.hero] || LOOKS[0];
-  if (rigOK) hero = makeQCharacter(heroLook); else { hero = new THREE.Group(); const b = new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 1.0, 4, 8), new THREE.MeshToonMaterial({ color: '#3d6fb6' })); b.position.y = 0.85; hero.add(b); hero.userData = {}; }
-  heroBox.add(hero);
-  // the jump animation lifts the hips by itself; the game does the lifting, so take that part out
-  const u = hero.userData; if (u.acts?.jump) { const c = u.acts.jump.getClip(); const nc = new THREE.AnimationClip(c.name + '_nr', c.duration, c.tracks.filter(t => !/Hips\.position$/.test(t.name))); u.acts.jump = u.mixer.clipAction(nc); }
-  // the lunch in his right hand
-  const hand = hero.userData.bones?.PalmR || hero.userData.handR; hero.updateMatrixWorld(true);
-  if (hand) { const ws = hand.getWorldScale(new THREE.Vector3()).x || 1; hand.add(pothi); pothi.scale.setScalar(1 / ws); pothi.position.set(0, 0.06 / ws, 0.02 / ws); }
-  else { heroBox.add(pothi); pothi.position.set(0.35, 0.9, 0.1); }
+  if (hero) heroTurn.remove(hero);
+  hero = SV.hero ? makeChibi({ kind: 'girl', ink: true, skin: '#c1844f', shirt: '#d9628f', low: '#fff3f7', shawl: '#f4d35e' }) : makeChibi({ kind: 'boy', ink: true, skin: '#a26a3e', shirt: '#3d6fb6', low: '#f7f4ea' });
+  heroTurn.add(hero);
+  // the lunch, rice packed in banana leaf, in the right hand
+  const hand = hero.userData.handR; hand.add(pothi); pothi.scale.setScalar(1.25); pothi.position.set(0, -0.06, 0.04); pothi.rotation.set(0, 0, 0);
 }
 function myPlay(key, fade = 0.15) { const u = hero?.userData; if (!u?.acts || u.cur === key || !u.acts[key]) return; const a = u.acts[key]; a.reset().setEffectiveWeight(1).play(); if (u.cur && u.acts[u.cur]) u.acts[u.cur].crossFadeTo(a, fade, false); u.cur = key; }
 
@@ -280,8 +277,8 @@ function startRun() {
   run = { score: 0, coins: 0, jumps: 0, slides: 0, turns: 0, chaya: 0, bus: 0, revives: 0, stumbles: 0, best: SV.best, recShown: false, start: performance.now(), bridge: 0, hintT: 0 };
   dogGap = 2.2; dogClose = 4; curZone = ''; state = 'run'; paused = false;
   $('menu').classList.add('hide'); $('cOver').classList.add('hide'); $('hud').classList.remove('hide'); showPad(); updHud();
-  heroBox.rotation.set(0, 0, 0); if (hero) { hero.rotation.set(0, 0, 0); hero.position.set(0, 0, 0); }
-  pothi.visible = true; if (pothi.parent !== (hero?.userData.bones?.PalmR || hero?.userData.handR) && hero?.userData.bones?.PalmR) buildHero();
+  heroBox.rotation.set(0, 0, 0);
+  pothi.visible = true; if (hero && pothi.parent !== hero.userData.handR) { hero.userData.handR.add(pothi); pothi.scale.setScalar(1.25); pothi.position.set(0, -0.06, 0.04); }
   if (SV.up.head > 0) { PW.chaya = 2 + SV.up.head * 1.4; P.invT = PW.chaya + 1; A.sfx('chaya'); }
   setTimeout(() => A.sfx('bark'), 300);
   if (RAIN) toast('☔', T('rain')); else if (NIGHT) toast('🌙', T('night'));
@@ -309,7 +306,7 @@ function act(a) {
     const nl = clamp(P.lane + dir, -1, 1); if (nl !== P.lane) { P.prevLane = P.lane; P.lane = nl; A.sfx('lane'); }
     else { bump(); }
   } else if (a === 'U') {
-    if (P.y <= 0.001) { P.vy = 9.2; P.slideT = 0; run.jumps++; A.sfx('jump'); myPlay('jump', 0.08); if (hero?.userData.acts?.jump) hero.userData.acts.jump.timeScale = hero.userData.acts.jump.getClip().duration / 0.85; }
+    if (P.y <= 0.001) { P.vy = 9.2; P.slideT = 0; run.jumps++; A.sfx('jump'); }
   } else if (a === 'D') {
     if (P.y > 0.001) P.vy = Math.min(P.vy, -14);
     if (P.slideT <= 0) { run.slides++; A.sfx('slide'); }
@@ -357,7 +354,7 @@ function frame(now) {
   coinIM.instanceMatrix.needsUpdate = true;
   // people
   const hw = hero ? heroBox.position : _v2.set(0, 0, 0);
-  for (const p of peds) { if (!p.seg) continue; if (p.v && dt) { p.s += p.v * dt; p.ch.position.z = -p.s; } const near = p.seg === P.seg && Math.abs(p.s - P.s) < 9; if (near && !p.cheer && state === 'run') { p.cheer = 1; p.ch.userData.talk = true; } animateRig(p.ch, 0, p.v ? 0.6 : 0, false, t); }
+  for (const p of peds) { if (!p.seg) continue; if (p.v && dt) { p.s += p.v * dt; p.ch.position.z = -p.s; } const near = p.seg === P.seg && Math.abs(p.s - P.s) < 12 && state === 'run'; if (near && !p.cheer) p.cheer = 1; animChibi(p.ch, p.cheer && !p.v ? 'cheer' : p.v ? 'walk' : 'idle', dt || 0.016, Math.abs(p.v), t); }
   // camera and light
   sky.position.copy(camera.position); hills.position.set(camera.position.x, 0, camera.position.z); ground.position.x = camera.position.x; ground.position.z = camera.position.z; water.position.x = camera.position.x; water.position.z = camera.position.z;
   sun.position.copy(heroBox.position).add(_v.set(14, 26, 10)); sun.target.position.copy(heroBox.position);
@@ -384,7 +381,7 @@ function step(dt) {
   // lanes: quick and smooth
   const tx = LANES[P.lane + 1]; const ox = P.x; P.x += (tx - P.x) * Math.min(1, dt * 14); P.xv = (P.x - ox) / dt;
   // jump and slide
-  if (P.y > 0 || P.vy > 0) { P.vy -= 25 * dt; P.y += P.vy * dt; if (P.y <= 0) { P.y = 0; P.vy = 0; A.sfx('land'); if (P.slideT > 0) myPlay('sit', 0.06); } }
+  if (P.y > 0 || P.vy > 0) { P.vy -= 25 * dt; P.y += P.vy * dt; if (P.y <= 0) { P.y = 0; P.vy = 0; A.sfx('land'); } }
   if (P.slideT > 0) P.slideT -= dt;
   // the junction: take the turn, or run into the wall
   if (seg.choice && P.s >= seg.L) {
@@ -478,19 +475,14 @@ function placeHero(dt, v) {
   heroBox.position.copy(hp); heroBox.rotation.y = camH + (P.x - LANES[P.lane + 1]) * -0.12;
   _f.set(-Math.sin(camH), 0, -Math.cos(camH)); _r.set(Math.cos(camH), 0, -Math.sin(camH));
   // animation
-  if (hero?.userData.acts) {
-    const sliding = P.slideT > 0 && P.y < 0.05;
-    if (P.y > 0.05) { myPlay('jump', 0.08); hero.userData.mixer.update(dt); hero.rotation.x = 0; hero.position.y = 0; }
-    else if (sliding) { myPlay('sit', 0.06); hero.userData.mixer.update(dt); hero.rotation.x = -0.55; hero.position.y = -0.42; hero.position.z = 0.25; }
-    else { hero.rotation.x *= 0.7; hero.position.y *= 0.6; hero.position.z *= 0.6; animateRig(hero, 0, 1, false, clock.t); if (P.stumbleT > 0) hero.rotation.z = Math.sin(clock.t * 30) * 0.12; else hero.rotation.z = 0; }
-  }
+  if (hero) { const sliding = P.slideT > 0 && P.y < 0.05; animChibi(hero, P.y > 0.05 ? 'jump' : sliding ? 'slide' : P.stumbleT > 0 ? 'stumble' : 'run', dt, v, clock.t); }
   // the dog
-  const dp = _v2.copy(hp).addScaledVector(_f, -dogGap).addScaledVector(_r, (P.lane < 1 ? 1.0 : -1.0) + Math.sin(clock.t * 1.3) * 0.35); dp.y = 0;
-  dog.position.lerp(dp, Math.min(1, dt * 10)); dog.rotation.y = camH; dog.visible = dogGap < 8.5; S.animateDog(dog, dt, v);
+  const dp = _v2.copy(hp).addScaledVector(_f, -dogGap).addScaledVector(_r, (P.lane < 1 ? 1.35 : -1.35) + Math.sin(clock.t * 1.3) * 0.3); dp.y = 0;
+  dog.position.lerp(dp, Math.min(1, dt * 10)); dog.rotation.y = camH; dog.visible = dogGap < 8.5; animTiger(tiger, dt, v);
   // camera: behind and above, leaning into the turn
-  const cp = _v.copy(hp).addScaledVector(_f, -5.6).addScaledVector(_r, -P.x * 0.22); cp.y = 3.15 + P.y * 0.35;
+  const cp = _v.copy(hp).addScaledVector(_f, -4.9).addScaledVector(_r, -P.x * 0.22); cp.y = 2.8 + P.y * 0.35;
   camPos.lerp(cp, Math.min(1, dt * 10));
-  const lk = _v2.copy(hp).addScaledVector(_f, 8).addScaledVector(_r, -P.x * 0.15); lk.y = 1.1 + P.y * 0.25;
+  const lk = _v2.copy(hp).addScaledVector(_f, 7).addScaledVector(_r, -P.x * 0.15); lk.y = 1.2 + P.y * 0.25;
   camLook.lerp(lk, Math.min(1, dt * 12));
   camera.position.copy(camPos); camera.lookAt(camLook);
   const fovT = (innerWidth < innerHeight ? 74 : 62) + (PW.chaya > 0 ? 9 : 0) + Math.min(6, (v - 11) * 0.4); camera.fov += (fovT - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix();
@@ -501,15 +493,15 @@ let deadWhy = '', deadX = '';
 function die(why, x = '') {
   P.alive = false; state = 'dead'; deadT = 0; deadWhy = why; deadX = x; A.sfx(why === 'dog' ? 'bark' : 'crash'); if (why !== 'dog') A.sfx('bark'); vib([80, 40, 120]); flash();
   $('turnA').classList.remove('on'); $('pad').classList.add('hide'); $('speedfx').style.opacity = 0;
-  myPlay('idle', 0.1); hideHint();
+  hideHint();
 }
 function deadStep(dt) {
   deadT += dt;
   // he falls back, Tiger runs in and takes the lunch, then trots off with it
-  if (hero) { hero.rotation.x = Math.max(-1.35, hero.rotation.x - dt * 5); hero.position.y = Math.max(-0.1, hero.position.y - dt); hero.userData.mixer?.update(dt); }
+  if (hero) animChibi(hero, 'fall', dt, 0, clock.t);
   const fwd = _f.set(-Math.sin(camH), 0, -Math.cos(camH)); const hp = heroBox.position;
-  if (deadT < 0.9) { const tgt = _v2.copy(hp).addScaledVector(fwd, -0.6); tgt.y = 0; dog.position.lerp(tgt, Math.min(1, dt * 5)); dog.visible = true; S.animateDog(dog, dt, 8); }
-  else { if (pothi.parent !== dog) { dog.attach(pothi); pothi.position.set(0, 0.7, 0.75); pothi.rotation.set(0, 0, 0); pothi.scale.setScalar(0.8); } dog.position.addScaledVector(fwd, dt * 5); dog.rotation.y = camH; S.animateDog(dog, dt, 5); }
+  if (deadT < 0.9) { const tgt = _v2.copy(hp).addScaledVector(fwd, -0.6); tgt.y = 0; dog.position.lerp(tgt, Math.min(1, dt * 5)); dog.visible = true; animTiger(tiger, dt, 8); }
+  else { if (pothi.parent !== tiger.userData.head) { tiger.userData.head.add(pothi); pothi.position.set(0, -0.12, 0.3); pothi.rotation.set(0, 0, 0); pothi.scale.setScalar(0.9); } dog.position.addScaledVector(fwd, dt * 5); dog.rotation.y = camH; animTiger(tiger, dt, 5); }
   const cp = _v.copy(hp).addScaledVector(fwd, -4.2).addScaledVector(_r, 1.6); cp.y = 2.4; camPos.lerp(cp, Math.min(1, dt * 3)); camera.position.copy(camPos); camLook.lerp(_v2.copy(hp).setY(0.6), Math.min(1, dt * 4)); camera.lookAt(camLook);
   if (deadT > 1.7 && $('cOver').classList.contains('hide') && state === 'dead') showOver();
 }
@@ -541,8 +533,7 @@ function revive() {
   // clear the way ahead
   for (const o of P.seg.obs) if (o.s0 > P.s - 5 && o.s0 < P.s + 25 && o.type !== 'pow') { o.hit = true; o.m.visible = false; }
   if (P.s > P.seg.L - 20 && !P.seg.choice) { P.seg.choice = P.seg.open[0]; makeNext(P.seg); }
-  if (hero) { hero.rotation.set(0, 0, 0); hero.position.set(0, 0, 0); }
-  const hand = hero?.userData.bones?.PalmR; if (hand) { const ws = (hand.getWorldScale(new THREE.Vector3()).x || 1); hand.add(pothi); pothi.scale.setScalar(1 / ws); pothi.position.set(0, 0.06 / ws, 0.02 / ws); }
+  if (hero) { hero.userData.handR.add(pothi); pothi.scale.setScalar(1.25); pothi.position.set(0, -0.06, 0.04); }
   A.sfx('chaya');
 }
 
@@ -583,11 +574,11 @@ function goMenu() {
 let menuA = 0;
 function menuStep(dt) {
   menuA += dt * 0.25;
-  if (hero?.userData.acts) { myPlay('idle'); hero.userData.mixer.update(dt); hero.rotation.set(0, 0, 0); hero.position.set(0, 0, 0); }
+  if (hero) animChibi(hero, 'idle', dt, 0, clock.t);
   const hp = heroBox.position; heroBox.rotation.y = 0;
-  dog.position.set(hp.x + 1.1, 0, hp.z + 0.6); dog.rotation.y = -2.4 + Math.sin(menuA * 3) * 0.2; dog.visible = true; S.animateDog(dog, dt, 0);
+  dog.position.set(hp.x + 1.1, 0, hp.z + 0.6); dog.rotation.y = -2.4 + Math.sin(menuA * 3) * 0.2 + Math.PI; dog.visible = true; animTiger(tiger, dt, 0);
   const a = Math.PI + Math.sin(menuA) * 0.5; const portrait = innerWidth < innerHeight;
-  const dist = portrait ? 6.6 : 4.6; camera.position.set(hp.x + Math.sin(a) * dist, portrait ? 1.6 : 1.5, hp.z + Math.cos(a) * dist);
+  const dist = portrait ? 5.4 : 4.0; camera.position.set(hp.x + Math.sin(a) * dist, portrait ? 1.6 : 1.5, hp.z + Math.cos(a) * dist);
   // keep the runner clear of the menu: to the right of the title in landscape, under it in portrait
   _f.set(hp.x - camera.position.x, 0, hp.z - camera.position.z).normalize(); _r.crossVectors(_f, UP);
   camera.lookAt(hp.x - _r.x * (portrait ? 0 : 1.25), portrait ? 1.3 : 1.05, hp.z - _r.z * (portrait ? 0 : 1.25));
@@ -617,7 +608,7 @@ A.setMusic(!!SV.music); A.setSound(!!SV.sound);
   const bar = $('loadBar'); let pr = 10; const tick = setInterval(() => { pr = Math.min(92, pr + 4); bar.style.width = pr + '%'; }, 120);
   try { rigOK = await loadRig('../models/'); } catch (e) { rigOK = false; }
   clearInterval(tick); bar.style.width = '100%';
-  if (rigOK) initPeds();
+  initPeds();
   buildHero(); goMenu();
   // warm up the shaders so the first run doesn't stutter
   try { renderer.compile(scene, camera); } catch (e) { }
