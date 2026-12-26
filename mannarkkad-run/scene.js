@@ -10,8 +10,23 @@ import { qVehicle } from '../js/character.js';
 export const LANE = 2.4, ROAD = 4.6, FRONT = 7.2;
 const R = Math.random, pick = a => a[(R() * a.length) | 0], rr = (a, b) => a + R() * (b - a);
 const FONT = '"Anek Malayalam","Noto Sans Malayalam",sans-serif';
-export const VC = lam({ vertexColors: true });
-export const VCD = lam({ vertexColors: true, side: THREE.DoubleSide });
+export const VC = grain(lam({ vertexColors: true }));
+export const VCD = grain(lam({ vertexColors: true, side: THREE.DoubleSide }));
+// a fine grain and broad patches of wear on every painted surface (drawn in the shader from the world position, so it
+// costs no texture): asphalt, plaster and leaves stop looking like flat plastic
+function grain(m) {
+  m.onBeforeCompile = sh => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWg;').replace('#include <project_vertex>', '#include <project_vertex>\nvWg = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vWg;
+float gh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(gh(i), gh(i + vec2(1, 0)), f.x), mix(gh(i + vec2(0, 1)), gh(i + vec2(1, 1)), f.x), f.y); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+{ vec2 q = vWg.xz + vWg.y * 0.7; float fine = gn(q * 9.0) * 0.6 + gn(q * 23.0) * 0.4; float broad = gn(q * 0.35) * 0.65 + gn(q * 1.3) * 0.35;
+  diffuseColor.rgb *= 0.9 + 0.1 * fine; diffuseColor.rgb *= 0.93 + 0.1 * broad; }`);
+  };
+  m.customProgramCacheKey = () => 'vcGrain' + m.side; return m;
+}
 export const GLOW = new THREE.MeshBasicMaterial({ vertexColors: true });
 const _c = new THREE.Color();
 

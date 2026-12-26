@@ -705,6 +705,10 @@ export function animateRig(ch, phase, amt, seated, t) {
   for (const m of u.skirts) { if (m.userData.s0) { const k = m.userData.s0 * (seated ? 0.8 : 1); m.scale.x = m.scale.z = k; } const [a0, b0, s0] = legAngles(ch, 'l'), [a1, b1, s1] = legAngles(ch, 'r'); bendMundu(m, a0, b0, a1, b1, t, Math.min(0.3, Math.max(0, Math.max(s0, s1) * 0.8 - 0.05)), seated); }
 }
 
+// the mundu, saree or kameez of a rigged person swinging with the legs, for pages that run the animation themselves
+export function rigSkirts(ch, t, seated = false) { const u = ch.userData; for (const m of u.skirts || []) { if (m.userData.s0) { const k = m.userData.s0 * (seated ? 0.8 : 1); m.scale.x = m.scale.z = k; } const [a0, b0, s0] = legAngles(ch, 'l'), [a1, b1, s1] = legAngles(ch, 'r'); bendMundu(m, a0, b0, a1, b1, t, Math.min(0.3, Math.max(0, Math.max(s0, s1) * 0.8 - 0.05)), seated); } }
+export function playRig(ch, key, fade = 0.2) { play(ch, key, fade); }
+
 // hair, moustache and beard: drawn by the game and tied to the head bone, so they follow every nod and turn
 const HAIRC = ['#1b1410', '#2b1d14', '#b9b4ad'];
 // shirts, tees, kurtas and tops: a real cloth shell over the body, not paint on the skin. It is cut from the body itself

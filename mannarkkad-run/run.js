@@ -6,7 +6,8 @@ import { skyMaterial, waterMaterial, setGfx } from '../js/gfx.js';
 import { loadRig } from '../js/character.js';
 import * as S from './scene.js';
 import * as A from './audio.js';
-import { makeChibi, animChibi, makeTiger, animTiger } from './chars.js';
+import { makeTiger, animTiger } from './chars.js';
+import { makePerson, animPerson, holdInHand, LOOKS as PLOOKS } from './people.js';
 
 const $ = id => document.getElementById(id);
 const R = Math.random, rr = (a, b) => a + R() * (b - a), pick = a => a[(R() * a.length) | 0], clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -59,7 +60,9 @@ let renderer;
 try { renderer = new THREE.WebGLRenderer({ canvas, antialias: !coarse || devicePixelRatio < 2, powerPreference: 'high-performance' }); }
 catch (e) { $('loadTxt').textContent = LANG === 'en' ? '3D does not run in this browser. Open it in Chrome on your phone.' : 'ഈ ബ്രൗസറിൽ 3D ഓടുന്നില്ല. ഫോണിൽ Chrome-ൽ തുറന്ന് നോക്കൂ.'; throw e; }
 renderer.setPixelRatio(Math.min(devicePixelRatio, coarse ? 1.5 : 1.75));
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+const LITE = globalThis.NV_LOOK !== 'natural'; // phones: the same look with cheaper light
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = LITE ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.08; renderer.outputColorSpace = THREE.SRGBColorSpace;
 setGfx('med', renderer);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(68, 1, 0.1, 600);
@@ -73,20 +76,28 @@ S.setNight(NIGHT);
 let RAIN = false;
 const skyU = { top: { value: new THREE.Color() }, bottom: { value: new THREE.Color() } };
 const sky = new THREE.Mesh(new THREE.SphereGeometry(450, 24, 12), skyMaterial(skyU)); scene.add(sky);
-const hemi = new THREE.HemisphereLight('#d6ecff', '#6b5a45', 1.1); scene.add(hemi);
-const sun = new THREE.DirectionalLight('#fff1d6', 1.6); sun.castShadow = true; sun.shadow.mapSize.set(coarse ? 1024 : 2048, coarse ? 1024 : 2048);
-Object.assign(sun.shadow.camera, { left: -22, right: 22, top: 22, bottom: -22, near: 1, far: 80 }); sun.shadow.bias = -0.0008; scene.add(sun); scene.add(sun.target);
+const hemi = new THREE.HemisphereLight('#cfe6ff', '#7a6248', 0.45); scene.add(hemi);
+const sun = new THREE.DirectionalLight('#ffe6c2', 2.6); sun.castShadow = true; sun.shadow.mapSize.set(coarse ? 1024 : 2048, coarse ? 1024 : 2048);
+Object.assign(sun.shadow.camera, { left: -22, right: 22, top: 22, bottom: -22, near: 1, far: 80 }); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03; sun.shadow.radius = 3; scene.add(sun); scene.add(sun.target);
 const hills = S.makeHills(); scene.add(hills);
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(900, 900).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#4c7c3c' })); ground.position.y = -9; scene.add(ground);
 const water = new THREE.Mesh(new THREE.PlaneGeometry(260, 260).rotateX(-Math.PI / 2), waterMaterial('#3f86a8')); water.position.y = -3.4; scene.add(water); water.visible = false;
+// the sky lights the world too: a small blurred copy of the sky (and a warm ground) is made once per look and used
+// as soft light from every side, so shade is filled with sky blue and the sunlit side glows warm, like outdoors
+const pmrem = new THREE.PMREMGenerator(renderer); let envRT = null;
+const envScene = new THREE.Scene(); const envSky = new THREE.Mesh(new THREE.SphereGeometry(100, 24, 12), skyMaterial(skyU)); envScene.add(envSky);
+const envGround = new THREE.Mesh(new THREE.CircleGeometry(90, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#6d6a4c' })); envGround.position.y = -6; envScene.add(envGround);
+function makeEnv() { if (LITE) { scene.environment = null; return; } try { if (envRT) envRT.dispose(); envRT = pmrem.fromScene(envScene, 0.04, 0.1, 300); scene.environment = envRT.texture; } catch (e) { scene.environment = null; hemi.intensity = 1.1; } }
 function setLook() {
-  let top = '#3d8fd8', bot = '#cfe7f3', hi = 1.1, si = 1.6, sc = '#fff1d6', fog = '#cfe0e6';
-  if (DUSK) { top = '#4e6fb0'; bot = '#f6c28b'; sc = '#ffc98f'; si = 1.25; fog = '#e6c3a0'; }
-  if (NIGHT) { top = '#0a1630'; bot = '#2b3d63'; hi = 0.75; si = 0.45; sc = '#9fb6ff'; fog = '#1e2c48'; }
-  if (RAIN) { top = NIGHT ? '#151c26' : '#7d8b96'; bot = NIGHT ? '#2a333f' : '#b6c0c7'; hi *= 0.85; si *= 0.45; fog = NIGHT ? '#252e39' : '#aab4ba'; }
+  let top = '#2f7fd0', bot = '#f0d6b6', hi = 0.4, si = 2.7, sc = '#ffe3bd', fog = '#e6d8c6', env = 0.5, exp = 0.96;
+  if (DUSK) { top = '#3f5fa8'; bot = '#ffb877'; sc = '#ffb46e'; si = 2.1; fog = '#efc39a'; env = 0.6; }
+  if (NIGHT) { top = '#0a1630'; bot = '#2b3d63'; hi = 0.5; si = 0.55; sc = '#9fb6ff'; fog = '#1e2c48'; env = 0.45; exp = 1.2; }
+  if (RAIN) { top = NIGHT ? '#151c26' : '#71808c'; bot = NIGHT ? '#2a333f' : '#b9c3c9'; hi *= 0.9; si *= 0.4; fog = NIGHT ? '#252e39' : '#aeb8be'; env *= 1.1; }
   skyU.top.value.set(top); skyU.bottom.value.set(bot); hemi.intensity = hi; sun.intensity = si; sun.color.set(sc);
-  scene.fog = new THREE.Fog(fog, 40, RAIN ? 120 : 165); skyU.cloud && (skyU.cloud.value = RAIN ? 0.95 : 0.45); skyU.night && (skyU.night.value = NIGHT ? 1 : 0);
-  ground.material.color.set(NIGHT ? '#1b2a1d' : '#4c7c3c');
+  scene.fog = new THREE.Fog(fog, 45, RAIN ? 120 : 175); skyU.cloud && (skyU.cloud.value = RAIN ? 0.95 : 0.4); skyU.night && (skyU.night.value = NIGHT ? 1 : 0);
+  ground.material.color.set(NIGHT ? '#1b2a1d' : '#557f3e'); envGround.material.color.set(NIGHT ? '#1a2230' : RAIN ? '#5a5e58' : '#76704f');
+  if (LITE) { hemi.intensity = hi + env * 1.35; hemi.color.set(NIGHT ? '#8fa3cf' : '#cfe3ff'); hemi.groundColor.set(NIGHT ? '#2a2a36' : '#8a7250'); }
+  renderer.toneMappingExposure = exp; scene.environmentIntensity = env; makeEnv();
 }
 setLook();
 
@@ -225,7 +236,7 @@ function row(seg, s, th, gap, diff, D) {
 // ---------------- people on the footpaths ----------------
 const PED_N = coarse ? 5 : 8; const peds = []; let rigOK = false;
 const PKINDS = ['man', 'saree', 'oldman', 'kid', 'woman', 'man', 'saree', 'kid'];
-function initPeds() { for (let i = 0; i < PED_N; i++) { const ch = makeChibi({ kind: PKINDS[i % PKINDS.length], low: PKINDS[i % PKINDS.length] === 'saree' ? pick(['#b3122e', '#1f6fa8', '#2a9d55', '#7b2d8b']) : undefined }); ch.visible = false; peds.push({ ch, seg: null, s: 0, x: 0, v: 0, cheer: 0 }); } }
+function initPeds() { for (let i = 0; i < PED_N; i++) { const ch = makePerson(PLOOKS.street[i % PLOOKS.street.length], '', i); ch.visible = false; peds.push({ ch, seg: null, s: 0, x: 0, v: 0, cheer: 0 }); } }
 function spawnPeds(seg, s0, s1, th) {
   if (th === 'ghat' || th === 'bridge') return;
   for (let k = 0; k < 2; k++) {
@@ -239,17 +250,17 @@ function releasePed(p) { if (p.ch.parent) p.ch.parent.remove(p.ch); p.ch.visible
 // ---------------- the runner, the dog, the lunch ----------------
 let hero = null, heroLook = null; const heroBox = new THREE.Group(); scene.add(heroBox);
 const heroTurn = new THREE.Group(); heroTurn.rotation.y = Math.PI; heroBox.add(heroTurn); // the models face +z; the road runs to -z, so turn them round to run away from the camera
-const dog = new THREE.Group(); const tiger = makeTiger(); tiger.rotation.y = Math.PI; dog.add(tiger); scene.add(dog);
+const dog = new THREE.Group(); const tiger = makeTiger(); tiger.rotation.y = Math.PI; tiger.scale.multiplyScalar(0.86); dog.add(tiger); scene.add(dog);
 const pothi = S.makePothi();
 const umbHeld = S.makeUmbrella(true); umbHeld.scale.setScalar(1.35); umbHeld.position.set(0.15, 1.15, 0.05); umbHeld.visible = false; heroBox.add(umbHeld);
 const magHeld = S.makeMagnet(); magHeld.scale.setScalar(1.4); magHeld.position.set(-0.45, 1.9, 0); magHeld.visible = false; heroBox.add(magHeld);
 const LOOKS = [{ sx: 0, age: 1, sk: 1, top: 4, bot: 0, md: 1, ft: 1, hair: 0, mu: 0 }, { sx: 1, age: 1, sk: 2, top: 11, bot: 8, ft: 1, hair: 0 }];
 function buildHero() {
   if (hero) heroTurn.remove(hero);
-  hero = SV.hero ? makeChibi({ kind: 'girl', ink: true, skin: '#c1844f', shirt: '#d9628f', low: '#fff3f7', shawl: '#f4d35e' }) : makeChibi({ kind: 'boy', ink: true, skin: '#a26a3e', shirt: '#3d6fb6', low: '#f7f4ea' });
+  hero = SV.hero ? makePerson(PLOOKS.ammu, 'ammu') : makePerson(PLOOKS.appu, 'appu');
   heroTurn.add(hero);
   // the lunch, rice packed in banana leaf, in the right hand
-  const hand = hero.userData.handR; hand.add(pothi); pothi.scale.setScalar(1.25); pothi.position.set(0, -0.06, 0.04); pothi.rotation.set(0, 0, 0);
+  holdInHand(hero, pothi);
 }
 function myPlay(key, fade = 0.15) { const u = hero?.userData; if (!u?.acts || u.cur === key || !u.acts[key]) return; const a = u.acts[key]; a.reset().setEffectiveWeight(1).play(); if (u.cur && u.acts[u.cur]) u.acts[u.cur].crossFadeTo(a, fade, false); u.cur = key; }
 
@@ -278,7 +289,7 @@ function startRun() {
   dogGap = 2.2; dogClose = 4; curZone = ''; state = 'run'; paused = false;
   $('menu').classList.add('hide'); $('cOver').classList.add('hide'); $('hud').classList.remove('hide'); showPad(); updHud();
   heroBox.rotation.set(0, 0, 0);
-  pothi.visible = true; if (hero && pothi.parent !== hero.userData.handR) { hero.userData.handR.add(pothi); pothi.scale.setScalar(1.25); pothi.position.set(0, -0.06, 0.04); }
+  pothi.visible = true; if (hero && pothi.parent !== hero.userData.handR) holdInHand(hero, pothi);
   if (SV.up.head > 0) { PW.chaya = 2 + SV.up.head * 1.4; P.invT = PW.chaya + 1; A.sfx('chaya'); }
   setTimeout(() => A.sfx('bark'), 300);
   if (RAIN) toast('☔', T('rain')); else if (NIGHT) toast('🌙', T('night'));
@@ -291,13 +302,13 @@ let tStart = null;
 // browsers), with pointer events for mouse and pens. A swipe moves, jumps or slides; a quick tap also works:
 // left third = move left, right third = move right, middle = jump.
 let lastTouchT = 0;
-function gStart(x, y) { tStart = { x, y, t: performance.now(), done: false }; A.initAudio(); }
+function gStart(x, y, ts) { tStart = { x, y, t: ts || performance.now(), done: false }; A.initAudio(); }
 function gMove(x, y) { if (!tStart || tStart.done) return; const dx = x - tStart.x, dy = y - tStart.y; const th = Math.max(22, Math.min(innerWidth, innerHeight) * 0.04); if (Math.hypot(dx, dy) > th) { tStart.done = true; act(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'R' : 'L') : (dy > 0 ? 'D' : 'U')); } }
-function gEnd(x, y) { if (tStart && !tStart.done && performance.now() - tStart.t < 350 && state === 'run' && !paused) { const w = innerWidth; act(x < w * 0.33 ? 'L' : x > w * 0.67 ? 'R' : 'U'); } tStart = null; }
+function gEnd(x, y, ts) { if (tStart && !tStart.done && (ts || performance.now()) - tStart.t < 600 && state === 'run' && !paused) { const w = innerWidth; act(x < w * 0.33 ? 'L' : x > w * 0.67 ? 'R' : 'U'); } tStart = null; }
 const onPlayfield = t => t === canvas || t === document.body || t?.id === 'hud' || !!t?.closest?.('#hud');
-document.addEventListener('touchstart', e => { lastTouchT = performance.now(); A.initAudio(); if (state !== 'run' || !onPlayfield(e.target)) return; const t = e.changedTouches[0]; gStart(t.clientX, t.clientY); e.preventDefault(); }, { passive: false });
+document.addEventListener('touchstart', e => { lastTouchT = performance.now(); A.initAudio(); if (state !== 'run' || !onPlayfield(e.target)) return; const t = e.changedTouches[0]; gStart(t.clientX, t.clientY, e.timeStamp); e.preventDefault(); }, { passive: false });
 document.addEventListener('touchmove', e => { if (state === 'run' && tStart) { const t = e.changedTouches[0]; gMove(t.clientX, t.clientY); } if (state === 'run' || e.target === canvas) e.preventDefault(); }, { passive: false });
-document.addEventListener('touchend', e => { lastTouchT = performance.now(); if (state !== 'run' || !tStart) return; const t = e.changedTouches[0]; gEnd(t.clientX, t.clientY); }, { passive: false });
+document.addEventListener('touchend', e => { lastTouchT = performance.now(); if (state !== 'run' || !tStart) return; const t = e.changedTouches[0]; gEnd(t.clientX, t.clientY, e.timeStamp); }, { passive: false });
 document.addEventListener('touchcancel', () => { tStart = null; });
 canvas.addEventListener('pointerdown', e => { if (e.pointerType === 'touch' || performance.now() - lastTouchT < 800) return; gStart(e.clientX, e.clientY); });
 canvas.addEventListener('pointermove', e => { if (e.pointerType === 'touch' || performance.now() - lastTouchT < 800) return; gMove(e.clientX, e.clientY); });
@@ -356,8 +367,17 @@ function showPad() { padOn = SV.pad == null ? coarse : !!SV.pad; $('pad').classL
 
 // ---------------- the main loop ----------------
 const clock = { t: 0 };
+// quality that follows the phone: if frames come slower than about 40 a second for a while, draw fewer pixels,
+// then use a smaller, sharper-edged shadow. Never below the phone's own 1x pixels.
+let pfT = 0, pfN = 0, pfLvl = 0;
+function perf(ms) { if (state !== 'run' || paused || ms > 250) return; pfT += ms; pfN++; if (pfT < 2500) return; const avg = pfT / pfN; pfT = 0; pfN = 0;
+  if (avg > 25 && pfLvl < 3) { pfLvl++; const pr = renderer.getPixelRatio();
+    if (pfLvl <= 2 && pr > 1) renderer.setPixelRatio(Math.max(1, pr - 0.25));
+    else { sun.shadow.mapSize.set(512, 512); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } renderer.shadowMap.type = THREE.PCFShadowMap; }
+    resize(); } }
 function frame(now) {
   requestAnimationFrame(frame);
+  perf(now - tPrev);
   let dt = Math.min(0.05, (now - tPrev) / 1000) * TS; tPrev = now; if (paused) dt = 0; clock.t += dt;
   try { if (state === 'run' && dt > 0) step(dt); else if (state === 'dead') deadStep(dt); else if (state === 'menu') menuStep(dt); } catch (e) { if (!window.__errShown) { window.__errShown = 1; console.error(e); try { const d = document.createElement('div'); d.style.cssText = 'position:fixed;left:6px;bottom:6px;z-index:99;font:11px sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:3px 6px;border-radius:6px;pointer-events:none'; d.textContent = 'err: ' + String(e && e.message || e).slice(0, 90); document.body.appendChild(d); } catch (_) { } } }
   // things everywhere
@@ -369,7 +389,7 @@ function frame(now) {
   coinIM.instanceMatrix.needsUpdate = true;
   // people
   const hw = hero ? heroBox.position : _v2.set(0, 0, 0);
-  for (const p of peds) { if (!p.seg) continue; if (p.v && dt) { p.s += p.v * dt; p.ch.position.z = -p.s; } const near = p.seg === P.seg && Math.abs(p.s - P.s) < 12 && state === 'run'; if (near && !p.cheer) p.cheer = 1; animChibi(p.ch, p.cheer && !p.v ? 'cheer' : p.v ? 'walk' : 'idle', dt || 0.016, Math.abs(p.v), t); }
+  for (const p of peds) { if (!p.seg) continue; if (p.v && dt) { p.s += p.v * dt; p.ch.position.z = -p.s; } const near = p.seg === P.seg && Math.abs(p.s - P.s) < 12 && state === 'run'; if (near && !p.cheer) p.cheer = 1; animPerson(p.ch, p.cheer && !p.v ? 'cheer' : p.v ? 'walk' : 'idle', dt || 0.016, Math.abs(p.v), t, p.seg === P.seg ? Math.abs(p.s - P.s) : 99); }
   // camera and light
   sky.position.copy(camera.position); hills.position.set(camera.position.x, 0, camera.position.z); ground.position.x = camera.position.x; ground.position.z = camera.position.z; water.position.x = camera.position.x; water.position.z = camera.position.z;
   sun.position.copy(heroBox.position).add(_v.set(14, 26, 10)); sun.target.position.copy(heroBox.position);
@@ -490,14 +510,14 @@ function placeHero(dt, v) {
   heroBox.position.copy(hp); heroBox.rotation.y = camH + (P.x - LANES[P.lane + 1]) * -0.12;
   _f.set(-Math.sin(camH), 0, -Math.cos(camH)); _r.set(Math.cos(camH), 0, -Math.sin(camH));
   // animation
-  if (hero) { const sliding = P.slideT > 0 && P.y < 0.05; animChibi(hero, P.y > 0.05 ? 'jump' : sliding ? 'slide' : P.stumbleT > 0 ? 'stumble' : 'run', dt, v, clock.t); }
+  if (hero) { const sliding = P.slideT > 0 && P.y < 0.05; animPerson(hero, P.y > 0.05 ? 'jump' : sliding ? 'slide' : P.stumbleT > 0 ? 'stumble' : 'run', dt, v, clock.t); }
   // the dog
   const dp = _v2.copy(hp).addScaledVector(_f, -dogGap).addScaledVector(_r, (P.lane < 1 ? 1.35 : -1.35) + Math.sin(clock.t * 1.3) * 0.3); dp.y = 0;
   dog.position.lerp(dp, Math.min(1, dt * 10)); dog.rotation.y = camH; dog.visible = dogGap < 8.5; animTiger(tiger, dt, v);
   // camera: behind and above, leaning into the turn
-  const cp = _v.copy(hp).addScaledVector(_f, -4.9).addScaledVector(_r, -P.x * 0.22); cp.y = 2.8 + P.y * 0.35;
+  const cp = _v.copy(hp).addScaledVector(_f, -4.3).addScaledVector(_r, -P.x * 0.22); cp.y = 2.5 + P.y * 0.35;
   camPos.lerp(cp, Math.min(1, dt * 10));
-  const lk = _v2.copy(hp).addScaledVector(_f, 7).addScaledVector(_r, -P.x * 0.15); lk.y = 1.2 + P.y * 0.25;
+  const lk = _v2.copy(hp).addScaledVector(_f, 7).addScaledVector(_r, -P.x * 0.15); lk.y = 1.15 + P.y * 0.25;
   camLook.lerp(lk, Math.min(1, dt * 12));
   camera.position.copy(camPos); camera.lookAt(camLook);
   const fovT = (innerWidth < innerHeight ? 74 : 62) + (PW.chaya > 0 ? 9 : 0) + Math.min(6, (v - 11) * 0.4); camera.fov += (fovT - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix();
@@ -513,7 +533,7 @@ function die(why, x = '') {
 function deadStep(dt) {
   deadT += dt;
   // he falls back, Tiger runs in and takes the lunch, then trots off with it
-  if (hero) animChibi(hero, 'fall', dt, 0, clock.t);
+  if (hero) animPerson(hero, 'fall', dt, 0, clock.t);
   const fwd = _f.set(-Math.sin(camH), 0, -Math.cos(camH)); const hp = heroBox.position;
   if (deadT < 0.9) { const tgt = _v2.copy(hp).addScaledVector(fwd, -0.6); tgt.y = 0; dog.position.lerp(tgt, Math.min(1, dt * 5)); dog.visible = true; animTiger(tiger, dt, 8); }
   else { if (pothi.parent !== tiger.userData.head) { tiger.userData.head.add(pothi); pothi.position.set(0, -0.12, 0.3); pothi.rotation.set(0, 0, 0); pothi.scale.setScalar(0.9); } dog.position.addScaledVector(fwd, dt * 5); dog.rotation.y = camH; animTiger(tiger, dt, 5); }
@@ -548,7 +568,7 @@ function revive() {
   // clear the way ahead
   for (const o of P.seg.obs) if (o.s0 > P.s - 5 && o.s0 < P.s + 25 && o.type !== 'pow') { o.hit = true; o.m.visible = false; }
   if (P.s > P.seg.L - 20 && !P.seg.choice) { P.seg.choice = P.seg.open[0]; makeNext(P.seg); }
-  if (hero) { hero.userData.handR.add(pothi); pothi.scale.setScalar(1.25); pothi.position.set(0, -0.06, 0.04); }
+  if (hero) holdInHand(hero, pothi);
   A.sfx('chaya');
 }
 
@@ -589,7 +609,7 @@ function goMenu() {
 let menuA = 0;
 function menuStep(dt) {
   menuA += dt * 0.25;
-  if (hero) animChibi(hero, 'idle', dt, 0, clock.t);
+  if (hero) animPerson(hero, 'idle', dt, 0, clock.t);
   const hp = heroBox.position; heroBox.rotation.y = 0;
   dog.position.set(hp.x + 1.1, 0, hp.z + 0.6); dog.rotation.y = -2.4 + Math.sin(menuA * 3) * 0.2 + Math.PI; dog.visible = true; animTiger(tiger, dt, 0);
   const a = Math.PI + Math.sin(menuA) * 0.5; const portrait = innerWidth < innerHeight;

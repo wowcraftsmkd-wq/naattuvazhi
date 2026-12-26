@@ -12,6 +12,10 @@ export const hiQ = () => G.q !== 'low';
 const TOON = (() => { const d = new Uint8Array([122, 122, 122, 255, 176, 176, 176, 255, 222, 222, 222, 255, 246, 246, 246, 255]); const t = new THREE.DataTexture(d, 4, 1, THREE.RGBAFormat); t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; return t; })();
 const NOT_TOON = ['roughness', 'metalness', 'flatShading', 'shininess', 'specular', 'envMapIntensity', 'envMap', 'roughnessMap', 'metalnessMap', 'reflectivity'];
 export function lam(o = {}) {
+  // a page can ask for natural light instead (Run Kerala Run sets NV_LOOK before it loads): soft physical light,
+  // lit by the sky, for a warmer, more real look
+  if (globalThis.NV_LOOK === 'natural-lite') { const p = { ...o }; for (const k of NOT_TOON) delete p[k]; delete p.gradientMap; return new THREE.MeshLambertMaterial(p); } // the same light, cheaper, for phones
+  if (globalThis.NV_LOOK === 'natural') { const p = { ...o }; delete p.gradientMap; delete p.shininess; delete p.specular; delete p.reflectivity; return new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0, ...p }); }
   const p = { ...o }; for (const k of NOT_TOON) delete p[k];
   return new THREE.MeshToonMaterial({ gradientMap: TOON, ...p });
 }

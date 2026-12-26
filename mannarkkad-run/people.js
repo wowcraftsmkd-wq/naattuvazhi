@@ -1,0 +1,68 @@
+// Run Kerala Run: the people. Real rigged, rounded 3D people (Quaternius "Animated Men / Women", CC0, the same models
+// Naattuvazhi uses), dressed by the game in Kerala clothes: shirt and folded mundu, school churidar, saree, lungi.
+// Their own animations (run, jump, walk, idle, clap) drive them; a slide and a fall are made from those poses
+// by tilting the whole body from the feet. Falls back to the drawn chibis if the models could not load.
+import * as THREE from 'three';
+import { makeCharacter, rigReady, rigSkirts, playRig } from '../js/character.js';
+import { makeChibi, animChibi } from './chars.js';
+
+// who they are: the two heroes and the people on the street
+export const LOOKS = {
+  appu: { sx: 0, age: 1, sk: 1, hair: 0, top: 4, bot: 0, md: 1, ft: 2 },          // blue check shirt, folded white mundu, sandals
+  ammu: { sx: 1, age: 1, sk: 2, hair: 0, top: 20, bot: 8, ft: 1 },               // school churidar, plait
+  street: [
+    { sx: 0, age: 2, sk: 0, top: 0, bot: 2, mu: 1, ft: 1 },                      // white shirt, kalli mundu, moustache
+    { sx: 1, age: 2, sk: 1, top: 14, bot: 8, hair: 1, ft: 2 },                   // red saree
+    { sx: 0, age: 3, sk: 2, top: 9, bot: 0, mu: 1, ft: 2 },                      // old man in kurta and white mundu
+    { sx: 0, age: 0, sk: 1, top: 6, bot: 7, ft: 3 },                             // a kid in a yellow tee and shorts
+    { sx: 1, age: 1, sk: 3, top: 11, bot: 9, hair: 2, ft: 1 },                   // pink churidar
+    { sx: 0, age: 1, sk: 3, top: 5, bot: 4, ft: 3 },                             // red check shirt, jeans
+    { sx: 1, age: 2, sk: 0, top: 13, bot: 8, hair: 1, ft: 2 },                   // kasavu saree
+    { sx: 0, age: 1, sk: 4, top: 7, bot: 3, beard: 1, ft: 1 },                   // green tee, kaavi mundu
+  ],
+};
+
+const CHIBI = { appu: { kind: 'boy', skin: '#a26a3e', shirt: '#3d6fb6', low: '#f7f4ea' }, ammu: { kind: 'girl', skin: '#c1844f', shirt: '#d9628f', low: '#fff3f7', shawl: '#f4d35e' } };
+const CHIBI_ST = ['man', 'saree', 'oldman', 'kid', 'woman', 'man', 'saree', 'kid'];
+
+export function makePerson(look, key, i = 0) {
+  const g = new THREE.Group();
+  if (!rigReady()) { const c = makeChibi(CHIBI[key] || { kind: CHIBI_ST[i % CHIBI_ST.length] }); g.add(c); g.userData = { chibi: c, handR: c.userData.handR }; return g; }
+  const pose = new THREE.Group(); g.add(pose);
+  const ch = makeCharacter(look);
+  const ink = []; ch.traverse(o => { if (o.userData.ink) ink.push(o); }); ink.forEach(o => o.parent.remove(o)); // natural light: no cartoon outline
+  ch.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; } });
+  if (look.md) for (const sk of ch.userData.skirts || []) sk.scale.y *= 0.5; // a folded mundu (madakki kuthu) stops at the knee: free to run
+  pose.add(ch);
+  g.userData = { pose, ch, handR: ch.userData.handR, acc: 0, st: '' };
+  return g;
+}
+
+// put a thing in the right hand at a real size, whatever scale the hand's bone has
+const _s = new THREE.Vector3();
+export function holdInHand(g, obj, size = 1.25) {
+  const h = g.userData.handR; if (!h) return; h.add(obj); g.updateMatrixWorld(true); h.getWorldScale(_s); const k = 1 / (_s.x || 1);
+  obj.scale.setScalar(size * k * (g.userData.chibi ? 1 : 0.62)); obj.position.set(0, g.userData.chibi ? -0.06 : -0.06 * k, g.userData.chibi ? 0.04 : 0.03 * k); obj.rotation.set(0, 0, 0);
+}
+
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+// st: idle | walk | run | jump | slide | stumble | cheer | fall
+export function animPerson(g, st, dt, speed, t, far = 0) {
+  const u = g.userData;
+  if (u.chibi) { animChibi(u.chibi, st, dt, speed, t); return; }
+  u.acc += dt; if (far > 45 && u.acc < 0.12) return; const step = u.acc; u.acc = 0;
+  const cu = u.ch.userData; let key = 'idle', ts = 1, tx = 0, ty = 0, tz = 0;
+  if (st === 'run') { key = 'run'; ts = clamp(speed / 6.5, 0.9, 1.55); }
+  else if (st === 'jump') { key = cu.acts.jump ? 'jump' : 'run'; ts = 1.15; }
+  else if (st === 'slide') { key = cu.acts.sit ? 'sit' : 'run'; tx = -0.62; ty = -0.4; }
+  else if (st === 'stumble') { key = 'run'; ts = 1.1; tx = 0.3; tz = Math.sin(t * 20) * 0.2; }
+  else if (st === 'cheer') key = cu.acts.dance ? 'dance' : 'idle';
+  else if (st === 'walk') { key = 'walk'; ts = clamp(speed / 1.3, 0.6, 1.6); }
+  else if (st === 'fall') { key = 'idle'; tx = 1.45; ty = -0.05; }
+  playRig(u.ch, key, st === 'jump' || u.st === 'jump' ? 0.08 : 0.18); u.st = st;
+  if (cu.acts[key]) cu.acts[key].timeScale = ts;
+  cu.mixer.update(step);
+  const k = Math.min(1, step * (st === 'fall' ? 5 : 12)); const P = u.pose;
+  P.rotation.x += (tx - P.rotation.x) * k; P.rotation.z += (tz - P.rotation.z) * k; P.position.y += (ty - P.position.y) * k;
+  if (far < 30) rigSkirts(u.ch, t, st === 'slide');
+}

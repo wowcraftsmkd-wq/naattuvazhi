@@ -82,7 +82,7 @@ button{font-family:inherit;cursor:pointer;border:0;color:inherit}
 .pw i{display:block;width:70px;height:6px;border-radius:4px;background:rgba(255,255,255,.18);overflow:hidden}.pw i b{display:block;height:100%;background:#ffd24a}
 #toast{position:absolute;left:50%;top:22%;transform:translate(-50%,-50%) scale(.9);text-align:center;opacity:0;transition:opacity .35s,transform .35s}
 #toast.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
-#toast b{display:block;font-size:clamp(22px,5.5vw,38px);white-space:nowrap;font-weight:800;color:#fff;text-shadow:0 3px 0 rgba(0,0,0,.5),0 0 24px rgba(0,0,0,.4)}
+#toast b{display:block;font-size:clamp(18px,4.2vw,28px);white-space:nowrap;font-weight:800;color:#fff;text-shadow:0 3px 0 rgba(0,0,0,.5),0 0 24px rgba(0,0,0,.4)}
 #toast span{font-size:15px;opacity:.95;text-shadow:0 2px 4px rgba(0,0,0,.8)}
 #pop{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);font-size:26px;font-weight:800;color:#ffd24a;text-shadow:0 3px 0 #6b3400;opacity:0;transition:opacity .2s}
 #pop.on{opacity:1}
@@ -183,6 +183,7 @@ window.addEventListener('error',function(e){if(!window.__booted)msg('ലോഡ�
 window.addEventListener('unhandledrejection',function(e){if(!window.__booted)msg('ലോഡ് ചെയ്യുന്നതിൽ പ്രശ്നം','Safari / Chrome-ൽ തുറന്ന് നോക്കൂ');});
 setTimeout(function(){msg('ലോഡ് ആകാൻ സമയമെടുക്കുന്നു','നെറ്റ് സ്പീഡ് നോക്കൂ, അല്ലെങ്കിൽ Safari / Chrome-ൽ തുറക്കൂ');},25000);})();
 </script>
-<script src="run.bundle.js?v=f4f11bec"></script>
+<script>(function(){var q=location.search,ph=matchMedia('(pointer:coarse)').matches;window.NV_LOOK=/[?&]hq=1/.test(q)?'natural':/[?&]hq=0/.test(q)?'natural-lite':(ph&&!(navigator.deviceMemory>=8))?'natural-lite':'natural';})();</script>
+<script src="run.bundle.js?v=aa01a83f"></script>
 </body>
 </html>

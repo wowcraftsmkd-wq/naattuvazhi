@@ -8,7 +8,7 @@ import { MB } from './scene.js';
 const R = Math.random, pick = a => a[(R() * a.length) | 0];
 const INK = new THREE.MeshBasicMaterial({ color: '#2a1d14', side: THREE.BackSide });
 function piv(parent, x, y, z) { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g; }
-function part(parent, mb, ink = 0) { const g = mb.build(true); parent.add(g); if (ink) g.children.forEach(m => { const o = new THREE.Mesh(m.geometry, INK); o.scale.setScalar(1 + ink); o.castShadow = false; m.add(o); }); return g; }
+function part(parent, mb, ink = 0) { ink = 0; /* natural light: no cartoon outline */ const g = mb.build(true); parent.add(g); if (ink) g.children.forEach(m => { const o = new THREE.Mesh(m.geometry, INK); o.scale.setScalar(1 + ink); o.castShadow = false; m.add(o); }); return g; }
 function cap(mb, r, len, x, y, z, col, seg = 8) { const g = new THREE.CapsuleGeometry(r, len, 4, seg); return mb.geo(g, col, x, y, z); }
 
 export const SKINS = ['#8a5634', '#a26a3e', '#c1844f', '#d9a06a', '#6b4129'];
