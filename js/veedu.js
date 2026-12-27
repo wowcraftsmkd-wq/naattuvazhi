@@ -57,7 +57,7 @@ export function houseGeometry(style, wall) {
   for (const [x, z] of [[3.6, 3.7], [-3.8, -3.4], [3.9, -3.6], [2.4, 4.2]]) { part(L, new THREE.SphereGeometry(0.55, 8, 6), '#3f8f3c', x, 0.45, z, 0, 1, 0.8, 1); for (let k = 0; k < 4; k++) part(L, new THREE.SphereGeometry(0.09, 5, 4), '#e0263a', x + Math.cos(k * 1.7) * 0.4, 0.7, z + Math.sin(k * 1.7) * 0.4); }
   // a tulasi thara by the path: a small plinth with a basil plant
   box(L, white, 1.9, 0, 2.2, 0.55, 0.65, 0.55); part(L, new THREE.SphereGeometry(0.3, 7, 5), '#4a9a3e', 1.9, 0.85, 2.2, 0, 1, 0.8, 1);
-  const win = (x, y, z, ry, w = 0.9, h = 1.0) => { box(L, white, x, y - 0.06, z, w + 0.2, h + 0.12, 0.08, ry); box(L, glass, x, y, z, w, h, 0.1, ry); box(L, wood, x, y + h / 2 - 0.05, z, 0.07, h, 0.12, ry); };
+  const win = (x, y, z, ry, w = 0.9, h = 1.0) => { box(L, white, x, y - 0.06, z, w + 0.2, h + 0.12, 0.08, ry); box(L, glass, x, y, z, w, h, 0.1, ry); box(L, white, x, y, z + 0.02, 0.07, h, 0.12, ry); };
   const door = (x, z, w = 1.05) => { box(L, white, x, 0, z, w + 0.24, 2.3, 0.08); box(L, wood, x, 0, z + 0.03, w, 2.15, 0.1); part(L, new THREE.SphereGeometry(0.05, 6, 4), '#e3b341', x + w * 0.35, 1.05, z + 0.1); };
   const steps = (x, z, w) => { box(L, '#b9b2a2', x, 0, z + 0.35, w, 0.18, 0.7); box(L, '#c8c1b1', x, 0.18, z + 0.15, w, 0.18, 0.4); };
   if (style === 0) { // ഓടിട്ട വീട്: one storey, tiled hip roof, a sit-out on two round pillars
