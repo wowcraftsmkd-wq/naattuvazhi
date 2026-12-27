@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { makeCharacter, makeRigCharacter, ubcReady, rigReady, rigSkirts, playRig } from '../js/character.js';
 import { makeChibi, animChibi } from './chars.js';
 import { GLTFLoader } from '../vendor/gltf/GLTFLoader.js';
+import { MXP, makeMx, animMx, mxReady, movesReady } from './mxpeople.js';
 
 // motion-captured moves from Mixamo (Adobe), already moved onto these people's skeleton: a real fast run, sprint,
 // running jump, slide, stumble, fall, cheer, idle, walk and wave
@@ -34,6 +35,9 @@ const CHIBI_ST = ['man', 'saree', 'oldman', 'kid', 'woman', 'man', 'saree', 'kid
 
 export function makePerson(look, key, i = 0) {
   const g = new THREE.Group();
+  { // real-looking Mixamo people first, when their file is in
+    const cfg = key === 'appu' ? MXP.appu : key === 'ammu' ? MXP.ammu : MXP.street[i % MXP.street.length];
+    if (movesReady() && mxReady(cfg.m)) { const b = makeMx(cfg); if (b) { const pose = new THREE.Group(); g.add(pose); pose.add(b); g.userData = { pose, mxb: b, handR: b.userData.handR, acc: 0, st: '', key, i }; return g; } } }
   if (!rigReady() && !ubcReady()) { const c = makeChibi(CHIBI[key] || { kind: CHIBI_ST[i % CHIBI_ST.length] }); g.add(c); g.userData = { chibi: c, handR: c.userData.handR }; return g; }
   const pose = new THREE.Group(); g.add(pose);
   // realistic people first (Quaternius Universal Base Characters: real proportions, smooth body, face), the stylised ones if those failed
@@ -54,7 +58,8 @@ export function makePerson(look, key, i = 0) {
 const _s = new THREE.Vector3();
 export function holdInHand(g, obj, size = 1.25) {
   const h = g.userData.handR; if (!h) return; h.add(obj); g.updateMatrixWorld(true); h.getWorldScale(_s); const k = 1 / (_s.x || 1);
-  obj.scale.setScalar(size * k * (g.userData.chibi ? 1 : 0.62)); obj.position.set(0, g.userData.chibi ? -0.06 : -0.06 * k, g.userData.chibi ? 0.04 : 0.03 * k); obj.rotation.set(0, 0, 0);
+  obj.scale.setScalar(size * k * (g.userData.chibi ? 1 : 0.62));
+  if (g.userData.mxb) { obj.position.set(0, 0.09 * k, 0.03 * k); obj.rotation.set(0, 0, 0); return; } obj.position.set(0, g.userData.chibi ? -0.06 : -0.06 * k, g.userData.chibi ? 0.04 : 0.03 * k); obj.rotation.set(0, 0, 0);
 }
 
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -62,6 +67,7 @@ const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 export function animPerson(g, st, dt, speed, t, far = 0) {
   const u = g.userData;
   if (u.chibi) { animChibi(u.chibi, st, dt, speed, t); return; }
+  if (u.mxb) { u.acc += dt; if (far > 45 && u.acc < 0.12) return; const step = u.acc; u.acc = 0; animMx(u.mxb, st, step, speed, t, far, u); return; }
   u.acc += dt; if (far > 45 && u.acc < 0.12) return; const step = u.acc; u.acc = 0;
   if (u.mx) { mxAnim(u, st, step, speed, t, far); return; }
   const cu = u.ch.userData; let key = 'idle', ts = 1, tx = 0, ty = 0, tz = 0;

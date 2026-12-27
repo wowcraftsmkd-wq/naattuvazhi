@@ -711,6 +711,13 @@ export function animateRig(ch, phase, amt, seated, t) {
 // the mundu, saree or kameez of a rigged person swinging with the legs, for pages that run the animation themselves
 export function rigSkirts(ch, t, seated = false) { const u = ch.userData; for (const m of u.skirts || []) { if (m.userData.s0) { const k = m.userData.s0 * (seated ? 0.8 : 1); m.scale.x = m.scale.z = k; } const [a0, b0, s0] = legAngles(ch, 'l'), [a1, b1, s1] = legAngles(ch, 'r'); bendMundu(m, a0, b0, a1, b1, t, Math.min(0.3, Math.max(0, Math.max(s0, s1) * 0.8 - 0.05)), seated); } }
 export function playRig(ch, key, fade = 0.2) { play(ch, key, fade); }
+// Kerala cloth for other people models (the Mixamo people in Run Kerala Run): a mundu or lungi (folded to the knee or full),
+// a saree's skirt, or a kameez falling to the knee over churidar pants; swings with the legs through rigSkirts
+export function clothSkirt(kind, o = {}) {
+  if (kind === 'mundu') return makeMundu(o.mundu || 'white', !!o.folded);
+  if (kind === 'saree') return makeSkirt(matT('saree-mx-' + (o.c || '') + (o.bd || ''), sareeTex(o.c || '#b3122e', o.bd || '#f2c14e'), { side: THREE.DoubleSide }), 0.98, 0.2, 0.27, false, 26);
+  return makeSkirt(lam({ color: new THREE.Color(o.c || '#7fb2d9'), side: THREE.DoubleSide }), o.len || 0.5, 0.205, 0.23, true, 18);
+}
 
 // hair, moustache and beard: drawn by the game and tied to the head bone, so they follow every nod and turn
 const HAIRC = ['#1b1410', '#2b1d14', '#b9b4ad'];

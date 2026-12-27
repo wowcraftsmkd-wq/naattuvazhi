@@ -8,6 +8,7 @@ import * as S from './scene.js';
 import * as A from './audio.js';
 import { makeTiger, animTiger } from './chars.js';
 import { makePerson, animPerson, holdInHand, loadMoves, LOOKS as PLOOKS } from './people.js';
+import { loadMx, loadMxMoves, MXP } from './mxpeople.js';
 
 const $ = id => document.getElementById(id);
 const R = Math.random, rr = (a, b) => a + R() * (b - a), pick = a => a[(R() * a.length) | 0], clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -246,6 +247,7 @@ function spawnPeds(seg, s0, s1, th) {
     p.ch.position.set(p.x, 0.2, -p.s); p.ch.rotation.y = p.v ? (p.v > 0 ? Math.PI : 0) : (side > 0 ? -Math.PI / 2 : Math.PI / 2); p.ch.position.y = 0.2; p.ch.visible = true; seg.grp.add(p.ch); seg.peds.push(p);
   }
 }
+function refreshPeds() { peds.forEach((p, i) => { if (p.seg || p.ch.userData.mxb) return; const ch = makePerson(PLOOKS.street[i % PLOOKS.street.length], '', i); if (ch.userData.mxb) { ch.visible = false; p.ch = ch; } }); }
 function releasePed(p) { if (p.ch.parent) p.ch.parent.remove(p.ch); p.ch.visible = false; if (p.seg) { const i = p.seg.peds.indexOf(p); if (i >= 0) p.seg.peds.splice(i, 1); } p.seg = null; }
 
 // ---------------- the runner, the dog, the lunch ----------------
@@ -642,7 +644,7 @@ A.setMusic(!!SV.music); A.setSound(!!SV.sound);
 (async () => {
   applyLang(); refillMissions();
   const bar = $('loadBar'); let pr = 10; const tick = setInterval(() => { pr = Math.min(92, pr + 4); bar.style.width = pr + '%'; }, 120);
-  try { rigOK = await Promise.race([Promise.all([loadRig('../models/'), loadRigUBC('../models/'), loadMoves('../models/rkr_moves.glb?v=1')]).then(([a, b]) => a || b), new Promise(r => setTimeout(() => r(false), 12000))]); } catch (e) { rigOK = false; }
+  try { rigOK = await Promise.race([Promise.all([loadRig('../models/'), loadRigUBC('../models/'), loadMoves('../models/rkr_moves.glb?v=1'), loadMxMoves().then(ok => ok && loadMx((SV.hero ? MXP.ammu : MXP.appu).m))]).then(([a, b]) => a || b), new Promise(r => setTimeout(() => r(false), 12000))]); } catch (e) { rigOK = false; }
   clearInterval(tick); bar.style.width = '100%';
   initPeds();
   buildHero(); goMenu();
@@ -650,6 +652,8 @@ A.setMusic(!!SV.music); A.setSound(!!SV.sound);
   try { renderer.compile(scene, camera); } catch (e) { }
   $('load').classList.add('hide'); window.__booted = 1;
   if (location.hash === '#play' || /[?&]autoplay/.test(location.search)) startRun();
+  // the other people's files come in after the game has started; each street slot not in use takes its real person as soon as the file is in
+  (async () => { await loadMx((SV.hero ? MXP.appu : MXP.ammu).m); for (const c of MXP.street) { await loadMx(c.m); refreshPeds(); } })();
   window.__mr = { P, SV, segs, setTS: v => TS = v, setD: v => START_D = v, get state() { return state; }, startRun, act, PW, run: () => run, die };
   requestAnimationFrame(t => { tPrev = t; frame(t); });
 })();
