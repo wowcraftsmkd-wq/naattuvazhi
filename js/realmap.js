@@ -191,6 +191,8 @@ export async function openRealMap(o) {
   if (G && o.W) {
     const ICON = { bus: '🚌', depot: '🚍', civic: '🏛️', school: '🏫', green: '🌳', view: '🔭', viewpoint: '🔭', cinema: '🎬', arch: '⛩️', ground: '⚽' };
     for (const p of o.W.places || []) { if (!ICON[p.kind]) continue; mk(G.ll(p.x, p.z), `<i>${ICON[p.kind]}</i><span>${esc(p.ml)}</span>`, 'place', () => placePop(p.x, p.z, p.ml, false), 14.2); }
+    // players' houses (with their names) and the free plots where a house can still go
+    for (const h of o.homes || []) { if (h.free) mk(G.ll(h.x, h.z), '<i>🔑</i>', 'spot', () => placePop(h.gx, h.gz, '🔑 ' + h.code + ' • ഫ്രീ പ്ലോട്ട്', true), 16); else mk(G.ll(h.x, h.z), `<i>🏠</i><span>${esc(h.hn)}</span>`, h.mine ? 'town cur' : 'place', () => placePop(h.gx, h.gz, '🏠 ' + h.hn + (h.n ? ' • ' + h.n : ''), true), h.mine ? 13 : 15.2); }
     for (const r of o.people || []) mk(G.ll(r.x, r.z), `<img src="${esc(r.img || '')}" alt=""><span>${esc(r.n || '')}</span>`, 'ppl', () => placePop(r.x + 2, r.z + 2, '👤 ' + (r.n || ''), true), 13);
     if (o.me) { const el = document.createElement('div'); el.className = 'rmMe'; markers.push(Object.assign(new ml.Marker({ element: el }).setLngLat(G.ll(o.me.x, o.me.z)).addTo(map), { _z: [0, 24] })); }
   }

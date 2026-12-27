@@ -86,6 +86,8 @@
     <div id="repList"></div>
     <h2>📷 പുതിയ പ്രൊഫൈൽ ഫോട്ടോകൾ <span class="n" id="nPh">0</span></h2>
     <div id="phList" class="phGrid"></div>
+    <h2>🏠 കളിക്കാരുടെ വീടുകൾ <span class="n" id="nVd">0</span></h2>
+    <div class="card"><div class="small" style="color:var(--mut);margin-bottom:8px">മോശം പേരുള്ള വീട് 🚫 അമർത്തിയാൽ ഗെയിമിൽ നിന്ന് മാറും.</div><div id="vdDist" class="small" style="margin-bottom:8px"></div><div id="vdList"></div></div>
     <h2>🗺️ റൺ കേരള റൺ: അടുത്ത റൂട്ട് വോട്ടുകൾ <span class="n" id="nRt">0</span></h2>
     <div class="card">
       <div class="small" style="color:var(--mut);margin-bottom:8px">ഇൻസ്റ്റഗ്രാം റീലിന് താഴെ "എന്റെ നാട്" എന്ന് വന്ന കമന്റുകൾ ഇവിടെ എണ്ണം ചേർക്കാം. ഗെയിമിൽ നിന്നുള്ള വോട്ടുകൾ തനിയെ വരും. മാപ്പിൽ രണ്ടും കൂട്ടി കാണിക്കും.</div>
@@ -222,7 +224,16 @@ function rtShow() {
 async function rtLoad() { const [ig, app] = await Promise.all([Net.fetchRouteIG(ADMIN_PK), Net.fetchRouteVotes()]); RT.ig = ig || {}; RT.app = app?.count || {}; RT.dirty = false; rtShow(); }
 $('rtSet').onclick = () => { const id = $('rtTown').value, n = Math.max(0, Math.min(100000, parseInt($('rtN').value, 10) || 0)); if (n) RT.ig[id] = n; else delete RT.ig[id]; RT.dirty = true; $('rtN').value = ''; rtShow(); };
 $('rtSave').onclick = async () => { const sk = getSk(); if (!sk) return; $('rtSave').disabled = true; const ok = await Net.publishRouteIG(Net.adminAccount(sk), RT.ig); $('rtSave').disabled = false; if (ok) { RT.dirty = false; toast('✅ മാപ്പിൽ ഇൻസ്റ്റഗ്രാം എണ്ണം പുതുക്കി'); } else toast('സേവ് ആയില്ല, നെറ്റ് നോക്കി വീണ്ടും ശ്രമിക്കൂ'); rtShow(); };
-const _load = load; load = async (...a) => { const r = _load(...a); rtLoad(); return r; };
+// ---------- players' houses: every house with its name; a bad name can be taken down ----------
+async function vdLoad() {
+  const sk = getSk(); if (!sk) return; const adm = Net.adminAccount(sk);
+  const [all, hidden] = await Promise.all([Net.fetchVeedus(), Net.fetchHidden(adm.pk)]); const hid = new Set((hidden || []).filter(x => String(x).startsWith('veedu:')).map(x => String(x).slice(6)));
+  const list = all.filter(h => !hid.has(h.pk)).sort((a, b) => b.at - a.at); $('nVd').textContent = list.length;
+  const d = {}; for (const h of list) d[h.d] = (d[h.d] || 0) + 1; $('vdDist').textContent = Object.entries(d).sort((a, b) => b[1] - a[1]).map(([k, n]) => k + ' ' + n).join(' • ');
+  $('vdList').innerHTML = list.slice(0, 80).map(h => `<div class="row" style="justify-content:space-between;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.08)"><span><b>${esc(h.hn)}</b> <span class="small" style="color:var(--mut)">${esc(h.n)} • ${esc(h.town)} #${h.p + 1}</span></span><button class="no" data-vh="${h.pk}">🚫</button></div>`).join('') || '<div class="empty">ഇതുവരെ വീടുകളില്ല</div>';
+  document.querySelectorAll('[data-vh]').forEach(b => b.onclick = async () => { if (!confirm('ഈ വീട് ഗെയിമിൽ നിന്ന് മാറ്റണോ?')) return; b.disabled = true; const ok = await Net.publishHide(adm, 'veedu:' + b.dataset.vh); toast(ok ? '✅ മാറ്റി' : 'നെറ്റ് കിട്ടിയില്ല'); if (ok) b.closest('.row').remove(); });
+}
+const _load = load; load = async (...a) => { const r = _load(...a); rtLoad(); vdLoad(); return r; };
 show();
 </script>
 </body>

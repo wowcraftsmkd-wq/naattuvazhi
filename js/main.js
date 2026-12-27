@@ -1146,7 +1146,7 @@ function openTownMap() {
   const origin = townOrigin(town.id); if (!origin) { enterSky(); return; }
   closePanel(); if (sky.on) exitSky(); Object.assign(input, { x: 0, y: 0, run: false, gas: 0, brake: 0, sl: 0, sr: 0 }); input.keys.clear(); if (me.veh) me.veh.speed = 0;
   const ppl = []; for (const r of remotes.values()) if (!r.room) ppl.push({ x: r.group.position.x, z: r.group.position.z, n: r.n || '', img: r.img?.src || '' });
-  openRealMap({ mode: 'town', origin, W, me: myXZ(), townId: town.id, townMl: town.ml, spots: mapSpots(), people: ppl, esc, inVehicle: !!(me.veh || me.bus),
+  openRealMap({ mode: 'town', origin, W, me: myXZ(), townId: town.id, townMl: town.ml, spots: mapSpots(), people: ppl, homes: Veedu?.marks() || [], esc, inVehicle: !!(me.veh || me.bus),
     describe: describeAt, onLand: (x, z, name, exact) => fade('⬇️ ' + name, 500, () => arrive({ x, z, name, exact })),
     onWalk: (x, z, name) => startAuto(x, z, name), onWay: (x, z, name) => setWaypoint(x, z, name), onTown: id => goTown(id), fallback: () => enterSky() });
 }
