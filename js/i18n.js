@@ -7,7 +7,7 @@ const KEY = 'nv_lang';
 function pickDefault() {
   try { const s = localStorage.getItem(KEY); if (s === 'en' || s === 'ml' || s === 'mg') return s; if (localStorage.getItem('nv_profile')) return 'ml'; } catch { }
   const langs = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || '']).map(l => (l || '').toLowerCase());
-  return langs.some(l => l.startsWith('ml')) ? 'ml' : 'en';
+  return langs.some(l => l.startsWith('ml')) ? 'ml' : 'mg'; // new players start in Manglish, the way friends text; English and Malayalam are one tap away
 }
 export let LANG = pickDefault();
 const norm = s => s.replace(/\s+/g, ' ').trim();
