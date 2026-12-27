@@ -12,13 +12,13 @@ const HIPS = { brian: 99.16, timmy: 64.03, roth: 98.99, elizabeth: 99.97, martha
 // who wears what: hide = parts taken off, tint = colour on a part (the part's own texture shows through), skirt = cloth from the waist
 export const MXP = {
   appu: { m: 'bryce', tint: { Shirt: '#c62828' }, hide: /Shorts/, skirt: ['mundu', { mundu: 'kasavu', folded: true }] },
-  ammu: { m: 'elizabeth', tint: { Shirt: '#9cc9ee', Pants: '#f4f4f4' }, skirt: ['kameez', { c: '#9cc9ee', len: 0.5 }] },
+  ammu: { m: 'jody', tint: { Shirt: '#9cc9ee', Zipper: '#9cc9ee', Pants: '#f6f6f2', Sneakers: '#1c1c1e' }, skirt: ['kameez', { c: '#9cc9ee', len: 0.5 }] }, // school churidar and black school shoes
   street: [
     { m: 'brian', tint: { Shirt: '#f5f5f0' }, hide: /Pants/, skirt: ['mundu', { mundu: 'lungi' }] },   // white shirt and a kalli mundu
-    { m: 'jody', tint: { Shirt: '#d9628f', Pants: '#f6f1e6' }, skirt: ['kameez', { c: '#d9628f', len: 0.5 }] }, // pink churidar
+    { m: 'elizabeth', tint: { Shirt: '#d9628f', Pants: '#f6f1e6' }, hide: /Heels/, sandal: '#6b4226', skirt: ['kameez', { c: '#d9628f', len: 0.5 }] }, // pink churidar, flat sandals
     { m: 'joe' },                                                                                     // office man
-    { m: 'martha', tint: { Suit: '#7b2d8b' }, hide: /Pants/, skirt: ['saree', { c: '#7b2d8b', bd: '#f2c14e' }] }, // purple saree under a jacket
-    { m: 'roth', tint: { Shirt: '#f3e9d2' }, hide: /Pants/, skirt: ['mundu', { mundu: 'kasavu' }] },  // set-mundu (kasavu) with a cream blouse
+    { m: 'martha', tint: { Suit: '#7b2d8b' }, hide: /Pants|Heels/, sandal: '#3b2a20', skirt: ['saree', { c: '#7b2d8b', bd: '#f2c14e' }] }, // purple saree under a jacket
+    { m: 'roth', tint: { Shirt: '#f3e9d2' }, hide: /Pants|Shoe/, sandal: '#7a5233', skirt: ['mundu', { mundu: 'kasavu' }] },  // set-mundu (kasavu) with a cream blouse
   ],
 };
 const loader = new GLTFLoader(); const SRC = {}, WAIT = {}; let MOVES = null; const CLIPS = {};
@@ -94,6 +94,35 @@ function skinnedCloth(model, bones, cfg) {
   const sk = new THREE.Skeleton(cb); // inverses from this rest pose
   mesh.bind(sk, new THREE.Matrix4()); return mesh;
 }
+// Flat Kerala chappals in place of high heels: a sole under each foot, from heel to toe, filled up to the sole of the person's own
+// (heel-shaped) foot so they stand at the same height, with a strap over the toes; fixed to the foot bone so it steps with the foot.
+function chappals(model, bones, color) {
+  model.updateMatrixWorld(true); const v = new THREE.Vector3(); const out = [];
+  const mat = LITE() ? new THREE.MeshLambertMaterial({ vertexColors: true }) : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
+  const strapM = LITE() ? new THREE.MeshLambertMaterial({ color: new THREE.Color(color).multiplyScalar(0.6) }) : new THREE.MeshStandardMaterial({ color: new THREE.Color(color).multiplyScalar(0.6), roughness: 0.7 });
+  for (const side of ['Left', 'Right']) {
+    const foot = bones[side + 'Foot']; if (!foot) continue; const pts = [];
+    model.traverse(m => { if (!m.isSkinnedMesh || !m.visible) return; const g = m.geometry, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
+      for (let i = 0; i < g.attributes.position.count; i++) { let w = 0; for (let k = 0; k < 4; k++) { const bn = boneBase(m.skeleton.bones[si.getComponent(i, k)].name); if (bn === side + 'Foot' || bn === side + 'ToeBase' || bn === side + 'Toe_End') w += sw.getComponent(i, k); } if (w > 0.5) { m.getVertexPosition(i, v); m.localToWorld(v); pts.push(v.clone()); } } });
+    if (pts.length < 10) continue;
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const p of pts) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); }
+    const under = z => { let y = 1e9; for (const p of pts) if (Math.abs(p.z - z) < 0.02) y = Math.min(y, p.y); return y < 1e8 ? y : 0.02; }; // the foot's underside along its length
+    const zb = z0 - 0.005, zt = z1 + 0.008, hb = Math.max(0.012, under(z0 + 0.03)), ht = Math.max(0.012, under(z1 - 0.03)), xm = (x0 + x1) / 2, hw = (x1 - x0) / 2 + 0.006;
+    // a rounded sole outline (narrow heel, wider toes); its top follows the foot from heel to toe, darker at the edge
+    const N = 24, P = [], C = [], I = []; const top = new THREE.Color(color).multiplyScalar(1.25), edge = new THREE.Color(color).multiplyScalar(0.55);
+    for (let k = 0; k < N; k++) { const a = k / N * Math.PI * 2; const zz = (zb + zt) / 2 + Math.cos(a) * (zt - zb) / 2; const f = (zz - zb) / (zt - zb); const w = hw * (0.78 + 0.22 * Math.sin(Math.min(1, f * 1.3) * Math.PI / 2)); const xx = xm + Math.sin(a) * w; const hy = hb + (ht - hb) * Math.min(1, f * 1.15);
+      P.push(xx, 0, zz, xx, hy, zz); C.push(edge.r, edge.g, edge.b, top.r, top.g, top.b); }
+    P.push(xm, 0, (zb + zt) / 2, xm, (hb + ht) / 2, (zb + zt) / 2); C.push(edge.r, edge.g, edge.b, top.r, top.g, top.b); const cb = N * 2, ct = N * 2 + 1;
+    for (let k = 0; k < N; k++) { const a = k * 2, b = ((k + 1) % N) * 2; I.push(a, b, a + 1, b, b + 1, a + 1, cb, b, a, ct, a + 1, b + 1); }
+    // the centre of the top follows the arch too
+    P[ct * 3 + 1] = Math.max(hb, ht) * 0.5 + Math.min(hb, ht) * 0.5;
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); geo.setIndex(I); geo.computeVertexNormals();
+    const sole = new THREE.Mesh(geo, mat); sole.castShadow = true; model.add(sole);
+    const strap = new THREE.Mesh(new THREE.BoxGeometry(hw * 2 + 0.006, 0.014, 0.022), strapM); strap.position.set(xm, ht + 0.028, z1 - 0.055); strap.rotation.x = -0.25; model.add(strap);
+    foot.attach(sole); foot.attach(strap); out.push(sole, strap);
+  }
+  return out;
+}
 export function makeMx(cfg) {
   const src = SRC[cfg.m]; if (!src || !MOVES) return null;
   const body = new THREE.Group(); const model = skelClone(src); body.add(model);
@@ -107,6 +136,7 @@ export function makeMx(cfg) {
   });
   const u = body.userData; u.bones = { thigh_l: bones.LeftUpLeg, calf_l: bones.LeftLeg, foot_l: bones.LeftFoot, thigh_r: bones.RightUpLeg, calf_r: bones.RightLeg, foot_r: bones.RightFoot, pelvis: bones.Hips }; u.skirts = [];
   u.handR = bones.RightHand;
+  if (cfg.sandal) chappals(model, bones, cfg.sandal);
   if (cfg.skirt) { const sk = skinnedCloth(model, bones, cfg); if (sk) { body.add(sk); u.cloth = sk; } }
   const mixer = new THREE.AnimationMixer(model); const acts = {};
   for (const [n, c] of Object.entries(clipsFor(cfg.m, pre, bones.Hips.position))) { const a = mixer.clipAction(c); if (ONCE[n]) { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; } acts[n] = a; }
