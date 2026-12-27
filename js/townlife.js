@@ -30,7 +30,7 @@ const DAY = {
   pickup: [[0, 0], [6, 0.2], [9, 0.5], [11, 1], [14.5, 1], [16, 0.4], [19, 0.2], [20, 0]], // banana and rubber loads at noon
   van: [[0, 0], [8, 0], [8.4, 1], [9.5, 1], [9.8, 0], [15.3, 0], [15.5, 1], [16.75, 1], [17, 0]],
   stand: [[0, 0.3], [6, 0.4], [8.5, 0.7], [12, 0.9], [15, 0.6], [17, 0.4], [20, 0.6], [22, 0.5], [24, 0.3]], // autos waiting at the stand
-  tea: [[0, 0], [5.5, 0], [6, 2], [7, 5], [9, 6], [10.5, 3], [12, 2], [14.5, 2], [15.5, 4], [17, 6], [19, 5], [20.5, 2], [21.5, 0]],
+  tea: [[0, 2], [1, 0], [5.5, 0], [6, 2], [7, 5], [9, 6], [10.5, 3], [12, 2], [14.5, 2], [15.5, 4], [17, 6], [19, 6], [21, 7], [22.5, 5], [24, 2]], // the night crowd at the counter, like any town tea shop
   students: [[0, 0], [7.8, 0], [8.2, 1], [9.4, 1], [9.7, 0], [15.4, 0], [15.6, 1], [17, 1], [17.6, 0.3], [18.5, 0]],
   kids: [[0, 0], [9.5, 0], [10.5, 0.5], [12.5, 0.3], [15, 0.6], [17.5, 0.6], [18.5, 0]], // holidays: kids out playing, no uniform
   bridge: [[0, 0], [16.8, 0], [17.5, 4], [18.5, 6], [19.5, 5], [20.5, 1], [21, 0]],
@@ -126,24 +126,67 @@ export function makeSchoolVan(THREE, name = 'സ്കൂൾ ബസ്') {
   for (const [x, z] of [[-0.9, 1.7], [0.9, 1.7], [-0.9, -1.7], [0.9, -1.7]]) { const w = add(new THREE.CylinderGeometry(0.38, 0.38, 0.26, 12).rotateZ(Math.PI / 2), L('#1b1b1b'), x, 0.38, z); g.userData.wheels.push(w); }
   return g;
 }
+// The tea shop by the bus stand, as it looks at night in a Kerala town: a steel counter with a soda fridge front, a
+// glass showcase of fried snacks, sweet jars, strips of snack and shampoo packets hanging behind, a price board and a
+// QR card, gas cylinders, red soda crates, a blue bin with a yellow lid, plastic chairs, interlock tiles, and a row of
+// warm filament bulbs with two bright white ones. Most of it is painted into one piece, so it costs a few draws.
+function teaParts(THREE) {
+  const L = []; const C = (geo, col, x, y, z, ry = 0, sx = 1, sy = 1, sz = 1) => { const g = geo.index ? geo.toNonIndexed() : geo; g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)), new THREE.Vector3(sx, sy, sz))); const c = new THREE.Color(col), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'color'].includes(k)) g.deleteAttribute(k); L.push(g); };
+  const B = (col, x, y, z, w, h, d, ry) => C(new THREE.BoxGeometry(w, h, d), col, x, y + h / 2, z, ry);
+  const Cy = (col, x, y, z, r, h, n = 10, r2) => C(new THREE.CylinderGeometry(r, r2 ?? r, h, n), col, x, y + h / 2, z);
+  // the shop box: back wall, side walls, roof sheet, a yellow fascia
+  B('#3b4148', 0, 0, -0.75, 3.4, 2.7, 0.12); for (const x of [-1.7, 1.7]) B('#4a5058', x, 0, -0.05, 0.1, 2.7, 1.5);
+  B('#aeb6bd', 0, 2.7, 0.35, 3.8, 0.08, 2.6); B('#ffd60a', 0, 2.42, 1.62, 3.8, 0.36, 0.06);
+  // the counter: steel top, a fridge front in blue and white
+  B('#d7dde2', 0.35, 0, 0.35, 2.5, 0.95, 0.75); B('#2a6fdb', 0.35, 0.08, 0.735, 2.4, 0.62, 0.02); B('#ffffff', 0.35, 0.5, 0.74, 2.4, 0.1, 0.02); B('#eef2f5', 0.35, 0.95, 0.35, 2.58, 0.04, 0.82);
+  // sweet jars along the front of the counter, lids in many colours
+  const lid = ['#e63946', '#2a9d8f', '#f4a261', '#3a86ff', '#ffbe0b', '#8338ec', '#06d6a0', '#ef476f'], sw = ['#f94144', '#f9c74f', '#90be6d', '#f8961e', '#43aa8b', '#f3722c', '#ffafcc', '#577590'];
+  for (let i = 0; i < 8; i++) { const x = -0.6 + i * 0.27; Cy(sw[i], x, 0.99, 0.6, 0.095, 0.2, 8); Cy('#e9f3f7', x, 0.99, 0.6, 0.105, 0.26, 8); Cy(lid[i], x, 1.25, 0.6, 0.1, 0.05, 8); }
+  Cy('#c9ccd1', 1.25, 0.99, 0.2, 0.17, 0.45, 12); Cy('#c9ccd1', 1.25, 1.44, 0.2, 0.05, 0.12, 8); // the steel tea urn
+  for (let i = 0; i < 4; i++) Cy('#e9f3f7', 0.4 + i * 0.16, 0.99, 0.15, 0.04, 0.09, 6); // glasses on the counter
+  // the glass showcase on the left: three shelves of fried snacks
+  B('#c0a060', -1.2, 0, 0.5, 0.95, 0.75, 0.75); B('#e8eef2', -1.2, 0.75, 0.5, 0.95, 0.04, 0.75); B('#e8eef2', -1.2, 1.15, 0.5, 0.95, 0.03, 0.75); B('#e8eef2', -1.2, 1.55, 0.5, 0.95, 0.04, 0.75); B('#d4af37', -1.2, 0.68, 0.88, 0.95, 0.07, 0.01);
+  for (let i = 0; i < 5; i++) { C(new THREE.SphereGeometry(0.06, 6, 4), '#c7731f', -1.55 + i * 0.17, 0.82, 0.5, 0, 1.8, 0.7, 1); C(new THREE.ConeGeometry(0.07, 0.08, 3), '#b5651d', -1.55 + i * 0.17, 1.22, 0.55, i, 1.2, 1, 1); Cy('#a0522d', -1.55 + i * 0.17, 1.59, 0.5, 0.06, 0.04, 8); }
+  // gas cylinders, soda crates with bottles, the bin
+  for (const [x, cz] of [[-1.95, 1.05], [-1.95, 1.5]]) { Cy('#c0392b', x, 0, cz, 0.19, 0.75, 12); C(new THREE.SphereGeometry(0.19, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), '#c0392b', x, 0.75, cz); Cy('#555b61', x, 0.92, cz, 0.07, 0.08, 8); }
+  for (let k = 0; k < 3; k++) { const x = 1.95 + (k % 2) * 0.05, y = k * 0.3; B('#d62828', x, y, 0.4, 0.45, 0.3, 0.32); for (let b = 0; b < 4; b++) Cy('#3c1f14', x - 0.13 + (b % 2) * 0.26, y + 0.28, 0.32 + Math.floor(b / 2) * 0.16, 0.035, 0.14, 6); }
+  B('#1f4fa8', 2.0, 0, 1.15, 0.45, 0.7, 0.45); B('#ffd60a', 2.0, 0.7, 1.15, 0.5, 0.1, 0.5);
+  // plastic chairs in black lattice, and a bench for the regulars
+  for (const [x, z, r] of [[-1.6, 2.9, 0.4], [1.3, 3.1, -0.5]]) { B('#202326', x, 0.42, z, 0.45, 0.05, 0.45, r); B('#202326', x - Math.sin(r) * 0.2, 0.42, z - Math.cos(r) * 0.2, 0.45, 0.48, 0.05, r); for (const [a, b] of [[-0.19, -0.19], [0.19, -0.19], [-0.19, 0.19], [0.19, 0.19]]) B('#202326', x + a * Math.cos(r) + b * Math.sin(r), 0, z - a * Math.sin(r) + b * Math.cos(r), 0.04, 0.42, 0.04, r); }
+  B('#7a4b25', 0, 0.42, 2.3, 2.4, 0.08, 0.4); for (const x of [-1, 1]) B('#4a2d16', x, 0, 2.3, 0.08, 0.42, 0.35);
+  // the bulb wires
+  B('#2a2a2a', 0, 2.6, 1.0, 3.4, 0.02, 0.02); B('#2a2a2a', 0, 2.6, 0.2, 3.4, 0.02, 0.02);
+  return L;
+}
 function makeTeaStall(THREE) {
-  const g = new THREE.Group(); const L = c => lam({ color: c });
-  const add = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; g.add(o); return o; };
-  const wood = L('#7a4b25'), dark = L('#4a2d16');
-  add(new THREE.BoxGeometry(2.6, 1.0, 0.9), wood, 0, 0.5, 0.3); // counter
-  add(new THREE.BoxGeometry(2.7, 0.06, 1.0), dark, 0, 1.03, 0.3);
-  const st = add(new THREE.CylinderGeometry(0.2, 0.24, 0.55, 12), lam({ color: '#c9ccd1', shininess: 90 }), -0.8, 1.33, 0.25); // the steel samovar
-  add(new THREE.CylinderGeometry(0.05, 0.05, 0.16, 8), L('#c9ccd1'), -0.8, 1.68, 0.25);
-  for (let i = 0; i < 4; i++) { add(new THREE.CylinderGeometry(0.12, 0.12, 0.3, 10), lam({ color: '#dfeef2', transparent: true, opacity: 0.55 }), 0.1 + i * 0.3, 1.21, 0.45); add(new THREE.CylinderGeometry(0.1, 0.1, 0.18, 8), L(['#d9902f', '#e8c15a', '#a6542a', '#f0dca0'][i]), 0.1 + i * 0.3, 1.16, 0.45); } // glass jars of snacks
-  for (const x of [-1.25, 1.25]) for (const z of [-0.2, 1.6]) add(new THREE.CylinderGeometry(0.05, 0.05, 2.5, 6), dark, x, 1.25, z);
-  add(new THREE.BoxGeometry(3.0, 0.05, 2.2), L('#9aa4ab'), 0, 2.5, 0.7).rotation.x = 0.08; // tin roof
-  const tarp = add(new THREE.PlaneGeometry(3.0, 2.0), lam({ color: '#1f5fa8', side: THREE.DoubleSide }), 0, 2.35, 2.6); tarp.rotation.x = -Math.PI / 2 + 0.35; // blue tarpaulin out over the bench
-  const board = canvasTex(THREE, 512, 96, (x, w, h) => { x.fillStyle = '#ffd60a'; x.fillRect(0, 0, w, h); x.fillStyle = '#7a1f1f'; x.font = `bold 54px ${FONT}`; x.textAlign = 'center'; x.fillText('ചായക്കട', w / 2, 66); });
-  add(new THREE.PlaneGeometry(2.6, 0.48), lam({ map: board }), 0, 2.2, 1.65);
-  const bench = add(new THREE.BoxGeometry(2.4, 0.08, 0.4), wood, 0, 0.45, 2.3); for (const x of [-1, 1]) add(new THREE.BoxGeometry(0.08, 0.45, 0.35), dark, x, 0.22, 2.3);
-  const bench2 = add(new THREE.BoxGeometry(0.4, 0.08, 1.8), wood, 1.7, 0.45, 1.6); for (const z of [0.9, 2.3]) add(new THREE.BoxGeometry(0.35, 0.45, 0.08), dark, 1.7, 0.22, z);
-  const bulb = add(new THREE.SphereGeometry(0.09, 8, 6), new THREE.MeshBasicMaterial({ color: '#fff4c2' }), 0, 2.25, 0.6);
-  g.userData = { bulb, steam: st };
+  const g = new THREE.Group(); const parts = teaParts(THREE); let n = 0; for (const q of parts) n += q.attributes.position.count;
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3); let o = 0; for (const q of parts) { pos.set(q.attributes.position.array, o * 3); nor.set(q.attributes.normal.array, o * 3); col.set(q.attributes.color.array, o * 3); o += q.attributes.position.count; q.dispose(); }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.computeBoundingSphere();
+  const body = new THREE.Mesh(geo, lam({ vertexColors: true })); body.castShadow = true; body.receiveShadow = true; g.add(body);
+  // the floor of interlock tiles
+  const tiles = canvasTex(THREE, 256, 256, (x, w, h) => { x.fillStyle = '#b9b0a2'; x.fillRect(0, 0, w, h); x.strokeStyle = '#8f877a'; x.lineWidth = 4; for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const cx = i * 64 + (j % 2) * 32, cy = j * 64; x.beginPath(); x.moveTo(cx + 8, cy + 4); x.bezierCurveTo(cx + 40, cy - 8, cx + 70, cy + 20, cx + 56, cy + 34); x.bezierCurveTo(cx + 70, cy + 56, cx + 30, cy + 70, cx + 8, cy + 60); x.bezierCurveTo(cx - 6, cy + 40, cx + 14, cy + 20, cx + 8, cy + 4); x.stroke(); } });
+  tiles.wrapS = tiles.wrapT = THREE.RepeatWrapping; tiles.repeat.set(3, 3); const fl = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 4.6), lam({ map: tiles })); fl.rotation.x = -Math.PI / 2; fl.position.set(0, 0.015, 1.3); fl.receiveShadow = true; g.add(fl);
+  // packet strips hanging on the back wall, the price board and the QR card
+  const strips = canvasTex(THREE, 512, 192, (x, w, h) => { x.fillStyle = '#3b4148'; x.fillRect(0, 0, w, h); const P = ['#1d4ed8', '#f59e0b', '#dc2626', '#16a34a', '#facc15', '#7c3aed', '#ef4444', '#0ea5e9', '#f97316', '#e11d48'];
+    for (let c = 0; c < 16; c++) { const col = P[(c * 7) % P.length]; for (let r = 0; r < 6; r++) { x.fillStyle = col; x.fillRect(c * 32 + 3, r * 30 + 4, 26, 26); x.fillStyle = 'rgba(255,255,255,.55)'; x.fillRect(c * 32 + 7, r * 30 + 10, 18, 6); x.fillStyle = 'rgba(0,0,0,.2)'; x.fillRect(c * 32 + 3, r * 30 + 26, 26, 4); } } });
+  const st = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.82), lam({ map: strips })); st.position.set(-0.2, 1.85, -0.68); g.add(st);
+  const price = canvasTex(THREE, 256, 320, (x, w, h) => { x.fillStyle = '#fff8e1'; x.fillRect(0, 0, w, h); x.fillStyle = '#7a1f1f'; x.font = `bold 40px ${FONT}`; x.textAlign = 'center'; x.fillText('ചായക്കട', w / 2, 50); x.font = `600 30px ${FONT}`; x.textAlign = 'left'; [['ചായ', 12], ['കട്ടൻ', 10], ['കാപ്പി', 15], ['പഴംപൊരി', 12], ['സമൂസ', 15], ['സോഡ', 20]].forEach(([n, r], i) => { x.fillStyle = '#1d2a3c'; x.fillText(n, 20, 100 + i * 36); x.textAlign = 'right'; x.fillText('₹' + r, w - 20, 100 + i * 36); x.textAlign = 'left'; }); });
+  const pb = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.7), lam({ map: price })); pb.position.set(1.25, 1.95, -0.68); g.add(pb);
+  const qr = canvasTex(THREE, 128, 160, (x, w, h) => { x.fillStyle = '#ffffff'; x.fillRect(0, 0, w, h); x.fillStyle = '#0b3d91'; x.fillRect(0, 0, w, 30); x.fillStyle = '#fff'; x.font = 'bold 18px sans-serif'; x.textAlign = 'center'; x.fillText('UPI', w / 2, 22); x.fillStyle = '#111'; for (let j = 0; j < 9; j++) for (let i = 0; i < 9; i++) if ((i * 7 + j * 13 + i * j) % 3 === 0 || (i < 3 && j < 3) || (i > 5 && j < 3) || (i < 3 && j > 5)) x.fillRect(14 + i * 11, 40 + j * 11, 10, 10); });
+  const qm = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.32), lam({ map: qr })); qm.position.set(1.75, 1.35, 0.79); g.add(qm);
+  const board = canvasTex(THREE, 512, 96, (x, w, h) => { x.fillStyle = '#ffd60a'; x.fillRect(0, 0, w, h); x.fillStyle = '#7a1f1f'; x.font = `bold 52px ${FONT}`; x.textAlign = 'center'; x.fillText('ചായക്കട • കൂൾ ബാർ', w / 2, 64); });
+  const bd = new THREE.Mesh(new THREE.PlaneGeometry(3.7, 0.34), new THREE.MeshBasicMaterial({ map: board, toneMapped: false })); bd.position.set(0, 2.6, 1.66); g.add(bd);
+  // the bulbs: warm filament ones in a row and two bright white LEDs; at night each wears a soft glow
+  const warm = new THREE.MeshBasicMaterial({ color: '#8c8a7a' }), led = new THREE.MeshBasicMaterial({ color: '#9aa0a6' }); const glows = [];
+  const glowTex = canvasTex(THREE, 64, 64, (x, w) => { const gr = x.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,240,200,1)'); gr.addColorStop(0.35, 'rgba(255,210,140,.45)'); gr.addColorStop(1, 'rgba(255,200,120,0)'); x.fillStyle = gr; x.fillRect(0, 0, w, w); });
+  const bulbG = new THREE.SphereGeometry(0.07, 8, 6); bulbG.scale(1, 1.35, 1);
+  for (const [x, z, w] of [[-1.4, 1.0, 1], [-0.7, 1.0, 1], [0, 1.0, 0], [0.7, 1.0, 1], [1.4, 1.0, 1], [-1.0, 0.2, 1], [0.4, 0.2, 0], [1.2, 0.2, 1]]) {
+    const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.28, 4), warm); wire.position.set(x, 2.46, z); g.add(wire);
+    const b = new THREE.Mesh(w ? bulbG : new THREE.SphereGeometry(0.1, 8, 6), w ? warm : led); b.position.set(x, 2.28, z); g.add(b);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: w ? '#ffcc80' : '#e8f4ff', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); sp.scale.setScalar(w ? 0.75 : 1.3); sp.position.copy(b.position); sp.visible = false; g.add(sp); glows.push(sp); }
+  // a pool of warm light on the tiles at night
+  const pool = new THREE.Mesh(new THREE.PlaneGeometry(6, 5), new THREE.MeshBasicMaterial({ map: glowTex, color: '#ffbf70', transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false })); pool.rotation.x = -Math.PI / 2; pool.position.set(0, 0.03, 1.2); pool.visible = false; g.add(pool);
+  const urn = body; g.userData = { bulb: { material: { color: { set: v => { const on = v === '#fff4c2'; warm.color.set(on ? '#ffe2a0' : '#8c8a7a'); led.color.set(on ? '#ffffff' : '#9aa0a6'); glows.forEach(s => s.visible = on); pool.visible = on; } } } }, steam: urn };
   return g;
 }
 function makeThattukada(THREE) {
@@ -174,7 +217,7 @@ export function initTownLife(C) {
   // ---- the tea stall by the bus stand, with its regulars ----
   let tea = null; { const s = W.findPlot(bs.x - 26, bs.z + 18, 4.4, 5.2, 0.6); if (s) {
     W.reserve(s.x, s.z, 4.6, 5.4, s.rot); const F0 = fw(s.rot); const tx = s.x - F0[0] * 1.6, tz = s.z - F0[1] * 1.6; const m = makeTeaStall(THREE); m.position.set(tx, 0, tz); m.rotation.y = s.rot; scene.add(m); // counter at the back, bench on the road side
-    W.addCollider?.(tx + F0[0] * 0.3, tz + F0[1] * 0.3, 1.4, 0.5, -s.rot, 1.2);
+    W.addCollider?.(tx + F0[0] * 0.3, tz + F0[1] * 0.3, 1.4, 0.5, -s.rot, 1.2); W.bare?.push([tx + F0[0] * 1.3, tz + F0[1] * 1.3, 3.3]);
     tea = { m, x: tx, z: tz, rot: s.rot, men: [] };
     const looks = [{ age: 3, top: 0, bot: 0, mu: 1 }, { age: 2, top: 4, bot: 2, mu: 1, beard: 1 }, { age: 3, top: 9, bot: 0, mu: 1, gl: 1 }, { age: 2, top: 1, bot: 0, mu: 1 }, { age: 1, top: 5, bot: 4 }, { age: 2, top: 3, bot: 3, mu: 1 }, { age: 3, top: 0, bot: 2, beard: 1 }, { age: 1, top: 6, bot: 6 }];
     // where each one sits or stands, in the stall's own frame (counter at z=0, bench at z=2.3)

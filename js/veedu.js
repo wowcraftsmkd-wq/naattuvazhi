@@ -125,7 +125,7 @@ export function initVeedu(C) {
   const { scene, W, town, Net, acc } = C; const plots = W.vplots || []; const N = plots.length;
   const mat = lam({ vertexColors: true }); const fwd = p => [Math.sin(p.rot), Math.cos(p.rot)];
   const toWorld = (p, lx, lz) => { const c = Math.cos(p.rot), s = Math.sin(p.rot); return [p.x + lx * c + lz * s, p.z - lx * s + lz * c]; };
-  plots.forEach((p, i) => { p.i = i; p.code = plotName(town.id, i); [p.gx, p.gz] = toWorld(p, 0, 5.6); });
+  plots.forEach((p, i) => { p.i = i; p.code = plotName(town.id, i); [p.gx, p.gz] = toWorld(p, 0, 5.6); W.bare?.push([p.x, p.z, 6.6]); });
   let mine = null, houses = new Map(), likes = {}, myLikes = new Set(JSON.parse(localStorage.getItem('nv_vlikes') || '[]')), all = [], loaded = false, hidden = new Set();
   try { const s = JSON.parse(localStorage.getItem('nv_veedu') || 'null'); if (s && s.v === 1) mine = validHouse(s.h, acc.pk); } catch { }
 

@@ -231,9 +231,9 @@ export async function buildWorld(scene, town, quality) {
 
   // ground
   const gw = maxX - minX + 1400, gd = maxZ - minZ + 1400; const gg = new THREE.PlaneGeometry(gw, gd, Math.ceil(gw / 30), Math.ceil(gd / 30)); gg.rotateX(-Math.PI / 2);
-  const gc = []; const pa = gg.attributes.position; const warm = (c) => c.lerp(col('#b8d64a'), 0.3).offsetHSL(0, 0.06, 0.06); // sunny, painted greens
+  const gc = []; const pa = gg.attributes.position; const warm = (c) => c.lerp(col('#74c043'), 0.42).offsetHSL(0, 0.12, 0.03); // lush, sunny, painted greens, the bright green of Kerala after the rains
   const c1 = warm(col(town.palette.grass)), c2 = warm(col(town.palette.grass2)), c3 = col('#a8935a');
-  for (let i = 0; i < pa.count; i++) { const x = pa.getX(i), z = pa.getZ(i); const n = (Math.sin(x * 0.03) + Math.sin(z * 0.025 + 1.3) + Math.sin((x + z) * 0.011)) / 3; const c = c1.clone().lerp(c2, 0.5 + n * 0.5); if (Math.abs(n) > 0.8) c.lerp(c3, 0.3); gc.push(c.r, c.g, c.b); }
+  for (let i = 0; i < pa.count; i++) { const x = pa.getX(i), z = pa.getZ(i); const n = (Math.sin(x * 0.03) + Math.sin(z * 0.025 + 1.3) + Math.sin((x + z) * 0.011)) / 3; const c = c1.clone().lerp(c2, 0.5 + n * 0.5); if (Math.abs(n) > 0.85) c.lerp(c3, 0.16); gc.push(c.r, c.g, c.b); }
   gg.setAttribute('color', new THREE.Float32BufferAttribute(gc, 3));
   const gtex = grassTex().clone(); gtex.repeat.set(gw / 9, gd / 9); gtex.needsUpdate = true;
   const ground = new THREE.Mesh(gg, lam({ vertexColors: true, map: gtex, stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc })); ground.receiveShadow = true; ground.position.set((minX + maxX) / 2, 0, (minZ + maxZ) / 2); scene.add(ground);
@@ -982,7 +982,7 @@ float inR(vec2 p, vec4 r){ return step(r.x,p.x)*step(p.x,r.y)*step(r.z,p.y)*step
         const s = 0.5 + h2(i, j, 4) * 0.75; q.setFromAxisAngle(up, h2(i, j, 5) * 6.28); m4.compose(v.set(px, 0, pz), q, sc3.set(s, s * (0.75 + h2(i, j, 6) * 0.6), s)); tuftIM.setMatrixAt(n++, m4); }
       tuftIM.count = n; tuftIM.instanceMatrix.needsUpdate = true; };
     // chembarathi bushes in the yards around the houses
-    const bushes = []; for (let i = 0; i < 9000 && bushes.length < (quality === 'low' ? 500 : 900); i++) { const x = lerp(bx0 - 60, bx1 + 60, R()), z = lerp(bz0 - 60, bz1 + 60, R()); if (!W.grassAt(x, z) || W.grassAt(x + 4, z) && W.grassAt(x - 4, z) && W.grassAt(x, z + 4) && W.grassAt(x, z - 4)) continue; bushes.push([x, z, R() * 6.28, 0.7 + R() * 0.6]); }
+    const bushes = []; for (let i = 0; i < 9000 && bushes.length < (quality === 'low' ? 700 : 1600); i++) { const x = lerp(bx0 - 60, bx1 + 60, R()), z = lerp(bz0 - 60, bz1 + 60, R()); if (!W.grassAt(x, z) || W.grassAt(x + 4, z) && W.grassAt(x - 4, z) && W.grassAt(x, z + 4) && W.grassAt(x, z - 4)) continue; bushes.push([x, z, R() * 6.28, 0.7 + R() * 0.6]); }
     // coconut palms and the odd mango tree in every yard near you. Their places come from a hash of the ground,
     // so the same palm stands in the same yard every time you pass, but only the ones near you cost anything to draw.
     { const NP = quality === 'low' ? 260 : 420, NTr = quality === 'low' ? 70 : 120, RR = quality === 'low' ? 105 : 140, CEL = 8.5;
