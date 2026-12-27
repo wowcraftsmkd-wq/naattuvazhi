@@ -7,7 +7,7 @@ import { loadRig, loadRigUBC } from '../js/character.js';
 import * as S from './scene.js';
 import * as A from './audio.js';
 import { makeTiger, animTiger } from './chars.js';
-import { makePerson, animPerson, holdInHand, LOOKS as PLOOKS } from './people.js';
+import { makePerson, animPerson, holdInHand, loadMoves, LOOKS as PLOOKS } from './people.js';
 
 const $ = id => document.getElementById(id);
 const R = Math.random, rr = (a, b) => a + R() * (b - a), pick = a => a[(R() * a.length) | 0], clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -642,7 +642,7 @@ A.setMusic(!!SV.music); A.setSound(!!SV.sound);
 (async () => {
   applyLang(); refillMissions();
   const bar = $('loadBar'); let pr = 10; const tick = setInterval(() => { pr = Math.min(92, pr + 4); bar.style.width = pr + '%'; }, 120);
-  try { rigOK = await Promise.race([Promise.all([loadRig('../models/'), loadRigUBC('../models/')]).then(([a, b]) => a || b), new Promise(r => setTimeout(() => r(false), 12000))]); } catch (e) { rigOK = false; }
+  try { rigOK = await Promise.race([Promise.all([loadRig('../models/'), loadRigUBC('../models/'), loadMoves('../models/rkr_moves.glb?v=1')]).then(([a, b]) => a || b), new Promise(r => setTimeout(() => r(false), 12000))]); } catch (e) { rigOK = false; }
   clearInterval(tick); bar.style.width = '100%';
   initPeds();
   buildHero(); goMenu();

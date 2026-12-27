@@ -5,6 +5,13 @@
 import * as THREE from 'three';
 import { makeCharacter, makeRigCharacter, ubcReady, rigReady, rigSkirts, playRig } from '../js/character.js';
 import { makeChibi, animChibi } from './chars.js';
+import { GLTFLoader } from '../vendor/gltf/GLTFLoader.js';
+
+// motion-captured moves from Mixamo (Adobe), already moved onto these people's skeleton: a real fast run, sprint,
+// running jump, slide, stumble, fall, cheer, idle, walk and wave
+let MX = null;
+export function loadMoves(url) { return new Promise(res => new GLTFLoader().load(url, g => { MX = {}; for (const c of g.animations) MX[c.name] = c; res(true); }, undefined, () => res(false))); }
+const ONCE = { jump: 1, slide: 1, stumble: 1, fall: 1 };
 
 // who they are: the two heroes and the people on the street
 export const LOOKS = {
@@ -39,6 +46,7 @@ export function makePerson(look, key, i = 0) {
     ch.traverse(o => { const U = o.material?.userData?.U; if (U?.uHideLo) U.uHideLo.value = 0.5; }); }
   pose.add(ch);
   g.userData = { pose, ch, handR: ch.userData.handR, acc: 0, st: '' };
+  if (real && MX) { const cu = ch.userData; g.userData.mx = {}; for (const [k, c] of Object.entries(MX)) { const a = cu.mixer.clipAction(c); if (ONCE[k]) { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; } g.userData.mx[k] = a; } for (const a of Object.values(cu.acts || {})) a.stop(); cu.acts = {}; }
   return g;
 }
 
@@ -55,6 +63,7 @@ export function animPerson(g, st, dt, speed, t, far = 0) {
   const u = g.userData;
   if (u.chibi) { animChibi(u.chibi, st, dt, speed, t); return; }
   u.acc += dt; if (far > 45 && u.acc < 0.12) return; const step = u.acc; u.acc = 0;
+  if (u.mx) { mxAnim(u, st, step, speed, t, far); return; }
   const cu = u.ch.userData; let key = 'idle', ts = 1, tx = 0, ty = 0, tz = 0;
   if (st === 'run') { key = 'run'; ts = clamp(speed / 6.5, 0.9, 1.55); }
   else if (st === 'jump') { key = cu.acts.jump ? 'jump' : 'run'; ts = 1.15; }
@@ -69,4 +78,19 @@ export function animPerson(g, st, dt, speed, t, far = 0) {
   const k = Math.min(1, step * (st === 'fall' ? 5 : 12)); const P = u.pose;
   P.rotation.x += (tx - P.rotation.x) * k; P.rotation.z += (tz - P.rotation.z) * k; P.position.y += (ty - P.position.y) * k;
   if (far < 30) rigSkirts(u.ch, t, st === 'slide');
+}
+
+// the Mixamo moves: each game state picks a move, fades over in a fifth of a second; the one-off moves (jump, slide,
+// stumble, fall) start from the top every time and are sped to fit the game's own timing
+const STATE = { run: 'run', jump: 'jump', slide: 'slide', stumble: 'stumble', fall: 'fall', cheer: 'cheer', idle: 'idle', walk: 'walk' };
+const FIT = { jump: 0.85, slide: 0.95, stumble: 0.75, fall: 1.4 }; // seconds the game gives each one-off move
+function mxAnim(u, st, dt, speed, t, far) {
+  const key = STATE[st] || 'idle'; const A = u.mx; const a = A[key] || A.run; if (!a) return;
+  if (u.st !== st) { const prev = u.cur; a.reset(); a.setEffectiveWeight(1); a.play(); if (prev && prev !== a) prev.crossFadeTo(a, ONCE[key] || ONCE[u.st] ? 0.1 : 0.2, false); u.cur = a; u.st = st; }
+  if (key === 'run') a.timeScale = clamp(speed / 9, 0.85, 1.35);
+  else if (key === 'walk') a.timeScale = clamp(speed / 1.3, 0.7, 1.4);
+  else if (FIT[key]) a.timeScale = a.getClip().duration / FIT[key];
+  u.ch.userData.mixer.update(dt);
+  const P = u.pose; P.rotation.x *= 0.8; P.rotation.z *= 0.8; P.position.y *= 0.8; // any old tilt fades out
+  if (far < 30) rigSkirts(u.ch, t, false);
 }
