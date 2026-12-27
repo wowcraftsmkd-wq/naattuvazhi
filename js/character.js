@@ -702,6 +702,7 @@ export function animateRig(ch, phase, amt, seated, t) {
   const ink = far < 28; if (u.inkOn !== ink) { u.inkOn = ink; ch.traverse(o => { if (o.userData.ink) o.visible = ink; }); }
   u.acc = (u.acc || 0) + dt; if (far > 42 && u.acc < (far > 70 ? 0.15 : 0.08)) return;
   play(ch, key); u.mixer.update(u.acc); u.acc = 0;
+  if (u.eyes && far < 30) { u.blinkAt -= dt; const b = u.blinkAt < 0 ? Math.max(0.08, Math.abs(u.blinkAt + 0.07) / 0.07) : 1; u.eyes.scale.y = Math.min(1, b); if (u.blinkAt < -0.14) u.blinkAt = 2 + Math.random() * 4; }
   // sitting: the hips sit at the seat height the game expects
   if (seated) { u.bones.pelvis.getWorldPosition(_b); ch.worldToLocal(_b); u.model.position.y += (0.92 - (_b.y - u.model.position.y) - u.model.position.y) * 0.5; } else u.model.position.y *= 0.5;
   for (const m of u.skirts) { if (m.userData.s0) { const k = m.userData.s0 * (seated ? 0.8 : 1); m.scale.x = m.scale.z = k; } const [a0, b0, s0] = legAngles(ch, 'l'), [a1, b1, s1] = legAngles(ch, 'r'); bendMundu(m, a0, b0, a1, b1, t, Math.min(0.3, Math.max(0, Math.max(s0, s1) * 0.8 - 0.05)), seated); }
@@ -942,6 +943,94 @@ QVC.onBeforeCompile = sh => {
     diffuseColor.rgb = col; }`);
 };
 QVC.customProgramCacheKey = () => 'qPeople2';
+// ---------- the toon head: a big round friendly face, built once per kind of person and shared ----------
+// skull, jaw, ears, nose, mouth, brows, hair and extras are one painted piece (one draw); the eyes are a second piece so
+// they can blink; a thin dark shell gives the head the same ink outline as the body
+const TOONH = new Map(); let THM = null;
+const thMats = () => THM || (THM = { m: lam({ vertexColors: true, side: THREE.DoubleSide }), e: lam({ vertexColors: true }), ink: new THREE.MeshBasicMaterial({ color: '#2a1d14', side: THREE.BackSide }) });
+const _thM = new THREE.Matrix4(), _thQ = new THREE.Quaternion(), _thO = new THREE.Vector3(), _thU = new THREE.Vector3(0, 1, 0);
+function thPart(list, geo, col, pos, rot, scl, face) {
+  const g = geo.index ? geo : geo; const q = face ? (() => { _thM.lookAt(new THREE.Vector3(...pos), _thO, _thU); return new THREE.Quaternion().setFromRotationMatrix(_thM); })() : new THREE.Quaternion().setFromEuler(new THREE.Euler(...(rot || [0, 0, 0])));
+  if (face && rot) q.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(...rot)));
+  g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(...pos), q, new THREE.Vector3(...(scl || [1, 1, 1]))));
+  const n = g.attributes.position.count, a = new Float32Array(n * 3), c = new THREE.Color(col); for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3);
+  g.setAttribute('color', new THREE.BufferAttribute(a, 3)); for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'color'].includes(k)) g.deleteAttribute(k); list.push(g); }
+const onS = (x, y, z, r) => { const l = Math.hypot(x, y, z); return [x / l * r, y / l * r, z / l * r]; };
+export const TOON_R = { adult: 0.172, kid: 0.2 };
+function toonHeadKey(L, T) { return [L.sx, L.age, L.sk, L.hair, L.mu, L.beard, L.gl, T.kind, T.sc || T.c, L.ex | 0].join('|'); }
+function toonHead(L, T) {
+  const key = toonHeadKey(L, T); if (TOONH.has(key)) return TOONH.get(key);
+  const kid = L.age === 0, F = L.sx === 1, R = kid ? TOON_R.kid : TOON_R.adult, k = T.kind;
+  const skin = new THREE.Color(SKIN[L.sk] || SKIN[2]), sk2 = skin.clone().multiplyScalar(0.9), hair = new THREE.Color(L.age === 3 ? '#cfc9c0' : L.age === 2 ? '#2b221c' : '#18110d');
+  const blush = skin.clone().lerp(new THREE.Color('#ef8b7c'), 0.38), lip = skin.clone().lerp(new THREE.Color('#7a2a22'), 0.75);
+  const P = [], S = (r, w = 18, h = 12, ...a) => new THREE.SphereGeometry(r, w, h, ...a);
+  // the face
+  thPart(P, S(R, 26, 18), skin, [0, 0, 0], null, [1, 1.03, 0.98]);
+  thPart(P, S(R * 0.8, 20, 12), skin, [0, -R * 0.3, R * 0.1], null, [1.04, 0.8, 0.92]);
+  for (const sd of [-1, 1]) { thPart(P, S(R * 0.2, 10, 8), sk2, [sd * R * 0.97, -R * 0.06, R * 0.02], null, [0.45, 1, 0.75]); }
+  thPart(P, S(R * 0.1, 10, 8), sk2, onS(0, -0.15, 1, R * 0.985), null, [0.9, 0.78, 0.8], true);
+  if (F || kid) for (const sd of [-1, 1]) thPart(P, S(R * 0.11, 10, 6), blush, onS(sd * 0.56, -0.22, 0.8, R * 0.965), null, [1.2, 0.75, 0.3], true);
+  // the mouth: a smile, or a big open laugh for some (decided per kind of person, so a crowd has both)
+  const ex = (L.sk + L.hair + L.top + (L.age | 0) * 3) % 3;
+  if (ex === 0) { const sm = new THREE.TorusGeometry(R * 0.15, R * 0.027, 6, 14, Math.PI * 0.78); thPart(P, sm, lip, onS(0, -0.38, 0.92, R * 1.0), [0, 0, -Math.PI / 2 - Math.PI * 0.39], null, true); }
+  else { thPart(P, S(R * 0.13, 14, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), '#6e1f1f', onS(0, -0.37, 0.93, R * 1.0), null, [1.2, 0.9, 0.35], true);
+    thPart(P, new THREE.BoxGeometry(R * 0.24, R * 0.045, R * 0.04), '#fbf7ee', onS(0, -0.385, 0.92, R * 1.012), null, null, true);
+    if (ex === 2) thPart(P, S(R * 0.06, 8, 6), '#d9675d', onS(0, -0.45, 0.89, R * 0.985), null, [1.2, 0.6, 0.4], true); }
+  // brows
+  for (const sd of [-1, 1]) thPart(P, new THREE.BoxGeometry(R * 0.27, R * (F ? 0.035 : 0.06), R * 0.05), hair, onS(sd * 0.36, 0.29, 0.89, R * 1.0), [0, 0, sd * (F ? 0.1 : 0.06)], null, true);
+  // hair
+  const st = L.hair | 0;
+  if (k === 'purdah') { const sc = new THREE.Color(T.sc || T.c); thPart(P, S(R * 1.14, 26, 18, Math.PI / 2 + 0.78, Math.PI * 2 - 1.56, 0, Math.PI * 0.86), sc, [0, R * 0.02, -R * 0.02], null, [1, 1.06, 1.02]); thPart(P, S(R * 0.95, 20, 10, 0, Math.PI * 2, Math.PI * 0.55, Math.PI * 0.45), sc, [0, -R * 0.55, -R * 0.08], null, [1.15, 1.1, 1.05]); }
+  else if (F) {
+    thPart(P, S(R * 1.07, 26, 14, 0, Math.PI * 2, 0, Math.PI * 0.5), hair, [0, R * 0.02, -R * 0.02], [-0.22, 0, 0]);
+    thPart(P, S(R * 0.5, 14, 10), hair, [0, R * 0.62, R * 0.42], [0, 0, 0], [1.7, 0.5, 0.7]); // the fringe, parted in the middle
+    for (const sd of [-1, 1]) thPart(P, S(R * 0.4, 12, 10), hair, [sd * R * 0.86, -R * 0.25, -R * 0.08], null, [0.42, 1.25, 0.65]);
+    if (kid) { for (const sd of [-1, 1]) { thPart(P, S(R * 0.33, 12, 10), hair, [sd * R * 1.02, R * 0.12, -R * 0.42], [0, 0, sd * 0.5], [0.55, 1.1, 0.55]); thPart(P, S(R * 0.12, 8, 6), '#e63e6d', [sd * R * 0.93, R * 0.38, -R * 0.36], null, [1.3, 0.8, 1]); } }
+    else { thPart(P, S(R * 0.96, 20, 12), hair, [0, -R * 0.42, -R * 0.4], null, [1.02, 1.45, 0.62]);
+      if (st === 1) { thPart(P, S(R * 0.4, 14, 10), hair, [0, R * 0.05, -R * 1.02]); for (let i = 0; i < 7; i++) { const a = -1.1 + i * 0.37; thPart(P, S(R * 0.07, 6, 5), '#fffdf2', [Math.sin(a) * R * 0.45, R * 0.05 + Math.cos(a) * R * 0.2, -R * 1.12]); } } // a bun with a jasmine string round it
+      else thPart(P, S(R * 0.28, 12, 10), hair, [0, -R * 1.55, -R * 0.55], null, [0.85, 1.7, 0.8]); }
+  } else if (L.age === 3 && st !== 0) {
+    thPart(P, S(R * 1.05, 24, 8, Math.PI * 0.9, Math.PI * 1.2, Math.PI * 0.36, Math.PI * 0.26), hair, [0, 0, 0]); // a fringe of grey round the back, bald on top
+  } else {
+    thPart(P, S(R * 1.065, 26, 14, 0, Math.PI * 2, 0, Math.PI * 0.47), hair, [0, R * 0.03, -R * 0.03], [-0.34, 0, 0]);
+    if (st === 2) for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2; thPart(P, S(R * 0.26, 10, 8), hair, onS(Math.cos(a) * 0.55, 0.85, Math.sin(a) * 0.55 - 0.1, R * 0.98)); } // curly
+    else thPart(P, S(R * 0.45, 14, 10), hair, [R * (st ? -0.18 : 0.14), R * 0.8, R * 0.5], [0.2, 0, st ? -0.25 : 0.25], [1.45, 0.55, 0.85]); // a side-swept quiff
+  }
+  if (L.mu || L.beard) for (const sd of [-1, 1]) thPart(P, S(R * 0.13, 10, 6), hair, onS(sd * 0.11, -0.27, 0.95, R * 0.975), [0, 0, -sd * 0.28], [1.35, 0.5, 0.55], true);
+  if (L.beard) thPart(P, S(R * 0.84, 20, 10, 0, Math.PI * 2, Math.PI * 0.52, Math.PI * 0.48), hair, [0, -R * 0.24, R * 0.05], null, [1.08, 1, 1]);
+  if (L.gl) { for (const sd of [-1, 1]) thPart(P, new THREE.TorusGeometry(R * 0.17, R * 0.022, 6, 16), '#141414', onS(sd * 0.37, 0.03, 0.93, R * 1.06), null, null, true); thPart(P, new THREE.BoxGeometry(R * 0.2, R * 0.03, R * 0.03), '#141414', [0, R * 0.08, R * 1.04]); }
+  if (F && k !== 'purdah') thPart(P, S(R * 0.045, 8, 6), '#b3122e', onS(0, 0.4, 0.92, R * 1.0), null, [1, 1.25, 0.4], true); // pottu
+  const main = mergeGeometries(P, false); P.forEach(g => g.dispose());
+  // the eyes, drawn about their own height so a blink squashes them where they are
+  const E = [], ey = R * 0.04;
+  for (const sd of [-1, 1]) { const p = onS(sd * 0.37, 0.04, 0.93, R * 0.975); p[1] -= ey; const eg = [];
+    thPart(eg, S(R * (F || kid ? 0.215 : 0.2), 16, 12), '#ffffff', [0, 0, 0], null, [0.8, 1, 0.34]);
+    thPart(eg, S(R * 0.135, 12, 8), '#24150e', [sd * -R * 0.01, -R * 0.012, R * 0.05], null, [0.92, 1, 0.32]);
+    thPart(eg, S(R * 0.038, 6, 5), '#ffffff', [R * 0.035, R * 0.045, R * 0.085]);
+    if (F) thPart(eg, new THREE.BoxGeometry(R * 0.3, R * 0.04, R * 0.03), '#1a1210', [sd * R * 0.03, R * 0.19, R * 0.03], [0, 0, -sd * 0.18]);
+    const one = mergeGeometries(eg, false); eg.forEach(g => g.dispose()); _thM.lookAt(new THREE.Vector3(p[0], p[1] + ey, p[2]), _thO, _thU); one.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(...p), new THREE.Quaternion().setFromRotationMatrix(_thM), new THREE.Vector3(1, 1, 1))); E.push(one); }
+  const eyes = mergeGeometries(E, false); E.forEach(g => g.dispose());
+  const ink = new THREE.SphereGeometry(R * 1.045, 20, 14); ink.scale(1.02, 1.07, 1.0);
+  const hel = new THREE.SphereGeometry(R * 1.22, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.6);
+  const out = { main, eyes, ink, hel, R, ey }; TOONH.set(key, out); return out;
+}
+function addToonHead(g, model, bones, L, T, u) {
+  const head = bones['Head']; if (!head) return;
+  model.updateMatrixWorld(true); const hp = head.getWorldPosition(new THREE.Vector3()); const hinv = head.matrixWorld.clone().invert(); const hs = head.getWorldScale(new THREE.Vector3()); const hq = head.getWorldQuaternion(new THREE.Quaternion()).invert();
+  const H = toonHead(L, T), M = thMats(); const grp = new THREE.Group();
+  const kid = L.age === 0; grp.position.set(hp.x, hp.y + (kid ? 0.15 : 0.13), hp.z + 0.012).applyMatrix4(hinv); grp.quaternion.copy(hq); grp.scale.setScalar(1 / (hs.x || 1)); head.add(grp);
+  const m = new THREE.Mesh(H.main, M.m); m.castShadow = true; m.frustumCulled = false; grp.add(m);
+  const e = new THREE.Mesh(H.eyes, M.e); e.position.y = H.ey; e.frustumCulled = false; grp.add(e);
+  const ink = new THREE.Mesh(H.ink, M.ink); ink.userData.ink = true; ink.frustumCulled = false; ink.raycast = () => { }; grp.add(ink);
+  u.eyes = e; u.toonHead = grp; u.blinkAt = Math.random() * 4;
+  const hm = new THREE.Mesh(H.hel, qmat(new THREE.Color('#c62828'))); hm.position.y = H.R * 0.05; hm.visible = false; grp.add(hm); u.extra = { helmet: [hm] };
+}
+// the model's own head (and its hair, eyes and brows) folds away inside the toon head
+function foldHead(mg, skel) {
+  const hi = skel.bones.findIndex(b => b.name === 'Head'); if (hi < 0) return; const si = mg.attributes.skinIndex.array, sw = mg.attributes.skinWeight.array, p = mg.attributes.position;
+  const sel = []; let cx = 0, cy = 0, cz = 0; for (let i = 0; i < p.count; i++) { let w = 0; for (let c = 0; c < 4; c++) if (si[i * 4 + c] === hi) w += sw[i * 4 + c]; if (w > 0.5) { sel.push(i); cx += p.getX(i); cy += p.getY(i); cz += p.getZ(i); } }
+  if (!sel.length) return; cx /= sel.length; cy /= sel.length; cz /= sel.length; for (const i of sel) p.setXYZ(i, cx, cy, cz); p.needsUpdate = true; }
+export const TOON_HEADS = { on: true };
 const QINK = new Map(); function qInk(w) { const k = w.toFixed(5); if (!QINK.has(k)) { const m = new THREE.MeshBasicMaterial({ color: '#2a1d14', side: THREE.BackSide }); m.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed += normalize(normal) * ' + w.toFixed(6) + ';'); }; m.customProgramCacheKey = () => 'qink' + k; QINK.set(k, m); } return QINK.get(k); }
 const QM = new Map(); const qmat = (c, o = {}) => { const key = (c.getHexString ? c.getHexString() : c) + JSON.stringify(o); if (!QM.has(key)) QM.set(key, lam({ color: c, ...o })); return QM.get(key); };
 export function makeQCharacter(L0) {
@@ -992,6 +1081,7 @@ export function makeQCharacter(L0) {
       for (let i = 0; i < n; i++) { const cc = bp ? dress(nm, bp.getX(i), bp.getY(i), bp.getZ(i), c) : c; arr.set([cc.r, cc.g, cc.b], i * 3); pa.set([id, hy], i * 2); a2.set([c2.r, c2.g, c2.b], i * 3); a3.set([c3.r, c3.g, c3.b], i * 3); }
       g2.setAttribute('pat', new THREE.BufferAttribute(pa, 2)); g2.setAttribute('c2', new THREE.BufferAttribute(a2, 3)); g2.setAttribute('c3', new THREE.BufferAttribute(a3, 3)); g2.setAttribute('color', new THREE.BufferAttribute(arr, 3)); return g2; });
       const mg = mergeGeometries(geos, false);
+      if (mg && TOON_HEADS.on) foldHead(mg, meshes[0].skeleton);
       if (mg) { const first = meshes[0]; const one = new THREE.SkinnedMesh(mg, QVC); one.bind(first.skeleton, first.bindMatrix); one.position.copy(first.position); one.quaternion.copy(first.quaternion); one.scale.copy(first.scale); one.castShadow = true; one.frustumCulled = false; one.userData.noInk = true; const par = first.parent; par.add(one); for (const o of meshes) o.parent.remove(o);
         // its outline, as thick on screen as everyone else's even though the model is built at another scale
         g.updateMatrixWorld(true); const ws = one.getWorldScale(new THREE.Vector3()).x || 1; const ink = new THREE.SkinnedMesh(mg, qInk(0.013 / ws)); ink.bind(first.skeleton, first.bindMatrix); ink.position.copy(one.position); ink.quaternion.copy(one.quaternion); ink.scale.copy(one.scale); ink.frustumCulled = false; ink.userData.ink = true; ink.raycast = () => { }; par.add(ink); } } }
@@ -1026,11 +1116,12 @@ export function makeQCharacter(L0) {
       const o = new THREE.Mesh(cg, cm); const gp = model.getWorldPosition(new THREE.Vector3()); o.position.set(np.x, np.y - 0.012, np.z - 0.004).applyMatrix4(ninv); o.quaternion.copy(nq); o.scale.setScalar(1 / (ns.x || 1)); neck.add(o);
       if (k === 'shirt') for (const sd of [-1, 1]) { const lp = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.008, 0.055), cm); lp.position.set(np.x + sd * 0.034, np.y - 0.035, np.z + 0.055).applyMatrix4(ninv); lp.quaternion.copy(nq).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.9, 0, sd * 0.5))); lp.scale.setScalar(1 / (ns.x || 1)); neck.add(lp); } }
     const hm = qmat(hair);
+    if (TOON_HEADS.on) addToonHead(g, model, bones, L, T, u); else {
     if (L.mu || L.beard) add(new THREE.BoxGeometry(0.06, 0.012, 0.02), hm, 0, 0.035, 0.105);
     if (L.beard) { const b = add(new THREE.SphereGeometry(0.085, 12, 8, 0, Math.PI * 2, Math.PI * 0.55, Math.PI * 0.45), hm, 0, 0.09, 0.02); b.scale.multiply(new THREE.Vector3(1, 1.1, 1.1)); }
     if (L.sx === 1 && k !== 'purdah') add(new THREE.SphereGeometry(0.008, 6, 5), qmat(new THREE.Color('#b3122e')), 0, 0.13, 0.108);
     if (k === 'purdah') { const sc = add(new THREE.SphereGeometry(0.125, 16, 12, Math.PI / 2 + 0.8, Math.PI * 2 - 1.6, 0, Math.PI * 0.8), qmat(new THREE.Color(T.sc || T.c), { side: THREE.DoubleSide }), 0, 0.09, -0.005); sc.scale.multiply(new THREE.Vector3(1, 1.1, 1.05)); }
-    if (L.gl) { const gm = qmat(new THREE.Color('#0d0d0d')); add(new THREE.BoxGeometry(0.1, 0.022, 0.01), gm, 0, 0.1, 0.112); }
+    if (L.gl) { const gm = qmat(new THREE.Color('#0d0d0d')); add(new THREE.BoxGeometry(0.1, 0.022, 0.01), gm, 0, 0.1, 0.112); } }
   }
   if (L.age === 0) g.scale.setScalar(0.66);
   return g;

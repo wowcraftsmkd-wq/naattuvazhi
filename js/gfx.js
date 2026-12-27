@@ -9,7 +9,9 @@ export const hiQ = () => G.q !== 'low';
 // One material maker for the whole world. The look is a clean painted style (toon light in three soft steps)
 // rather than half-real: flat confident colours, a clear sunlit side and a cool shade side, the way the best-looking
 // phone games are lit. It is also cheaper than full physical light, so phones run it smoothly.
-const TOON = (() => { const d = new Uint8Array([122, 122, 122, 255, 176, 176, 176, 255, 222, 222, 222, 255, 246, 246, 246, 255]); const t = new THREE.DataTexture(d, 4, 1, THREE.RGBAFormat); t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; return t; })();
+// soft toon light: the shade side stays warm and readable, the light rolls smoothly round a form (the finish of a
+// polished animated film), with a gentle shoulder near full light instead of hard bands
+const TOON = (() => { const v = [128, 150, 178, 204, 224, 238, 247, 253]; const d = new Uint8Array(v.length * 4); v.forEach((x, i) => d.set([x, x, x, 255], i * 4)); const t = new THREE.DataTexture(d, v.length, 1, THREE.RGBAFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true; return t; })();
 const NOT_TOON = ['roughness', 'metalness', 'flatShading', 'shininess', 'specular', 'envMapIntensity', 'envMap', 'roughnessMap', 'metalnessMap', 'reflectivity'];
 export function lam(o = {}) {
   // a page can ask for natural light instead (Run Kerala Run sets NV_LOOK before it loads): soft physical light,

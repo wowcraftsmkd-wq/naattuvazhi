@@ -167,6 +167,29 @@ export async function fetchSevensStats() {
   return out;
 }
 
+// a house note, checked: names cleaned and cut short, numbers kept in range
+export function cleanName(s, max = 28) { return String(s || '').replace(/[<>\n\r\t\\]/g, '').replace(/\s+/g, ' ').trim().slice(0, max); }
+export function validHouse(v, pk) {
+  if (!v || typeof v !== 'object' || typeof v.town !== 'string' || !/^[a-z0-9_-]{2,30}$/.test(v.town)) return null;
+  const p = v.p | 0; if (p < 0 || p > 400) return null;
+  return { pk, town: v.town, p, hn: cleanName(v.hn) || 'വീട്', n: cleanName(v.n, 20), st: Math.abs(v.st | 0) % 4, c: Math.abs(v.c | 0) % 8, d: /^[a-z]{3,20}$/.test(v.d || '') ? v.d : '', at: Math.max(0, +v.at || 0) };
+}
+// നാട്ടിൽ ഒരു വീട്: one house per phone (a replaceable note), and one ❤️ per visitor per house
+export const saveVeedu = (acc, v) => publish(acc, K_DATA, [['d', 'nv-veedu'], ['t', 'nv-veedu1'], ['t', 'nv-veedu1-' + v.town]], JSON.stringify(v));
+export async function fetchVeedus(town, ms = 4500) {
+  const evs = await query({ kinds: [K_DATA], '#t': [town ? 'nv-veedu1-' + town : 'nv-veedu1'], limit: 5000 }, ms); const last = new Map();
+  for (const e of evs) { const o = last.get(e.pubkey); if (!o || e.created_at > o.created_at) last.set(e.pubkey, e); }
+  const out = [];
+  for (const [pk, e] of last) { try { if (!verifyEvent(e)) continue; const v = validHouse(JSON.parse(e.content), pk); if (v) { v.at = Math.min(v.at || e.created_at * 1000, e.created_at * 1000 + 6e4); out.push(v); } } catch { } }
+  return out;
+}
+export const saveVeeduLike = (acc, ownerPk) => publish(acc, K_DATA, [['d', 'nv-vlike:' + ownerPk], ['t', 'nv-vlike1'], ['p', ownerPk]], '1');
+export async function fetchVeeduLikes(ms = 4000) {
+  const evs = newest(await query({ kinds: [K_DATA], '#t': ['nv-vlike1'], limit: 5000 }, ms)); const c = {}; const seen = new Set();
+  for (const e of evs) { const p = (e.tags.find(t => t[0] === 'p') || [])[1]; if (!p || !/^[0-9a-f]{64}$/.test(p) || p === e.pubkey) continue; const k = e.pubkey + p; if (seen.has(k)) continue; seen.add(k); c[p] = (c[p] || 0) + 1; }
+  return c;
+}
+
 // offers the dashboard took down
 export const publishHide = (adminAcc, offerId) => publish(adminAcc, K_DATA, [['d', 'nv-hide:' + offerId], ['t', 'nv-hide1']], JSON.stringify({ offer: offerId }));
 export async function fetchHidden(adminPk) {

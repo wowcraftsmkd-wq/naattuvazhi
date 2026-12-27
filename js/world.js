@@ -658,7 +658,7 @@ float inR(vec2 p, vec4 r){ return step(r.x,p.x)*step(p.x,r.y)*step(r.z,p.y)*step
   const pickBoard = (f, x, z, w) => { const v = f.vars[hsh(x, z, 1) % f.vars.length]; const h = [1.1, 1.35, 1.6, 1.25][hsh(x, z, 2) % 4]; return { b: { key: v.key, tex: v.tex, h: Math.min(h, w * 0.4) }, v }; };
   const awnings = [];
   const addAwning = (f, x, z, w, d, rot) => { if (hsh(x, z, 3) % 10 >= (FOODY.has(f.en) ? 8 : 3)) return; const fw = [Math.sin(rot), Math.cos(rot)]; awnings.push([x + fw[0] * (d / 2 + 0.75), z + fw[1] * (d / 2 + 0.75), w * 0.92, rot, AWN[hsh(x, z, 4) % AWN.length]]); };
-  let fillIdx = 0; const laneWalls = [];
+  let fillIdx = 0; const laneWalls = []; W.vplots = [];
   for (const r of W.roads) {
     if (r.bare) continue; // the road in to a tourist place: no shops along it
     for (const s of r.segs) {
@@ -667,7 +667,12 @@ float inR(vec2 p, vec4 r){ return step(r.x,p.x)*step(p.x,r.y)*step(r.z,p.y)*step
         const main = !!r.main; const w = main ? 6 + R() * 7 : 7 + R() * 5; const d = main ? 9 + R() * 5 : 8 + R() * 3;
         if (r.lane) { // houses set back behind laterite compound walls, a gate opening in each wall
           for (const side of [-1, 1]) {
-            if (R() < 0.3) continue;
+            if (R() < 0.3) { // an empty yard on the lane: a free plot where a player can build their own house (no random draw, so the town stays the same)
+              const nx = -s.dz * side, nz = s.dx * side, pw = 10, pd = 10, off = r.hw + 5 + pd / 2;
+              const x = s.ax + s.dx * (t + w / 2) + nx * off, z = s.az + s.dz * (t + w / 2) + nz * off, rot = Math.atan2(-nx, -nz);
+              if (W.vplots.length < 160 && !(W.roadDist(x, z, r).d < pd / 2 + 4 || W.roadDist(x, z).d < pd / 2 + 2.5 || W.inRiver(x, z, 12) || overlaps(x, z, 6.2) || W.vplots.some(q => Math.hypot(q.x - x, q.z - z) < 13))) {
+                W.vplots.push({ x, z, w: pw, d: pd, rot, gx: s.ax + s.dx * (t + w / 2) + nx * (r.hw + 1.4), gz: s.az + s.dz * (t + w / 2) + nz * (r.hw + 1.4) }); occ.push([x, z, 6.4]); }
+              continue; }
             const nx = -s.dz * side, nz = s.dx * side; const hw2 = 6 + R() * 3, hd2 = 7 + R() * 2; const off = r.hw + 5 + hd2 / 2;
             const x = s.ax + s.dx * (t + w / 2) + nx * off, z = s.az + s.dz * (t + w / 2) + nz * off; const rot = Math.atan2(-nx, -nz);
             if (W.roadDist(x, z, r).d < hd2 / 2 + 4 || W.roadDist(x, z).d < hd2 / 2 + 2.5 || W.inRiver(x, z, 12) || overlaps(x, z, Math.max(hw2, hd2) / 2)) continue;

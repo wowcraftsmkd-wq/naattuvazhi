@@ -3,6 +3,7 @@ import { TOWNS, townById, fixHome } from './towns.js';
 import { DISTRICTS, KTOWNS, TALUKS } from './kerala.js';
 import { openKeralaMap, closeKeralaMap, keralaMapOpen } from './keralamap.js';
 import { openRealMap, closeRealMap, realMapOpen } from './realmap.js';
+import { initVeedu } from './veedu.js';
 import { buildWorld, makeVehicle, VEHICLES, STEER, makeBus, boardTexture } from './world.js';
 import { SKIN, TOPS, BOTTOMS, FEET, HAIR, HAIR_W, AGES, AGES_W, topsFor, botsFor, fitsLook, normLook, lookKey, decodeLook, faceTexture, makeCharacter, addOutline, loadRig, rigReady, setCharEye, animateCharacter, setGear, holdFood, showHead } from './character.js';
 import { buildRoom } from './interior.js';
@@ -56,6 +57,7 @@ const LIVE_URL = 'https://wowcraftsmkd-wq.github.io/naattuvazhi/';
 const PREVIEW = !!window.claude || !/github\.io$/.test(location.hostname) && /claude/.test(location.hostname);
 const GAME_URL = PREVIEW ? LIVE_URL : location.origin + location.pathname.replace(/index\.html$/, '');
 
+function confetti() { const box = document.createElement('div'); box.className = 'confetti'; const C = ['#ffd54a', '#e63946', '#2a9d8f', '#3a86ff', '#ff8fab', '#8ac926', '#ffffff']; for (let i = 0; i < 90; i++) { const s = document.createElement('i'); s.style.left = Math.random() * 100 + '%'; s.style.background = C[i % C.length]; s.style.animationDelay = (Math.random() * 0.8) + 's'; s.style.animationDuration = (2.2 + Math.random() * 1.6) + 's'; s.style.transform = `rotate(${Math.random() * 360}deg)`; box.appendChild(s); } document.body.appendChild(box); setTimeout(() => box.remove(), 4500); }
 function toast(msg) { const d = document.createElement('div'); d.textContent = msg; $('toast').appendChild(d); setTimeout(() => d.remove(), 2700); }
 
 const ORIGIN = { lat: 10.9925, lon: 76.4590 };
@@ -228,7 +230,7 @@ const npcs = [];
 const input = { x: 0, y: 0, run: false, keys: new Set(), gas: 0, brake: 0, sl: 0, sr: 0, tilt: 0 };
 const cam = { yaw: 0, pitch: 0.34, dist: 8.5, lastDrag: 0, first: false };
 let Work = null, People = null, Street = null, Life = null;
-let net = null, ratings = { shops: {}, mine: {} }; let Rides = null;
+let net = null, ratings = { shops: {}, mine: {} }; let Rides = null; let Veedu = null, orbitUntil = 0, panelCloseCb = null;
 let started = false;
 
 // Shops whose spot the Creator Kerala team pinned by GPS, owner names they verified, owner-added shops,
@@ -370,6 +372,11 @@ async function startGame(townId) {
     unseatMe(x, z, yaw) { me.rideSeat = null; me.pos.set(x, 0, z); collide(me.pos, 0.4); me.yaw = yaw; rebuildMyChar(); me.char.position.copy(me.pos); cam.yaw = yaw + Math.PI; },
     sitPose: ch => animateCharacter(ch, 0, 0, true) });
   Rides.place(town); window.__nv.rides = Rides;
+  try { Veedu = initVeedu({ scene, W, town, Net, acc: ACC, adminPk: ADMIN_PK, esc, toast, openPanel, closePanel, sfx, gameUrl: GAME_URL, profile: () => profile, homeTown: () => homeId(), townMl: id => homeName(id) || id,
+    me: () => me.pos, landAt: (x, z, n) => landAt(x, z, n), goTown: (id, extra) => fade('🏠 …', 700, () => { location.href = location.pathname + '?town=' + id + '&go=1' + (extra || ''); }),
+    onPanelClose: f => { panelCloseCb = f; }, confetti, orbit: (x, z, ms) => { orbitUntil = performance.now() + ms; const dx = x - me.pos.x, dz = z - me.pos.z; if (Math.hypot(dx, dz) > 0.5) me.yaw = Math.atan2(dx, dz); },
+    snapAt: (px, py, pz, tx, ty, tz) => { const P = camera.position.clone(), Q = camera.quaternion.clone(); camera.position.set(px, py, pz); camera.lookAt(tx, ty, tz); renderer.render(scene, camera); let u = null; try { u = renderer.domElement.toDataURL('image/jpeg', 0.9); } catch { } camera.position.copy(P); camera.quaternion.copy(Q); return u; },
+    onChange: () => { $('bVeedu')?.classList.toggle('has', !!Veedu?.mine()); } }); window.__nv.veedu = Veedu; $('bVeedu')?.classList.toggle('has', !!Veedu.mine()); const vq = new URLSearchParams(location.search).get('veedu'); if (vq) { let tries = 0; const go = () => { if (/^[0-9a-f]{16}$/.test(vq) && Veedu.goTo(vq)) return; if (++tries < 12 && /^[0-9a-f]{16}$/.test(vq)) { setTimeout(go, 1500); return; } if (!Veedu.mine()) Veedu.panel(); }; setTimeout(go, 1800); } } catch (e) { console.warn('veedu', e); }
   for (const [id, k] of [['bUp', 'up'], ['bDown', 'down']]) { const b = $(id); if (!b) continue; const on = v => e => { e.preventDefault(); input[k] = v; b.classList.toggle('on', v); }; b.onpointerdown = on(true); b.onpointerup = b.onpointercancel = b.onpointerleave = on(false); }
   Street = initStreet({ THREE, scene, W, makeCharacter, normLook, npcLook, animateCharacter, setGear, low: GFX === 'low', night: () => W.uNight.value > 0.55, rain: () => raining, at: () => myXZ(), share: () => dayPlan(raining).small, sfx }); window.__nv.street = Street;
   try { Life = initTownLife({ THREE, scene, W, town, camera, makeCharacter, normLook, animateCharacter, holdFood, addOutline, setGear, makeVehicle, npcs, night: () => W.uNight.value > 0.55, rain: () => raining, at: () => myXZ(), busy: () => busyOverlay() || !$('panel').classList.contains('hidden') }); window.__nv.life = Life; } catch (e) { console.warn('town life', e); }
@@ -666,7 +673,7 @@ function setupInput() {
   $('bMore').onclick = (e) => { e.stopPropagation(); document.body.classList.toggle('drawer'); };
   $('drawer').addEventListener('click', () => document.body.classList.remove('drawer'), true);
   $('c').addEventListener('pointerdown', () => { document.body.classList.remove('drawer'); if (!$('chatBar').classList.contains('hidden') && !$('chatInput').value.trim()) closeChat(); });
-  $('hAvatar').onclick = e => { e.stopPropagation(); photoPanel(); }; $('hGoal').onclick = () => Work?.panel(); $('hOnline').onclick = () => People?.panel(); $('hKerala').onclick = () => People?.districtPanel(); $('bPeople').onclick = () => People?.panel(); $('bPaint').onclick = () => playArena('paintball'); $('bHen').onclick = openHen; $('bPaint').classList.toggle('hidden', pbOff()); $('meterX').onclick = () => Work?.stop(); $('bSky').onclick = () => enterSky(); $('bGo').onclick = () => goPanel(); $('bRain').onclick = rainPanel; $('bEvent').onclick = eventPanel; $('bOffer').onclick = () => offerPanel(); $('bMission').onclick = missionPanel; $('bJob').onclick = jobPanel;
+  $('hAvatar').onclick = e => { e.stopPropagation(); photoPanel(); }; $('hGoal').onclick = () => Work?.panel(); $('hOnline').onclick = () => People?.panel(); $('hKerala').onclick = () => People?.districtPanel(); $('bPeople').onclick = () => People?.panel(); $('bPaint').onclick = () => playArena('paintball'); $('bHen').onclick = openHen; if ($('bVeedu')) $('bVeedu').onclick = () => Veedu?.panel(); $('bPaint').classList.toggle('hidden', pbOff()); $('meterX').onclick = () => Work?.stop(); $('bSky').onclick = () => enterSky(); $('bGo').onclick = () => goPanel(); $('bRain').onclick = rainPanel; $('bEvent').onclick = eventPanel; $('bOffer').onclick = () => offerPanel(); $('bMission').onclick = missionPanel; $('bJob').onclick = jobPanel;
   $('bEat').onclick = eatBite; $('bAddShop').onclick = () => myShopHere();
   $('autoX').onclick = () => stopAuto();
   $('wpX').onclick = () => { stopAuto(); if (me.job) { endJob(); toast('ജോലി നിർത്തി'); } else clearWaypoint(); };
@@ -786,8 +793,8 @@ function setupHud() {
   $('quick').innerHTML = ''; q.forEach(t => { const b = document.createElement('button'); b.textContent = t; b.onclick = () => { $('chatInput').value = t; sendChat(); }; $('quick').appendChild(b); });
   drawMinimapBase();
 }
-function openPanel(html) { $('panelBody').innerHTML = html; $('panel').classList.remove('hidden'); }
-function closePanel() { $('panel').classList.add('hidden'); if (myShopPin?.visible && myShopSaved()?.status !== 'pending') myShopPin.visible = false; }
+function openPanel(html) { if (panelCloseCb) { const f = panelCloseCb; panelCloseCb = null; try { f(); } catch { } } $('panelBody').innerHTML = html; $('panel').classList.remove('hidden'); }
+function closePanel() { $('panel').classList.add('hidden'); if (panelCloseCb) { const f = panelCloseCb; panelCloseCb = null; try { f(); } catch { } } if (myShopPin?.visible && myShopSaved()?.status !== 'pending') myShopPin.visible = false; }
 // close the top-most thing that is open; false when nothing was open
 function backLayer() {
   if (!$('panel').classList.contains('hidden')) { closePanel(); return true; }
@@ -1999,7 +2006,7 @@ function menuPanel() {
   <h3>ബാഗ്</h3><div class="muted">${bag.length ? bag.map(([k, n]) => esc(k) + ' ×' + n).join(' • ') : 'ഒന്നുമില്ല. കടകളിൽ കയറി വാങ്ങൂ.'}</div>
   <h3>അക്കൗണ്ട് കോഡ്</h3><div class="muted small">പുതിയ ഫോണിലേക്ക് മാറുമ്പോൾ ഈ കോഡ് വേണം. ആർക്കും കൊടുക്കരുത്.</div><div class="list"><button id="mCode"><span>കോഡ് കോപ്പി ചെയ്യാം</span><b>🔑</b></button></div>
   <h3>സഹായം</h3><div class="muted small">നടക്കാൻ: ഇടത് വട്ടം / WASD • ക്യാമറ: സ്ക്രീൻ വലിക്കൂ • സൂം ഔട്ട് ചെയ്താൽ എല്ലാവരെയും കാണാം • 🚗 വണ്ടി (E) • വണ്ടിയിൽ: സ്റ്റിയറിംഗ് വിരൽ കൊണ്ട് തിരിക്കൂ, വലത് പെഡൽ ഓടാൻ • 👁 ഡ്രൈവർ കാഴ്ച (C) • 📯 ഹോൺ (H) • 🎤 സംസാരിക്കാൻ അമർത്തിപ്പിടിക്കൂ (V) • 💬 ചാറ്റ് (T) • 🏁 റേസ് (R) • 🗺️ മാപ്പ് (M)</div>
-  <h3>🌐 ഭാഷ / Language</h3><div class="langSw" data-notr><button data-lang="ml" class="${LANG === 'ml' ? 'on' : ''}">മലയാളം</button><button data-lang="en" class="${LANG === 'en' ? 'on' : ''}">English</button></div>
+  <h3>🌐 ഭാഷ / Language</h3><div class="langSw" data-notr><button data-lang="ml" class="${LANG === 'ml' ? 'on' : ''}">മലയാളം</button><button data-lang="mg" class="${LANG === 'mg' ? 'on' : ''}">Manglish</button><button data-lang="en" class="${LANG === 'en' ? 'on' : ''}">English</button></div>
   <div class="list" style="margin-top:12px"><button id="mHome"><span>ഹോം സ്ക്രീനിലേക്ക്</span><b>🏠</b></button></div>`);
   $('mLook').onclick = () => { location.href = location.pathname; };
   $('mPhoto').onclick = photoPanel; $('mSevens').onclick = () => openSevensPanel();
@@ -2347,7 +2354,7 @@ function drawMinimap() {
 const tmpV = new THREE.Vector3(); let slowT = 0;
 function frame() {
   const dt = Math.min(0.05, clock.getDelta()); const t = performance.now() / 1000;
-  updateTraffic(dt); updatePushed(dt); updateFx(dt);
+  updateTraffic(dt); updatePushed(dt); updateFx(dt); Veedu?.tick(dt, me.pos); if (orbitUntil > performance.now()) cam.yaw += dt * 1.1;
   const inp = readInput(); const panelOpen = !$('panel').classList.contains('hidden') || document.activeElement === $('chatInput') || sky.on || realMapOpen() || busyOverlay();
   const ix = panelOpen ? 0 : inp.x, iy = panelOpen ? 0 : inp.y;
   if (Rides?.active()) { // flying the helicopter or taking the thoni down the river
@@ -2610,8 +2617,9 @@ function updatePrompt() {
     const sp = W.sport || {}; const at = (sp.atms || []).some(a => Math.hypot(a.x - me.pos.x, a.z - me.pos.z) < 3.2);
     const cl = sp.club && Math.hypot(sp.club.x - me.pos.x, sp.club.z - me.pos.z) < 6.5;
     const gr = sp.ground && inGround(me.pos, 6); const vb = sp.vote && Math.hypot(me.pos.x - sp.vote.x, me.pos.z - sp.vote.z) < 6;
-    const wkp = Work?.prompt(); const rdp = Rides?.prompt();
+    const wkp = Work?.prompt(); const rdp = Rides?.prompt(); const vdp = Veedu?.prompt(me.pos);
     if (wkp) show = wkp;
+    else if (vdp) show = vdp;
     else if (rdp) show = rdp;
     else if (at) show = ['🏧 ATM', useATM];
     else if (cl) show = ['🎯 ക്യാരംസ്', () => playArena('carrom')];
