@@ -465,6 +465,7 @@ body.inHen #hud, body.inHen #tags, body.inHen #chatBar, body.inHen #joyZone { vi
 #henHud .hMic s { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #6cc24a, #f2c230 60%, #e63946); }
 #henWrap.touch .hMic { opacity: .35; }
 #henTime { font: 700 34px/1 system-ui, sans-serif; color: #fff; text-shadow: 0 2px 6px rgba(0,0,0,.45); }
+#henVoice { pointer-events: auto; width: 40px; height: 40px; border-radius: 50%; border: 0; background: rgba(0,0,0,.4); color: #fff; font-size: 18px; margin-right: 6px; }
 #henX { pointer-events: auto; width: 40px; height: 40px; border-radius: 50%; border: 0; background: rgba(0,0,0,.4); color: #fff; font-size: 18px; }
 #henSub { position: absolute; top: calc(56px + env(safe-area-inset-top)); left: 0; right: 0; text-align: center; color: #fff; font-weight: 600; text-shadow: 0 1px 4px rgba(0,0,0,.5); pointer-events: none; }
 #henTouch { position: absolute; left: 0; right: 0; bottom: calc(18px + env(safe-area-inset-bottom)); display: flex; justify-content: space-between; padding: 0 14px; gap: 12px; }

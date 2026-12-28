@@ -53,6 +53,20 @@ let AC = null;
 const ac = () => { if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch { } } if (AC?.state === 'suspended') AC.resume(); return AC; };
 function beep(f, d, v = 0.05, type = 'triangle', f2) { const a = ac(); if (!a) return; const t = a.currentTime, o = a.createOscillator(), g = a.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d); o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + d + 0.02); }
 
+// ---------- the voice: Vishnu reads the game's lines out (level names, how you fell, the win, the crow) ----------
+// small clips, fetched once and played through the same audio as the beeps. While a clip plays the mic is not read,
+// so the voice never moves the hen; lines are only spoken when the mic is not deciding a jump.
+const VOICE = {}; let voiceOn = localStorage.getItem('nv_hen_voice') !== '0', micQuietUntil = 0;
+const VOICE_FILES = ['l1', 'l2', 'l3', 'go', 'water', 'thorn', 'crab', 'crow', 'coconut', 'win', 'rec', 'tired', 'kokko'];
+function loadVoice() { const a = ac(); if (!a) return; for (const n of VOICE_FILES) if (!VOICE[n]) VOICE[n] = fetch('sounds/hen/' + n + '.mp3').then(r => r.ok ? r.arrayBuffer() : Promise.reject(r.status)).then(b => new Promise((res, rej) => a.decodeAudioData(b, res, rej))).catch(() => null); }
+async function say(n, maxWait = 1200) {
+  if (!voiceOn || !VOICE[n]) return 0; const a = ac(); if (!a) return 0;
+  const buf = await Promise.race([VOICE[n], new Promise(r => setTimeout(() => r(null), maxWait))]); if (!buf) return 0;
+  const src = a.createBufferSource(), g = a.createGain(); g.gain.value = 0.95; src.buffer = buf; src.connect(g); g.connect(a.destination); src.start();
+  micQuietUntil = performance.now() + buf.duration * 1000 + 250; return buf.duration;
+}
+const sayWait = async (n, maxWait) => { const d = await say(n, maxWait); if (d) await new Promise(r => setTimeout(r, d * 1000 + 120)); return d; };
+
 // ---------- the rooster (drawn in world units: about 9 tall, feet at 0,0) ----------
 function drawHen(g, x, y, s, st) {
   g.save(); g.translate(x, y); g.scale(s, s); if (st.dead) g.rotate(st.spin || 0);
@@ -108,7 +122,7 @@ export function openVoiceHen(C) {
   if ($('henWrap')) return;
   const W = document.createElement('div'); W.id = 'henWrap';
   W.innerHTML = `<video id="henVid" playsinline muted autoplay></video><canvas id="henCv"></canvas>
-    <div id="henHud"><div class="hMic"><i>🎤</i><b><s id="henLv"></s></b></div><div id="henTime">0.00</div><button id="henX" aria-label="close">✕</button></div>
+    <div id="henHud"><div class="hMic"><i>🎤</i><b><s id="henLv"></s></b></div><div id="henTime">0.00</div><button id="henVoice" aria-label="voice">${voiceOn ? '🔊' : '🔇'}</button><button id="henX" aria-label="close">✕</button></div>
     <div id="henSub"></div><div id="henProg"><i>🐔</i><b>🏠</b></div>
     <div id="henTouch" class="hidden"><button id="henWalk">👣 ${tr('നടക്കൂ (അമർത്തിപ്പിടിക്കൂ)')}</button><button id="henJump">⬆️ ${tr('ചാടൂ')}</button></div>
     <div id="henCard"></div>`;
@@ -137,6 +151,7 @@ export function openVoiceHen(C) {
   function stopMic() { try { stream?.getTracks().forEach(t => t.stop()); } catch { } stream = null; an = null; micOk = false; vid.srcObject = null; W.classList.remove('selfie'); }
   function readMic(dt) {
     if (touchMode) { raw = touchJump > 0 ? 0.85 : touchWalk ? 0.3 : 0; touchJump = Math.max(0, touchJump - dt); }
+    else if (an && performance.now() < micQuietUntil) { raw = 0; }
     else if (an) { an.getFloatTimeDomainData(buf); let s = 0; for (let i = 0; i < buf.length; i++) s += buf[i] * buf[i]; const rms = Math.sqrt(s / buf.length);
       if (calib) { calib.push(rms); if (calib.length > 40) { calib.sort((a, b) => a - b); floor = Math.max(0.006, calib[Math.floor(calib.length * 0.6)] * 1.4); calib = null; } }
       raw = clamp((rms - floor) / 0.085, 0, 1); } // tuned so a raised voice is enough to jump; soft talk stays a walk
@@ -397,13 +412,16 @@ export function openVoiceHen(C) {
     $('henCard').querySelectorAll('[data-l]').forEach(b => b.onclick = () => go(+b.dataset.l, false));
     $('henTouchBtn').onclick = () => go(Math.min(unlocked, 3), true);
   }
+  let goSeq = 0;
   async function go(n, touch) {
     ac(); touchMode = !!touch; reset(n);
     if (!touchMode) { card(`<p>🎤 ${tr('മൈക്ക് തുറക്കുന്നു…')}</p>`); const ok = await startMic(); if (!ok) { touchMode = true; C.toast?.(tr('🎤 മൈക്ക് കിട്ടിയില്ല. ടച്ച് കൊണ്ട് കളിക്കാം')); } }
     $('henTouch').classList.toggle('hidden', !touchMode); W.classList.toggle('touch', touchMode);
-    calib = touchMode ? null : []; st = 'ready'; let n3 = 3;
+    loadVoice(); calib = null; st = 'ready'; card(`<div class="hCount">🐔</div><p>${tr('ലെവൽ')} ${n} • ${tr(LEVELS[n - 1].ml)}</p>`); const myGo = goSeq = (goSeq || 0) + 1;
+    await sayWait('l' + n, 1500); if (myGo !== goSeq || st !== 'ready') return; // the level's name, said out loud before the mic is set
+    calib = touchMode ? null : []; let n3 = 3;
     card(`<div class="hCount">${n3}</div><p>${touchMode ? tr('👣 അമർത്തിപ്പിടിച്ചാൽ നടക്കും • ⬆️ ചാടൂ') : tr('ഒന്ന് മിണ്ടാതിരിക്കൂ… മൈക്ക് ശരിയാക്കുന്നു')}</p>`);
-    const tick = () => { n3--; if (st !== 'ready') return; if (n3 > 0) { const c = $('henCard').querySelector('.hCount'); if (c) c.textContent = n3; beep(520, 0.1, 0.04); setTimeout(tick, 800); } else { card(''); st = 'play'; tNow = 0; beep(880, 0.2, 0.05); recStart(); $('henSub').textContent = tr(LEVELS[n - 1].ml); } };
+    const tick = () => { n3--; if (st !== 'ready') return; if (n3 > 0) { const c = $('henCard').querySelector('.hCount'); if (c) c.textContent = n3; beep(520, 0.1, 0.04); setTimeout(tick, 800); } else { card(''); st = 'play'; tNow = 0; beep(880, 0.2, 0.05); if (touchMode) say('go'); recStart(); $('henSub').textContent = tr(LEVELS[n - 1].ml); } };
     setTimeout(tick, 800);
   }
   // a hoarse throat after a lot of crowing: suggest a chukku kaapi break, or carry on by touch
@@ -412,13 +430,14 @@ export function openVoiceHen(C) {
   const wireExtra = () => { if ($('henTea')) $('henTea').onclick = () => { loudSec = 0; go(lvl, true); }; if ($('henSave')) $('henSave').onclick = shareRec; };
   async function endCard(won) {
     st = 'over'; const lv = LEVELS[lvl - 1]; const ms = Math.round(tNow * 1000); await recStop();
-    if (!won) { card(`<div class="hFail">✖</div><h3>${tr({ water: 'തോട്ടിൽ വീണു! 💦', thorn: 'കൈതമുള്ള് കൊണ്ടു! 🌵', crab: 'ഞണ്ട് ഇറുക്കി! 🦀', crow: 'കാക്ക കൊത്തി! 🐦‍⬛', coconut: 'തേങ്ങ തലയിൽ വീണു! 🥥' }[hen.why] || 'പോയി!')}</h3><p class="muted">${tr('ലെവൽ')} ${lvl} • ${tr(lv.ml)} • ${(hen.x / L.finish * 100).toFixed(0)}%</p><div class="hRow"><button id="henRe">🔁 ${tr('വീണ്ടും')}</button>${recRow()}<button id="henMenu" class="ghost">${tr('ലെവലുകൾ')}</button></div>${tired()}`);
+    if (!won) { say({ water: 'water', thorn: 'thorn', crab: 'crab', crow: 'crow', coconut: 'coconut' }[hen.why] || 'water'); if (!touchMode && loudSec > 75) setTimeout(() => say('tired'), 2300); card(`<div class="hFail">✖</div><h3>${tr({ water: 'തോട്ടിൽ വീണു! 💦', thorn: 'കൈതമുള്ള് കൊണ്ടു! 🌵', crab: 'ഞണ്ട് ഇറുക്കി! 🦀', crow: 'കാക്ക കൊത്തി! 🐦‍⬛', coconut: 'തേങ്ങ തലയിൽ വീണു! 🥥' }[hen.why] || 'പോയി!')}</h3><p class="muted">${tr('ലെവൽ')} ${lvl} • ${tr(lv.ml)} • ${(hen.x / L.finish * 100).toFixed(0)}%</p><div class="hRow"><button id="henRe">🔁 ${tr('വീണ്ടും')}</button>${recRow()}<button id="henMenu" class="ghost">${tr('ലെവലുകൾ')}</button></div>${tired()}`);
       $('henRe').onclick = () => go(lvl, touchMode); $('henMenu').onclick = menu; wireExtra(); return; }
     const first = !best[lvl]; const isRec = !best[lvl] || ms < best[lvl]; if (isRec) { best[lvl] = ms; saveBestLocal(); }
     const today = new Date().toISOString().slice(0, 10); const pd = JSON.parse(localStorage.getItem('nv_hen_day') || '{}'); if (pd.d !== today) { pd.d = today; pd.n = 0; } pd.n++; localStorage.setItem('nv_hen_day', JSON.stringify(pd));
     let coins = Math.round((lv.coins + grains * 3) * (pd.n <= 6 ? 1 : 0.25) * (touchMode ? 0.6 : 1)); if (first) coins += 50; C.onCoins?.(coins);
     if (lvl >= unlocked && lvl < 3) { unlocked = lvl + 1; localStorage.setItem('nv_hen_unl', unlocked); }
     beep(784, 0.15, 0.05); setTimeout(() => beep(988, 0.15, 0.05), 150); setTimeout(() => beep(1318, 0.3, 0.05), 300);
+    (async () => { await new Promise(r => setTimeout(r, 420)); await sayWait('win'); if (isRec && st === 'over') await sayWait('rec'); if (!touchMode && loudSec > 75 && st === 'over') say('tired'); })();
     card(`${isRec ? `<div class="hRec">🎉 ${tr('പുതിയ റെക്കോർഡ്!')}</div>` : ''}<h2>🏁 ${fmt(ms)} ${tr('സെക്കൻഡ്')}</h2><p>${tr('ലെവൽ')} ${lvl} • ${tr(lv.ml)}${isRec ? '' : ' • ' + tr('മികച്ചത്') + ' ' + fmt(best[lvl])}</p>
       <p>🌾 ${grains} ${tr('നെന്മണി')} • <b>+${coins} ${tr('കോയിൻ')}</b>${touchMode ? ' <small class="muted">(' + tr('ടച്ച്') + ')</small>' : ''}</p>
       <div class="hRow">${lvl < 3 ? `<button id="henNext">➜ ${tr('അടുത്ത ലെവൽ')}</button>` : `<button id="henRe">🔁 ${tr('വീണ്ടും')}</button>`}${recRow()}</div><button id="henMenu" class="ghost">${tr('ലെവലുകൾ')}</button>${tired()}`); wireExtra();
@@ -426,7 +445,7 @@ export function openVoiceHen(C) {
   }
   function win() { if (st !== 'play') return; st = 'won'; hen.vx = 0; hen.open = true; crow(); burst('conf', hen.x + 6, hen.y - 8, 70, { vy: -42, sy: 30, sx: 46, gr: 1, life: 2.2, c: ['#ffd23f', '#e63946', '#3bb273', '#4d9de0', '#ff8c42', '#ffffff'] }); setTimeout(() => endCard(true), 1100); }
   // a little synthesized "kokkarakko" for the finish (the mic is not listening any more by then)
-  function crow() { const a = ac(); if (!a) return; [[0, 520, 700, 0.14], [0.16, 700, 760, 0.12], [0.3, 760, 980, 0.18], [0.5, 980, 620, 0.45]].forEach(([d, f1, f2, len]) => setTimeout(() => beep(f1, len, 0.05, 'sawtooth', f2), d * 1000)); }
+  function crow() { const a = ac(); if (!a) return; if (voiceOn && VOICE.kokko) { say('kokko'); return; } [[0, 520, 700, 0.14], [0.16, 700, 760, 0.12], [0.3, 760, 980, 0.18], [0.5, 980, 620, 0.45]].forEach(([d, f1, f2, len]) => setTimeout(() => beep(f1, len, 0.05, 'sawtooth', f2), d * 1000)); }
   // ---------- touch play (no mic) ----------
   const wb = $('henWalk'), jb = $('henJump');
   const on = (el, ev, f) => el.addEventListener(ev, e => { e.preventDefault(); f(); }, { passive: false });
@@ -439,6 +458,7 @@ export function openVoiceHen(C) {
 
   function close() { cancelAnimationFrame(raf); try { rec?.stop(); } catch { } stopMic(); removeEventListener('resize', fit); removeEventListener('keydown', key); removeEventListener('keyup', key); document.removeEventListener('visibilitychange', vis); W.remove(); document.body.classList.remove('inHen'); C.sound?.(true); C.onClose?.(); }
   $('henX').onclick = close;
+  $('henVoice').onclick = () => { voiceOn = !voiceOn; localStorage.setItem('nv_hen_voice', voiceOn ? '1' : '0'); $('henVoice').textContent = voiceOn ? '🔊' : '🔇'; if (voiceOn) { loadVoice(); say('kokko'); } C.toast?.(voiceOn ? tr('🔊 ശബ്ദം ഓൺ') : tr('🔇 ശബ്ദം ഓഫ്')); };
   menu(); raf = requestAnimationFrame(loop);
   openVoiceHen.debug = { setLevel: v => { touchMode = true; raw = v; level = v; }, step: (dt, v) => { if (v != null) { raw = v; level = v; touchMode = false; an = null; } st = 'play'; step(dt); }, state: () => ({ st, lvl, hen, t: tNow, grains, L }), go, menu, draw, endCard, close, win: () => win() };
 }
