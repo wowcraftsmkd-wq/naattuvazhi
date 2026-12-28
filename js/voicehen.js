@@ -415,9 +415,7 @@ export function openVoiceHen(C) {
       <label class="hSel"><input type="checkbox" id="henSelfie" ${selfie ? 'checked' : ''}> 📷 ${tr('സെൽഫി ക്യാമറ പിന്നിൽ (റീൽസിന്)')}</label>
       ${canRec() ? `<label class="hSel"><input type="checkbox" id="henRecOn" ${recOn ? 'checked' : ''}> 🔴 ${tr('കളി വീഡിയോ ആയി റെക്കോർഡ് ചെയ്യാം')}</label>` : ''}
       <p class="muted small">${tr('മൈക്ക് ചോദിക്കും: അനുവദിക്കൂ. ശബ്ദം ഫോണിൽ മാത്രം, എവിടേക്കും അയക്കില്ല.')}</p>
-      <div class="hRow"><button id="henTouchBtn" class="ghost">🖐️ ${tr('മൈക്ക് ഇല്ലാതെ കളിക്കാം')}</button></div>
-      <button id="henKids" class="hKids">🧒 ${tr('കുട്ടികൾക്ക്: പേര് പറഞ്ഞാൽ കോഴി ചാടും')}<small>${tr('പഴങ്ങൾ • മൃഗങ്ങൾ • വണ്ടികൾ • അ ആ ഇ • A B C')}</small></button>`);
-    $('henKids').onclick = learnMenu;
+      <div class="hRow"><button id="henTouchBtn" class="ghost">🖐️ ${tr('മൈക്ക് ഇല്ലാതെ കളിക്കാം')}</button></div>`); // the kids learning games now live in Kids Kalari (/kids/), not here
     $('henSelfie').onchange = e => { selfie = e.target.checked; localStorage.setItem('nv_hen_selfie', selfie ? '1' : '0'); stopMic(); };
     if ($('henRecOn')) $('henRecOn').onchange = e => { recOn = e.target.checked; localStorage.setItem('nv_hen_rec', recOn ? '1' : '0'); };
     $('henCard').querySelectorAll('[data-l]').forEach(b => b.onclick = () => go(+b.dataset.l, false));
