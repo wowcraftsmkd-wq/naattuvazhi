@@ -115,6 +115,27 @@ export const PACKS = [
     ['Y', 'Yo-yo', '🪀', 'y why wai yoyo'], ['Z', 'Zebra', '🦓', 'z zed zee said zet'],
   ].map(([L, w, p, h]) => ({ k: 'en_' + L, ml: w, pic: p, en: [w, L], a: [w, ...h.split(' ')], L, enOnly: true })) },
 ];
+// ---------- build the word: the letters come jumbled, the child puts each in its box ----------
+// Malayalam words are split by aksharam (a letter with its vowel sign, a conjunct kept whole), never into glyph pieces
+const VSIGN = /[\u0d3e-\u0d4c\u0d57\u0d02\u0d03\u200c\u200d]/, VIRAMA = '\u0d4d', CONS = /[\u0d15-\u0d39]/;
+export function akshara(w) {
+  const ch = [...w.normalize('NFC')], out = []; let cur = '';
+  for (let i = 0; i < ch.length; i++) { const c = ch[i];
+    if (!cur) { cur = c; continue; }
+    if (VSIGN.test(c)) { cur += c; continue; }
+    if (c === VIRAMA) { cur += c; if (CONS.test(ch[i + 1] || '') && i + 1 < ch.length - 0) { cur += ch[++i]; } continue; } // conjunct: ക്ക, ങ്ങ; a word-final virama stays on its letter (പൂവ്)
+    out.push(cur); cur = c; }
+  if (cur) out.push(cur); return out;
+}
+const byK = k => PACKS.flatMap(p => p.items).find(i => i.k === k);
+PACKS.splice(4, 0,
+  { id: 'spell_ml', icon: '🧩', ml: 'വാക്ക് ചേർക്കാം', en: 'Build the word', spell: 'ml', items: ['aana', 'meen', 'kuda', 'mazha', 'chaaya', 'pashu', 'chakka', 'thenga', 'poocha', 'kozhi', 'kappal', 'muyal', 'kaduva', 'tharavu', 'naaranga', 'munthiri', 'theevandi', 'vimanam', 'chappathi', 'oonjal', 'kurangan', 'chembarathi'].map(k => ({ ...byK(k) })) },
+  { id: 'spell_en', icon: '🔤', ml: 'Spell it: CAT', en: 'Spell it: CAT', spell: 'en', items: [
+    ['CAT', '🐈'], ['DOG', '🐕'], ['BUS', '🚌'], ['SUN', '☀️'], ['HEN', '🐔'], ['COW', '🐄'], ['PIG', '🐖'], ['CAR', '🚗'], ['EGG', '🥚'], ['ANT', '🐜'], ['BOX', '📦'], ['CUP', '☕'],
+    ['BALL', '⚽'], ['FISH', '🐟'], ['TREE', '🌳'], ['STAR', '⭐'], ['CAKE', '🍰'], ['BOAT', '⛵'], ['DUCK', '🦆'], ['LION', '🦁'], ['FROG', '🐸'], ['KITE', '🪁'], ['MILK', '🥛'], ['BOOK', '📖'],
+  ].map(([w, p]) => ({ k: 'sp_' + w, ml: w, pic: p, en: [w.toLowerCase()], a: [w.toLowerCase()], enOnly: true })) });
+export const spellParts = (it, lang) => lang === 'en' ? [...it.ml.toUpperCase()] : akshara(it.ml);
+
 // every Malayalam sound file the mode needs (one per name, letters say "അ… അമ്മ")
 export const LEARN_CLIPS = [...new Set(PACKS.flatMap(p => p.items.filter(i => !i.enOnly).map(i => i.k)))];
 export const LEARN_LINES = ['ask', 'ok1', 'ok2', 'ok3', 'again', 'done'];

@@ -622,3 +622,19 @@ body.driving #bVeedu, body.sky #bVeedu, body.inroom #bVeedu, body.inArena #bVeed
 @keyframes hAskIn { from { transform: translate(-50%, 20px) scale(.8); opacity: 0; } to { transform: translateX(-50%); opacity: 1; } }
 @keyframes hPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(47,122,44,.6); } 50% { box-shadow: 0 0 0 10px rgba(47,122,44,0); } }
 #henCard .hLv { grid-template-columns: repeat(3, minmax(0, 1fr)); } #henCard .hLv button span { overflow-wrap: anywhere; font-size: 13px; line-height: 1.2; }
+/* build the word */
+#henAsk .hPic.sm { height: min(17vh, 110px); } #henAsk .hPic.sm .hPicEmo { font-size: min(14vh, 92px); } #henAsk .hPic.sm .hPicSvg svg { width: min(15vh, 100px); height: min(15vh, 100px); }
+#henAsk .hTiles, #henAsk .hSlots { display: flex; justify-content: center; gap: 8px; min-height: var(--tile, 64px); margin: 8px 0; }
+#henAsk .hTile { width: var(--tile, 64px); height: var(--tile, 64px); border: 0; border-radius: 16px; background: linear-gradient(180deg, #ffd166, #f4a52a); color: #3a1d00; font: 800 calc(var(--tile, 64px) * .56)/1 "Anek Malayalam", system-ui, sans-serif; box-shadow: 0 4px 0 #c27a12, 0 6px 12px rgba(0,0,0,.18); touch-action: none; position: relative; z-index: 1; padding: 0; transition: transform .18s ease; }
+#henAsk.long .hTile { font-size: calc(var(--tile, 64px) * .44); }
+#henAsk .hTile.drag { transition: none; z-index: 5; box-shadow: 0 10px 18px rgba(0,0,0,.3); }
+#henAsk .hTile.in { box-shadow: none; background: linear-gradient(180deg, #8fd16a, #4fa83a); color: #fff; width: 100%; height: 100%; }
+#henAsk .hTile.wob { animation: hWob .45s; } @keyframes hWob { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-9px) rotate(-6deg); } 40% { transform: translateX(8px) rotate(5deg); } 60% { transform: translateX(-5px); } 80% { transform: translateX(3px); } }
+#henAsk .hSlot { width: var(--tile, 64px); height: var(--tile, 64px); border-radius: 16px; border: 3px dashed #b7c3cc; background: #f4f7f9; box-sizing: border-box; display: flex; }
+#henAsk .hSlot.over { border-color: #2f7a2c; background: #e6f6df; transform: scale(1.06); }
+#henAsk .hSlot[data-f] { border: 0; }
+#henAsk .glow { animation: hPulse 1s ease-in-out infinite; } #henAsk .hSlot.glow { border-color: #f4a52a; }
+#henAsk .hSlots.win .hTile { animation: hRecPop .5s ease-out; }
+#henAsk .hAskRow button.ghost { background: #eef1f4; color: #13202b; }
+#henCard .hPk button[data-p^="spell"] { background: #c0572b; }
+#henAsk .hTile.ph { visibility: hidden; box-shadow: none; }

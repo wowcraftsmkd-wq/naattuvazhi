@@ -6,7 +6,7 @@
 // No mic, or the mic said no? Hold to walk and tap ചാടൂ to jump.
 // Kids mode (henlearn.js): a picture or a letter waits at each gap; the child says its name and she jumps.
 import { tr } from './i18n.js';
-import { PACKS, pic, matches, makeListener, SR, APPLE, INAPP } from './henlearn.js';
+import { PACKS, pic, matches, makeListener, SR, APPLE, INAPP, spellParts } from './henlearn.js';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -464,7 +464,7 @@ export function openVoiceHen(C) {
   const lstars = JSON.parse(localStorage.getItem('nv_hen_lstars') || '{}');
   const ask$ = $('henAsk'); const showAsk = html => { ask$.innerHTML = html; ask$.classList.toggle('hidden', !html); };
   const listener = makeListener({ onHeard: heard, onState: lstate });
-  const packName = p => p.letters ? p.ml : learnLang === 'en' ? p.en : p.ml;
+  const packName = p => p.letters || p.spell === 'en' ? p.ml : learnLang === 'en' ? p.en : p.ml;
   function buildLearn(n) {
     const plats = [], palms = []; let x = -20; const R = rng(4242 + n); const add = (w, kind = 'bund') => { const p = { x, w, y: 66, kind }; plats.push(p); x += w; return p; };
     add(44); for (let i = 0; i < n - 1; i++) { x += 8; const p = add(24); if (R() < 0.7) palms.push({ x: p.x + 4 + R() * 16, y: 66, h: 24 + R() * 10 }); }
@@ -478,7 +478,7 @@ export function openVoiceHen(C) {
         : tr('കുട്ടി പറയുന്നത് മനസ്സിലാക്കാൻ ബ്രൗസർ ആ ശബ്ദം Google-ലേക്ക് അയക്കും. ഗെയിം ഒന്നും സൂക്ഷിക്കുന്നില്ല, എവിടേക്കും അയക്കുന്നില്ല. വേണ്ടെങ്കിൽ ഇത് ഓഫാക്കി ✓ ഉപയോഗിക്കാം.'));
     card(`<h2>🧒 ${tr('പേര് പറയാം, കോഴി ചാടും')}</h2><p>${tr('ഓരോ തോടിനും മുന്നിൽ ഒരു ചിത്രം വരും. അതിന്റെ പേര് പറഞ്ഞാൽ കോഴി ചാടി കടക്കും.')}</p>
       <div class="hSeg">${[['ml', 'മലയാളം'], ['en', 'English']].map(([k, t]) => `<button data-ll="${k}" class="${learnLang === k ? 'on' : ''}" data-notr>${t}</button>`).join('')}</div>
-      <div class="hPk">${PACKS.map(p => `<button data-p="${p.id}"><b data-notr>${p.icon}</b><span${p.letters ? ' data-notr' : ''}>${esc(packName(p))}</span><small>${lstars[p.id] ? '⭐'.repeat(lstars[p.id]) : p.items.length + ' ' + (p.letters ? tr('അക്ഷരം') : tr('ചിത്രം'))}</small></button>`).join('')}</div>
+      <div class="hPk">${PACKS.map(p => `<button data-p="${p.id}"><b data-notr>${p.icon}</b><span${p.letters || p.spell === 'en' ? ' data-notr' : ''}>${esc(packName(p))}</span><small>${lstars[p.id] ? '⭐'.repeat(lstars[p.id]) : p.spell ? tr('വലിച്ച് ചേർക്കാം') : p.items.length + ' ' + (p.letters ? tr('അക്ഷരം') : tr('ചിത്രം'))}</small></button>`).join('')}</div>
       ${SR ? `<label class="hSel"><input type="checkbox" id="henListen" ${learnListen && canHear ? 'checked' : ''} ${canHear ? '' : 'disabled'}> 🎤 ${tr('കുട്ടി പറയുന്നത് കേട്ട് നോക്കാം')}</label>` : ''}
       <p class="muted small">${note}</p>
       <div class="hRow"><button id="henBack" class="ghost">← ${tr('ലെവലുകൾ')}</button></div>`);
@@ -490,8 +490,10 @@ export function openVoiceHen(C) {
   function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
   function learnGo(pid) {
     const p = PACKS.find(q => q.id === pid); if (!p) return; endLearn(); ac(); loadVoice();
-    const mode = p.letters === 'en' ? 'en' : p.letters === 'ml' ? 'ml' : learnLang;
-    const items = p.letters ? p.items.slice() : shuffle(p.items).slice(0, 8);
+    const mode = p.letters === 'en' || p.spell === 'en' ? 'en' : p.letters === 'ml' || p.spell === 'ml' ? 'ml' : learnLang;
+    let items = p.letters ? p.items.slice() : shuffle(p.items).slice(0, 8);
+    if (p.spell) { const len = it => spellParts(it, p.spell).length, by = n => shuffle(p.items.filter(it => len(it) === n));
+      items = (p.spell === 'en' ? [...by(3).slice(0, 4), ...by(4).slice(0, 4)] : [...by(2).slice(0, 2), ...by(3).slice(0, 4), ...by(4).slice(0, 2)]); } // short words first
     if (mode === 'ml') { for (const it of items) loadClip('L_' + it.k, 'sounds/hen/learn/' + it.k + '.mp3'); for (const n of ['ask', 'ok1', 'ok2', 'ok3', 'again', 'done']) loadClip('L_' + n, 'sounds/hen/learn/' + n + '.mp3'); }
     if (mode === 'en') window.speechSynthesis?.getVoices?.();
     reset(1); L = buildLearn(items.length); hen.ground = L.plats[0]; hen.x = 0; hen.y = 66; cam = -VW * 0.3;
@@ -503,7 +505,7 @@ export function openVoiceHen(C) {
   const recLang = () => LRN.mode === 'en' ? 'en-IN' : (APPLE || mlNo) ? 'en-IN' : 'ml-IN';
   const matchMode = () => LRN.mode === 'en' ? 'en' : recLang() === 'ml-IN' ? 'ml' : 'mlLatin';
   const hearing = () => learnListen && !!SR && !srBad;
-  function listen() { if (!LRN?.asking || LRN.speaking || !hearing()) return; listener.start(recLang()); }
+  function listen() { if (!LRN?.asking || LRN.speaking || LRN.p.spell || !hearing()) return; listener.start(recLang()); }
   function lstate(s, why) {
     const el = $('henHeard');
     if (s === 'listen' && el && LRN?.asking && !LRN.heardAny) { el.textContent = '🎤 ' + tr('പറയൂ…'); el.className = 'hHeard on'; }
@@ -521,11 +523,12 @@ export function openVoiceHen(C) {
   const nameOf = it => LRN.mode === 'en' ? (it.enOnly ? it.ml : it.en[0][0].toUpperCase() + it.en[0].slice(1)) : it.ml;
   async function hearName(again) {
     if (!LRN?.asking) return; const R = LRN, it = R.items[R.i]; R.speaking = true; listener.stop();
-    if (R.mode === 'en') await speakEn(it.enOnly ? `${it.L}. ${it.L} for ${it.ml}` : nameOf(it));
+    if (R.mode === 'en') await speakEn(R.p.spell ? it.ml.toLowerCase() : it.enOnly ? `${it.L}. ${it.L} for ${it.ml}` : nameOf(it));
     else { if (again) await sayWait('L_again', 900, true); await sayWait('L_' + it.k, 1500, true); }
     if (LRN !== R) return; R.speaking = false; await new Promise(r => setTimeout(r, 250)); if (LRN === R) listen();
   }
   function ask() {
+    if (LRN.p.spell) return askSpell();
     LRN.asking = true; LRN.tries = 0; LRN.heardAny = false; const it = LRN.items[LRN.i]; const ml = LRN.mode !== 'en', big = it.L;
     showAsk(`<div class="hQ">${LRN.i + 1} / ${LRN.items.length}</div>
       <div class="hPic">${pic(it.pic)}${big ? `<b class="hLet" data-notr>${esc(it.L)}</b>` : ''}</div>
@@ -534,6 +537,43 @@ export function openVoiceHen(C) {
       <div class="hAskRow"><button id="henHear">🔊 ${tr('കേൾക്കാം')}</button><button id="henSaid" class="${hearing() ? '' : 'pulse'}">✓ ${tr('പറഞ്ഞു')}</button></div>`);
     $('henHear').onclick = () => hearName(false); $('henSaid').onclick = () => correct(true);
     const R = LRN; (async () => { if (R.i === 0 && voiceOn) { R.speaking = true; if (ml) await sayWait('L_ask', 900); else await speakEn(it.enOnly ? 'Say the letter!' : 'What is this? Say it!'); if (LRN !== R) return; R.speaking = false; } listen(); })();
+  }
+  // ---------- build the word: drag (or tap) each letter into its box ----------
+  function askSpell() {
+    const R = LRN, it = R.items[R.i], parts = spellParts(it, R.p.spell); R.asking = true; R.tries = 0; R.hint = 0;
+    let order = shuffle(parts.map((_, i) => i)); for (let k = 0; k < 6 && parts.length > 1 && order.every((v, i) => parts[v] === parts[i]); k++) order = shuffle(order); // never already in order
+    showAsk(`<div class="hQ">${R.i + 1} / ${R.items.length}</div>
+      <div class="hPic sm">${pic(it.pic)}</div>
+      <div class="hTiles" data-notr>${order.map(i => `<button class="hTile" data-c="${esc(parts[i])}">${esc(parts[i])}</button>`).join('')}</div>
+      <div class="hSlots" data-notr>${parts.map((c, i) => `<div class="hSlot" data-i="${i}" data-c="${esc(c)}"></div>`).join('')}</div>
+      <div id="henHeard" class="hHeard">${tr('അക്ഷരങ്ങൾ വലിച്ച് കള്ളിയിൽ വെക്കൂ')}</div>
+      <div class="hAskRow"><button id="henHear">🔊 ${tr('കേൾക്കാം')}</button><button id="henHint" class="ghost">💡 ${tr('സഹായം')}</button></div>`);
+    const box = ask$, slots = [...box.querySelectorAll('.hSlot')], tiles = [...box.querySelectorAll('.hTile')];
+    const fit = () => { const n = parts.length, wmax = box.clientWidth - 28, sz = Math.min(R.p.spell === 'en' ? 64 : 70, Math.floor((wmax - (n - 1) * 8) / n)); box.style.setProperty('--tile', sz + 'px'); box.classList.toggle('long', parts.some(c => c.length > 2)); }; fit();
+        const place = (t, s) => { const ph = document.createElement('span'); ph.className = 'hTile ph'; t.before(ph); s.dataset.f = '1'; t.classList.add('in'); t.style.transform = ''; t.disabled = true; s.appendChild(t); beep(880 + slots.indexOf(s) * 120, 0.09, 0.05); if (navigator.vibrate) navigator.vibrate(15); hintOff();
+      if (slots.every(x => x.dataset.f)) done(); };
+    const wrong = t => { R.tries++; t.style.transform = ''; t.classList.remove('wob'); void t.offsetWidth; t.classList.add('wob'); beep(200, 0.12, 0.04, 'triangle', 150); if (navigator.vibrate) navigator.vibrate([20, 40, 20]); if (R.tries >= 3 && !box.querySelector('.hTile.glow')) hint(false); };
+    function hintOff() { box.querySelectorAll('.glow').forEach(e => e.classList.remove('glow')); }
+    function hint(byButton) { hintOff(); const s = slots.find(x => !x.dataset.f); if (!s) return; const t = tiles.find(x => !x.disabled && x.dataset.c === s.dataset.c); if (!t) return; t.classList.add('glow'); s.classList.add('glow'); if (byButton) R.hint++; }
+    async function done() { if (!R.asking || LRN !== R) return; box.querySelector('.hSlots').classList.add('win'); const el = $('henHeard'); if (el) { el.textContent = '✅'; el.className = 'hHeard ok'; }
+      R.speaking = true; await new Promise(r => setTimeout(r, 250)); if (R.mode === 'en') await speakEn(it.ml.toLowerCase()); else await sayWait('L_' + it.k, 1500, true); R.speaking = false;
+      if (LRN !== R) return; if (R.hint) R.tries += R.hint; correct(false); }
+    // drag with a finger (or mouse); a plain tap sends the letter to its box if it is the next one that fits
+    tiles.forEach(t => {
+      let sx = 0, sy = 0, moved = false, id = null;
+      t.onpointerdown = e => { if (t.disabled || !R.asking) return; e.preventDefault(); id = e.pointerId; try { t.setPointerCapture(id); } catch { } sx = e.clientX; sy = e.clientY; moved = false; t.classList.add('drag'); };
+      t.onpointermove = e => { if (e.pointerId !== id) return; const dx = e.clientX - sx, dy = e.clientY - sy; if (Math.abs(dx) + Math.abs(dy) > 6) moved = true; t.style.transform = `translate(${dx}px,${dy}px) scale(1.12)`;
+        const hit = slots.find(s => { const r = s.getBoundingClientRect(); return e.clientX > r.left - 10 && e.clientX < r.right + 10 && e.clientY > r.top - 16 && e.clientY < r.bottom + 16; }); slots.forEach(s => s.classList.toggle('over', s === hit && !s.dataset.f)); };
+      const up = e => { if (e.pointerId !== id) return; id = null; t.classList.remove('drag'); slots.forEach(s => s.classList.remove('over'));
+        if (!moved) { const first = slots.find(x => !x.dataset.f); if (first && first.dataset.c === t.dataset.c) place(t, first); else wrong(t); return; } // a tap fills the boxes left to right
+        const r0 = t.getBoundingClientRect(), cx = r0.left + r0.width / 2, cy = r0.top + r0.height / 2;
+        let best = null, bd = 1e9; for (const s of slots) { if (s.dataset.f) continue; const r = s.getBoundingClientRect(), d = Math.hypot(r.left + r.width / 2 - cx, r.top + r.height / 2 - cy); if (d < bd) { bd = d; best = s; } }
+        const near = best && bd < Math.max(60, best.getBoundingClientRect().width * 1.1);
+        if (near && best.dataset.c === t.dataset.c) place(t, best); else if (near) wrong(t); else t.style.transform = ''; };
+      t.onpointerup = up; t.onpointercancel = e => { if (e.pointerId === id) { id = null; t.classList.remove('drag'); t.style.transform = ''; } };
+    });
+    $('henHear').onclick = () => hearName(false); $('henHint').onclick = () => hint(true);
+    if (R.i === 0 && voiceOn && R.mode === 'en') { R.speaking = true; speakEn('Spell ' + it.ml.toLowerCase() + '!').then(() => { R.speaking = false; }); }
   }
   function correct(byHand) {
     if (!LRN?.asking) return; LRN.asking = false; listener.stop(); if (LRN.tries === 0 && !byHand) LRN.first++; else if (LRN.tries === 0) LRN.first += 0.75; LRN.right++;
@@ -584,5 +624,5 @@ export function openVoiceHen(C) {
   $('henX').onclick = close;
   $('henVoice').onclick = () => { voiceOn = !voiceOn; localStorage.setItem('nv_hen_voice', voiceOn ? '1' : '0'); $('henVoice').textContent = voiceOn ? '🔊' : '🔇'; if (voiceOn) { loadVoice(); say('kokko'); } C.toast?.(voiceOn ? tr('🔊 ശബ്ദം ഓൺ') : tr('🔇 ശബ്ദം ഓഫ്')); };
   menu(); raf = requestAnimationFrame(loop);
-  openVoiceHen.debug = { learn: { go: learnGo, menu: learnMenu, state: () => LRN, correct: () => correct(false), heard: (l, f) => heard(l, f), hearing }, setLevel: v => { touchMode = true; raw = v; level = v; }, step: (dt, v) => { if (v != null) { raw = v; level = v; touchMode = false; an = null; } st = 'play'; step(dt); }, state: () => ({ st, lvl, hen, t: tNow, grains, L }), go, menu, draw, endCard, close, win: () => win() };
+  openVoiceHen.debug = { learn: { spell: () => ask$.querySelectorAll('.hSlot').length, go: learnGo, menu: learnMenu, state: () => LRN, correct: () => correct(false), heard: (l, f) => heard(l, f), hearing }, setLevel: v => { touchMode = true; raw = v; level = v; }, step: (dt, v) => { if (v != null) { raw = v; level = v; touchMode = false; an = null; } st = 'play'; step(dt); }, state: () => ({ st, lvl, hen, t: tNow, grains, L }), go, menu, draw, endCard, close, win: () => win() };
 }

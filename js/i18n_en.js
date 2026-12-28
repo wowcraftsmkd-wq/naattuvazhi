@@ -1707,4 +1707,8 @@ export const EN = {
   "പേര് പറയൂ, എന്നിട്ട് ✓ അമർത്തൂ": "Say the name, then tap ✓",
   "വേറെ ഒന്ന്": "Another one",
   "🎤 കേൾക്കാൻ അനുവാദം കിട്ടിയില്ല: കുട്ടി പറഞ്ഞാൽ ✓ അമർത്തൂ": "🎤 No permission to listen: tap ✓ when the child says it",
+  "വലിച്ച് ചേർക്കാം": "drag to build",
+  "അക്ഷരങ്ങൾ വലിച്ച് കള്ളിയിൽ വെക്കൂ": "Drag the letters into the boxes",
+  "സഹായം": "Help",
+  "വാക്ക് ചേർക്കാം": "Build the word",
 };
