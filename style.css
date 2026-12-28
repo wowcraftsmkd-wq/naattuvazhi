@@ -589,3 +589,36 @@ body.driving #bVeedu, body.sky #bVeedu, body.inroom #bVeedu, body.inArena #bVeed
 .confetti { position: fixed; inset: 0; pointer-events: none; z-index: 90; overflow: hidden; }
 .confetti i { position: absolute; top: -20px; width: 10px; height: 16px; border-radius: 2px; animation: confFall linear forwards; }
 @keyframes confFall { to { top: 110%; transform: rotate(720deg) translateX(40px); } }
+/* Kooval Kozhi: kids say the name of what they see */
+#henCard .hKids { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 100%; margin-top: 10px; padding: 12px; background: linear-gradient(135deg, #ffb703, #fb8500); color: #2b1600; font-weight: 800; font-size: 16px; }
+#henCard .hKids small { font-weight: 600; font-size: 12px; opacity: .85; }
+#henCard .hSeg { display: inline-flex; margin: 6px auto 2px; background: #eef1f4; border-radius: 999px; padding: 3px; gap: 3px; }
+#henCard .hSeg button { padding: 7px 16px; border-radius: 999px; background: transparent; color: #13202b; font-size: 14px; }
+#henCard .hSeg button.on { background: #2f7a2c; color: #fff; }
+#henCard .hPk { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 10px 0; }
+#henCard .hPk button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 4px; background: #2f7a2c; }
+#henCard .hPk button b { font-size: 28px; line-height: 1.1; font-family: "Anek Malayalam", system-ui, sans-serif; }
+#henCard .hPk button span { font-size: 14px; } #henCard .hPk button small { font-size: 12px; opacity: .9; }
+#henCard .hPk button[data-p="abc"] { grid-column: span 2; background: #3d5a99; }
+#henCard .hPk button[data-p="swaram"], #henCard .hPk button[data-p="vyanjanam"] { background: #8a3b8f; }
+#henCard .hStars { font-size: 40px; letter-spacing: 4px; color: #f2b705; animation: hRecPop .6s ease-out; }
+#henWrap.learn #henTime, #henWrap.learn .hMic { visibility: hidden; }
+#henAsk { position: absolute; left: 50%; top: calc(100px + env(safe-area-inset-top)); transform: translateX(-50%); width: min(88vw, 360px); background: rgba(255,255,255,.97); color: #13202b; border-radius: 26px; padding: 12px 14px 14px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,.25); animation: hAskIn .35s cubic-bezier(.2,1.4,.4,1); }
+#henAsk.hidden { display: none; }
+#henAsk .hQ { font-size: 12px; color: #6b7a86; font-weight: 700; }
+#henAsk .hPic { position: relative; height: min(30vh, 170px); display: flex; align-items: center; justify-content: center; }
+#henAsk .hPicEmo { font-size: min(24vh, 130px); line-height: 1; filter: drop-shadow(0 6px 6px rgba(0,0,0,.18)); }
+#henAsk .hPicSvg svg { width: min(26vh, 150px); height: min(26vh, 150px); filter: drop-shadow(0 6px 6px rgba(0,0,0,.18)); }
+#henAsk .hLet { position: absolute; left: 4px; top: 0; font: 800 min(12vh, 64px)/1 "Anek Malayalam", system-ui, sans-serif; color: #d9662b; background: #fff3e0; border-radius: 18px; padding: 6px 12px; }
+#henAsk .hName { font: 800 30px/1.2 "Anek Malayalam", system-ui, sans-serif; margin: 4px 0 2px; }
+#henAsk .hName b { color: #d9662b; }
+#henAsk .hHeard { min-height: 22px; font-size: 14px; color: #6b7a86; margin: 4px 0 8px; }
+#henAsk .hHeard.on { color: #2f7a2c; } #henAsk .hHeard.ok { font-size: 26px; }
+#henAsk .hAskRow { display: flex; gap: 10px; }
+#henAsk .hAskRow button { flex: 1; padding: 14px 8px; border-radius: 18px; border: 0; font: 800 18px "Anek Malayalam", sans-serif; color: #fff; background: #3d5a99; }
+#henAsk .hAskRow #henSaid { background: #2f7a2c; }
+#henAsk .hAskRow #henSaid.pulse { animation: hPulse 1s ease-in-out infinite; }
+#henAsk.ok { background: #e6f6df; transform: translateX(-50%) scale(1.04); transition: transform .2s, background .2s; }
+@keyframes hAskIn { from { transform: translate(-50%, 20px) scale(.8); opacity: 0; } to { transform: translateX(-50%); opacity: 1; } }
+@keyframes hPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(47,122,44,.6); } 50% { box-shadow: 0 0 0 10px rgba(47,122,44,0); } }
+#henCard .hLv { grid-template-columns: repeat(3, minmax(0, 1fr)); } #henCard .hLv button span { overflow-wrap: anywhere; font-size: 13px; line-height: 1.2; }
