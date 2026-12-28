@@ -161,10 +161,42 @@ function road(mb, s0, s1, theme) {
   for (let s = Math.ceil(s0 / 5) * 5; s < s1; s += 5) for (const x of [-LANE / 2, LANE / 2]) mb.box(0.12, 0.02, 2.2, x, 0.04, -(s + 1.1), '#e9e6da');
   for (const x of [-ROAD + 0.25, ROAD - 0.25]) mb.box(0.14, 0.02, L, x, 0.04, zc, theme === 'ghat' || theme === 'bridge' ? '#f2c230' : '#e9e6da');
   if (theme === 'bridge' || theme === 'ghat') return;
+  // a used road: tar patches, a manhole, oil drips down the middle of the lanes, a crack or two
+  for (let i = 0; i < Math.round(L / 9); i++) { const pw = rr(0.7, 2.4), pl = rr(0.8, 3.2); mb.box(pw, 0.012, pl, rr(-ROAD + 0.8, ROAD - 0.8), 0.036, -(s0 + R() * L), pick(['#373a3f', '#42464b', '#34373b']), rr(-0.2, 0.2)); }
+  if (R() < 0.5) { { const mx = pick([-LANE, 0, LANE]) * 0.9 + rr(-0.3, 0.3), mz = -(s0 + R() * L); mb.cyl(0.38, 0.38, 0.016, mx, 0.038, mz, '#6b6e72', 16); mb.cyl(0.3, 0.3, 0.02, mx, 0.04, mz, '#55585c', 16); } }
+  for (let i = 0; i < Math.round(L / 6); i++) { const x = pick([-LANE, 0, LANE]) + rr(-0.15, 0.15); mb.cyl(rr(0.15, 0.32), rr(0.15, 0.32), 0.008, x, 0.035, -(s0 + R() * L), '#34363a', 9); }
+  for (let i = 0; i < Math.round(L / 14); i++) mb.box(0.03, 0.01, rr(0.8, 2), rr(-ROAD + 0.5, ROAD - 0.5), 0.037, -(s0 + R() * L), '#24262a', rr(-0.8, 0.8));
   for (const side of [-1, 1]) {
     mb.box(FRONT - ROAD, 0.2, L, side * (ROAD + (FRONT - ROAD) / 2), 0.1, zc, theme === 'market' ? '#a59d8f' : '#bdb6a8');
     // painted curb: yellow and black blocks
     for (let s = Math.ceil(s0); s < s1; s += 1) mb.box(0.16, 0.22, 1, side * (ROAD + 0.08), 0.11, -(s + 0.5), (Math.floor(s) % 2) ? '#f2c230' : '#2a2a2a');
+  }
+}
+
+// ---------- life on the footpath: parked scooters and bikes, tea-shop chairs, a blue drum, a bucket, flower pots ----------
+function scooter(mb, x, z, a, col, bike) {
+  const c = Math.cos(a), sn = Math.sin(a), P = (lx, lz) => [x + lx * c + lz * sn, z - lx * sn + lz * c];
+  const at = (w, h, d, lx, y, lz, cl) => { const [px, pz] = P(lx, lz); mb.box(w, h, d, px, y, pz, cl, a); };
+  for (const lz of [-0.62, 0.62]) { const [px, pz] = P(0, lz); mb.cyl(0.25, 0.25, 0.1, px, 0.25, pz, '#1b1b1b', 12, a, 0, Math.PI / 2); mb.cyl(0.12, 0.12, 0.11, px, 0.25, pz, '#9e9e9e', 8, a, 0, Math.PI / 2); }
+  if (bike) { at(0.24, 0.24, 0.55, 0, 0.82, 0.12, col); at(0.12, 0.3, 0.9, 0, 0.5, -0.05, '#2b2b2b'); at(0.28, 0.1, 0.62, 0, 0.92, -0.32, '#1c1c1c'); at(0.08, 0.5, 0.08, 0, 0.75, 0.6, '#3a3a3a'); }
+  else { at(0.34, 0.42, 0.86, 0, 0.5, -0.12, col); at(0.3, 0.08, 0.5, 0, 0.3, 0.2, '#4a4a4a'); at(0.36, 0.72, 0.14, 0, 0.66, 0.5, col); at(0.3, 0.1, 0.6, 0, 0.79, -0.28, '#1e1e1e'); }
+  at(0.64, 0.05, 0.05, 0, 1.08, 0.52, '#222'); at(0.14, 0.1, 0.07, 0, 0.96, 0.6, '#fffbe0'); at(0.1, 0.05, 0.05, 0, 0.6, -0.72, '#c62828');
+}
+function streetLife(mb, s0, s1, theme) {
+  const L = s1 - s0, VC2 = ['#c62828', '#1565c0', '#f5f5f5', '#212121', '#6d4c41', '#00897b', '#9e9e9e', '#ad1457'];
+  for (const side of [-1, 1]) {
+    let s = s0 + rr(1, 6);
+    while (s < s1 - 1) {
+      const r = R(), x = side * (ROAD + rr(0.7, 1.3)), z = -s;
+      if (r < 0.42) { // a row of parked two-wheelers, nose to the shops
+        const n = 1 + Math.floor(R() * 3); for (let i = 0; i < n && s < s1 - 1; i++) { scooter(mb, side * (ROAD + 1.05), -s, side > 0 ? -Math.PI / 2 + 0.35 : Math.PI / 2 - 0.35, pick(VC2), R() < 0.4); s += 0.85; }
+      } else if (r < 0.55) { // red plastic chairs and a stool outside a tea shop
+        const col = pick(['#d32f2f', '#1976d2', '#f9a825']); for (let i = 0; i < 2; i++) { const zz = z - i * 0.6; mb.box(0.42, 0.05, 0.42, x, 0.45, zz, col); mb.box(0.42, 0.45, 0.05, x + side * 0.2, 0.7, zz, col, Math.PI / 2); for (const dx of [-0.17, 0.17]) for (const dz of [-0.17, 0.17]) mb.box(0.04, 0.45, 0.04, x + dx, 0.22, zz + dz, col); }
+      } else if (r < 0.63) { mb.cyl(0.3, 0.3, 0.85, x, 0.53, z, '#1565c0', 12); mb.cyl(0.31, 0.31, 0.05, x, 0.97, z, '#0d47a1', 12); }   // the blue water drum
+      else if (r < 0.7) { mb.cyl(0.18, 0.14, 0.3, x, 0.35, z, '#e65100', 8); mb.sph(0.2, x, 0.6, z, '#2e7d32', 1, 0.7, 1, 6); }   // a flower pot
+      else if (r < 0.76) { mb.box(0.5, 0.6, 0.4, x, 0.5, z, '#8d6e63'); mb.box(0.52, 0.04, 0.42, x, 0.82, z, '#5d4037'); }   // a wooden crate
+      s += rr(2.5, 6.5);
+    }
   }
 }
 
@@ -216,6 +248,10 @@ export function buildChunk(seg, s0, s1, theme, opts = {}) {
       for (let s2 = Math.ceil(s0 / 32) * 32 + (side > 0 ? 16 : 0); s2 < s1; s2 += 32) post(mb, side * (ROAD + 0.9), -s2, true);
       for (const y of [6.55, 6.85]) mb.box(0.03, 0.03, L, side * (ROAD + 0.9 + (y > 6.7 ? 0.5 : -0.5)), y, -(s0 + L / 2), '#2b2b2b');
     }
+    if (!(theme === 'stand' && !opts.noStand)) streetLife(mb, s0, s1, theme);
+    // festival buntings strung across the road now and then
+    if (R() < (theme === 'market' ? 0.6 : 0.3)) { const s = rr(s0 + 2, s1 - 2), y = 5.2; const cols = ['#e53935', '#fdd835', '#43a047', '#1e88e5', '#fb8c00', '#ffffff']; mb.box((ROAD + 0.9) * 2, 0.02, 0.02, 0, y + 0.18, -s, '#444');
+      for (let x = -ROAD - 0.6, i = 0; x < ROAD + 0.7; x += 0.42, i++) mb.cone(0.15, 0.3, x, y - Math.sin((x + ROAD) / (2 * ROAD + 1.8) * Math.PI) * 0.45, -s, cols[i % cols.length], 3, 0, Math.PI, 0); }
     // the trees behind everything, so gaps never show the empty world
     for (const side of [-1, 1]) { const zc = -(s0 + L / 2); mb.box(3, 7, L, side * (FRONT + 10), 3.5, zc, '#3f7a3a'); for (let i = 0; i < Math.round(L / 7); i++) mb.sph(rr(2, 3.2), side * (FRONT + rr(9, 12)), rr(6.5, 8.5), -(s0 + R() * L), pick(['#3c8d40', '#2e7d32', '#4e9a3c']), 1, 0.8, 1, 6); }
   }

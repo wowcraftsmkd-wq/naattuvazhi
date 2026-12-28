@@ -122,3 +122,37 @@ export function sfx(name, a = {}) {
 }
 function kickFx(t) { const o = ctx.createOscillator(); o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.15); const g = ctx.createGain(); env(g, t, 0.003, 0.4, 0.2); o.connect(g); g.connect(sfxBus); o.start(t); o.stop(t + 0.25); }
 function pluckFx(t, m, v) { const f = mtof(m); const g = ctx.createGain(); const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = f * 4; for (const det of [-5, 5]) { const o = ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = f; o.detune.value = det; o.connect(lp); o.start(t); o.stop(t + 0.5); } lp.connect(g); env(g, t, 0.004, v, 0.35); g.connect(sfxBus); g.connect(verb); }
+
+// ---------- the street around the runner: footsteps, breath, traffic, crowd, crows, wind ----------
+// A low traffic rumble and a crowd murmur in the town, wind that rises with speed, rain on the road, and his own feet.
+let amb = null;
+function loopNoise(type, f, q, gain) { const s = ctx.createBufferSource(); s.buffer = (noise(), noiseBuf); s.loop = true; const fl = ctx.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = ctx.createGain(); g.gain.value = 0.0001; s.connect(fl); fl.connect(g); g.connect(sfxBus); s.start(0, Math.random()); return { s, fl, g, base: gain }; }
+export function ambStart() {
+  if (!ctx || amb) return;
+  amb = { traffic: loopNoise('lowpass', 180, 0.7, 0.09), crowd: loopNoise('bandpass', 650, 0.9, 0.035), wind: loopNoise('highpass', 900, 0.5, 0.05), rain: loopNoise('highpass', 2600, 0.4, 0.05) };
+  // the crowd murmur rises and falls like voices
+  const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 0.7; lg.gain.value = 220; lfo.connect(lg); lg.connect(amb.crowd.fl.frequency); lfo.start();
+}
+export function ambSet(o) {
+  if (!ctx || !amb) return; const t = ctx.currentTime, k = soundOn ? 1 : 0;
+  const set = (n, v) => amb[n].g.gain.setTargetAtTime(Math.max(0.0001, v * amb[n].base * k), t, 0.4);
+  set('traffic', o.on ? (o.town ? 1 : 0.35) : 0); set('crowd', o.on ? o.town * (0.6 + 0.4 * festival) : 0); set('wind', o.on ? Math.min(1, Math.max(0, (o.speed - 8) / 10)) : 0); set('rain', o.rain ? 1 : 0);
+}
+let stepN = 0;
+export function footstep(o = {}) {
+  if (!ctx || !soundOn) return; const t = ctx.currentTime; stepN++;
+  // the heel: a soft low thump; on the bridge it is hollow and woody; on wet road a little splash
+  const n = noise(); const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = o.bridge ? 700 : 420; const g = ctx.createGain(); n.connect(lp); lp.connect(g); g.connect(sfxBus); env(g, t, 0.004, 0.12 + Math.random() * 0.04, 0.07); n.start(t, Math.random() * 0.5); n.stop(t + 0.12);
+  const o2 = ctx.createOscillator(); o2.frequency.setValueAtTime(o.bridge ? 150 : 95, t); o2.frequency.exponentialRampToValueAtTime(50, t + 0.06); const g2 = ctx.createGain(); o2.connect(g2); g2.connect(sfxBus); env(g2, t, 0.003, 0.06, 0.06); o2.start(t); o2.stop(t + 0.1);
+  if (o.wet) { const w = noise(); const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2200; bp.Q.value = 1.2; const gw = ctx.createGain(); w.connect(bp); bp.connect(gw); gw.connect(sfxBus); env(gw, t + 0.01, 0.004, 0.05, 0.09); w.start(t, Math.random() * 0.5); w.stop(t + 0.14); }
+  // breath on every second step, heavier the longer he runs
+  if (stepN % 2 === 0 && o.breath > 0.05) { const b = noise(); const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1100; bp.Q.value = 0.8; const gb = ctx.createGain(); b.connect(bp); bp.connect(gb); gb.connect(sfxBus); env(gb, t + 0.02, 0.05, 0.035 * o.breath, 0.18); b.start(t, Math.random() * 0.5); b.stop(t + 0.3); }
+}
+export function streetSfx(kind) {
+  if (!ctx || !soundOn) return; const t = ctx.currentTime;
+  if (kind === 'crow') { for (const d of [0, 0.32]) { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(620, t + d); o.frequency.exponentialRampToValueAtTime(430, t + d + 0.22); const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1300; bp.Q.value = 3; const g = ctx.createGain(); o.connect(bp); bp.connect(g); g.connect(sfxBus); env(g, t + d, 0.02, 0.05, 0.2); o.start(t + d); o.stop(t + d + 0.3); } }
+  else if (kind === 'farHorn') { const f = 380 + Math.random() * 200; for (const d of [0, 0.18]) { const o = ctx.createOscillator(); o.type = 'square'; o.frequency.value = f; const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900; const g = ctx.createGain(); o.connect(lp); lp.connect(g); g.connect(verb || sfxBus); env(g, t + d, 0.01, 0.025, 0.12); o.start(t + d); o.stop(t + d + 0.16); } }
+  else if (kind === 'bell') { const o = ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = 1760; const g = ctx.createGain(); o.connect(g); g.connect(sfxBus); env(g, t, 0.003, 0.04, 0.25); o.start(t); o.stop(t + 0.3); const o3 = ctx.createOscillator(); o3.type = 'triangle'; o3.frequency.value = 1760; const g3 = ctx.createGain(); o3.connect(g3); g3.connect(sfxBus); env(g3, t + 0.12, 0.003, 0.04, 0.25); o3.start(t + 0.12); o3.stop(t + 0.42); }
+  else if (kind === 'scrape') { const n = noise(); const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 900; bp.Q.value = 0.8; const g = ctx.createGain(); n.connect(bp); bp.connect(g); g.connect(sfxBus); env(g, t, 0.01, 0.12, 0.35); n.start(t, Math.random() * 0.5); n.stop(t + 0.4); }
+  else if (kind === 'oof') { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(210, t); o.frequency.exponentialRampToValueAtTime(140, t + 0.18); const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1100; const g = ctx.createGain(); o.connect(lp); lp.connect(g); g.connect(sfxBus); env(g, t, 0.01, 0.06, 0.2); o.start(t); o.stop(t + 0.25); }
+}

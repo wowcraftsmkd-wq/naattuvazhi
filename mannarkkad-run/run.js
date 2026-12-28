@@ -252,6 +252,16 @@ function releasePed(p) { if (p.ch.parent) p.ch.parent.remove(p.ch); p.ch.visible
 
 // ---------------- the runner, the dog, the lunch ----------------
 let hero = null, heroLook = null; const heroBox = new THREE.Group(); scene.add(heroBox);
+// ---- feel: a short freeze on a hard knock, camera shake that fades, his stride bobbing the camera, dust at his feet
+let hitStop = 0, trauma = 0, stepPh = 0, ambT = 0, streetT = 3;
+const DN = 90, dPos = new Float32Array(DN * 3), dVel = new Float32Array(DN * 3), dLife = new Float32Array(DN); let dI = 0;
+const dGeo = new THREE.BufferGeometry(); dGeo.setAttribute('position', new THREE.BufferAttribute(dPos, 3));
+const dustTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); const r = g.createRadialGradient(32, 32, 2, 32, 32, 30); r.addColorStop(0, 'rgba(255,255,255,.9)'); r.addColorStop(0.5, 'rgba(255,255,255,.35)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+const dust = new THREE.Points(dGeo, new THREE.PointsMaterial({ size: 0.38, map: dustTex, color: '#c9b49a', transparent: true, opacity: 0.45, depthWrite: false })); dust.frustumCulled = false; scene.add(dust);
+for (let i = 0; i < DN; i++) dPos[i * 3 + 1] = -99;
+function puff(p, n, spread = 0.5, up = 0.8) { for (let k = 0; k < n; k++) { const i = dI = (dI + 1) % DN; dPos[i * 3] = p.x + rr(-spread, spread); dPos[i * 3 + 1] = 0.08 + R() * 0.15; dPos[i * 3 + 2] = p.z + rr(-spread, spread); dVel[i * 3] = rr(-1, 1); dVel[i * 3 + 1] = rr(0.2, up); dVel[i * 3 + 2] = rr(-0.6, 0.6); dLife[i] = rr(0.5, 0.9); } }
+function dustStep(dt) { for (let i = 0; i < DN; i++) { if (dLife[i] <= 0) continue; dLife[i] -= dt; if (dLife[i] <= 0) { dPos[i * 3 + 1] = -99; continue; } dPos[i * 3] += dVel[i * 3] * dt; dPos[i * 3 + 1] += dVel[i * 3 + 1] * dt; dPos[i * 3 + 2] += dVel[i * 3 + 2] * dt; dVel[i * 3 + 1] *= 0.96; } dGeo.attributes.position.needsUpdate = true; dust.material.color.set(RAIN ? '#9fb2c2' : '#c9b49a'); }
+function jolt(tr, stop) { trauma = Math.min(1, trauma + tr); hitStop = Math.max(hitStop, stop); }
 const heroTurn = new THREE.Group(); heroTurn.rotation.y = Math.PI; heroBox.add(heroTurn); // the models face +z; the road runs to -z, so turn them round to run away from the camera
 const dog = new THREE.Group(); const tiger = makeTiger(); tiger.rotation.y = Math.PI; tiger.scale.multiplyScalar(0.86); dog.add(tiger); scene.add(dog);
 const pothi = S.makePothi();
@@ -285,7 +295,7 @@ function resetWorld() {
   for (let i = 0; i < 6; i++) genStep(seg, 0, 1);
 }
 function startRun() {
-  A.initAudio(); A.startMusic();
+  A.initAudio(); A.startMusic(); A.ambStart();
   RAIN = QS.has('rain') ? QS.get('rain') === '1' : (SV.runs > 0 && R() < 0.28); setLook(); rain.visible = RAIN;
   resetWorld();
   run = { score: 0, coins: 0, jumps: 0, slides: 0, turns: 0, chaya: 0, bus: 0, revives: 0, stumbles: 0, best: SV.best, recShown: false, start: performance.now(), bridge: 0, hintT: 0 };
@@ -340,7 +350,7 @@ function act(a) {
     if (P.y <= 0.001) { P.vy = 9.2; P.slideT = 0; run.jumps++; A.sfx('jump'); }
   } else if (a === 'D') {
     if (P.y > 0.001) P.vy = Math.min(P.vy, -14);
-    if (P.slideT <= 0) { run.slides++; A.sfx('slide'); }
+    if (P.slideT <= 0) { run.slides++; A.sfx('slide'); A.streetSfx('scrape'); puff(heroBox.position, 8, 0.35, 0.7); }
     P.slideT = 0.78;
   }
 }
@@ -381,8 +391,8 @@ function perf(ms) { if (state !== 'run' || paused || ms > 250) return; pfT += ms
 function frame(now) {
   requestAnimationFrame(frame);
   perf(now - tPrev);
-  let dt = Math.min(0.05, (now - tPrev) / 1000) * TS; tPrev = now; if (paused) dt = 0; clock.t += dt;
-  try { if (state === 'run' && dt > 0) step(dt); else if (state === 'dead') deadStep(dt); else if (state === 'menu') menuStep(dt); } catch (e) { if (!window.__errShown) { window.__errShown = 1; console.error(e); try { const d = document.createElement('div'); d.style.cssText = 'position:fixed;left:6px;bottom:6px;z-index:99;font:11px sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:3px 6px;border-radius:6px;pointer-events:none'; d.textContent = 'err: ' + String(e && e.message || e).slice(0, 90); document.body.appendChild(d); } catch (_) { } } }
+  let dt = Math.min(0.05, (now - tPrev) / 1000) * TS; tPrev = now; if (paused) dt = 0; if (hitStop > 0 && dt > 0) { hitStop -= dt; dt *= 0.04; } clock.t += dt;
+  try { if (state === 'run' && dt > 0) step(dt); else if (state === 'dead') deadStep(deadT < 0.7 ? dt * 0.4 : dt); else if (state === 'menu') menuStep(dt); } catch (e) { if (!window.__errShown) { window.__errShown = 1; console.error(e); try { const d = document.createElement('div'); d.style.cssText = 'position:fixed;left:6px;bottom:6px;z-index:99;font:11px sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:3px 6px;border-radius:6px;pointer-events:none'; d.textContent = 'err: ' + String(e && e.message || e).slice(0, 90); document.body.appendChild(d); } catch (_) { } } }
   // things everywhere
   const t = clock.t;
   for (const seg of segs) for (const o of seg.obs) if (o.type === 'pow' && o.m.visible) { o.inner.rotation.y = t * 2; o.inner.position.y = 0.9 + Math.sin(t * 3 + o.s0) * 0.15; }
@@ -400,6 +410,14 @@ function frame(now) {
   if (toastT > 0 && (toastT -= dt) <= 0) $('toast').classList.remove('on');
   if (popT > 0 && (popT -= dt) <= 0) $('pop').classList.remove('on');
   if (hintT > 0 && (hintT -= dt) <= 0) $('hint').classList.remove('on');
+  dustStep(dt);
+  // the camera breathes with his stride and shakes after a knock
+  if (state === 'run' || state === 'dead') {
+    const onFoot = state === 'run' && P.y <= 0.01 && P.slideT <= 0, b = onFoot ? Math.abs(Math.sin(stepPh * Math.PI)) : 0.5;
+    camera.position.y += (b - 0.5) * 0.07; camera.rotateZ(Math.sin(stepPh * Math.PI) * (onFoot ? 0.006 : 0));
+    if (trauma > 0) { const k = trauma * trauma, tt = clock.t * 40; camera.position.x += Math.sin(tt * 1.3) * 0.22 * k; camera.position.y += Math.sin(tt * 1.7 + 1) * 0.16 * k; camera.rotateZ(Math.sin(tt * 1.1 + 2) * 0.035 * k); trauma = Math.max(0, trauma - dt * 1.5); }
+  }
+  if ((ambT -= dt) <= 0) { ambT = 0.3; A.ambSet({ on: state === 'run' || state === 'menu', town: ['town', 'market', 'stand'].includes(curZone || 'stand') ? 1 : 0.2, speed: state === 'run' ? speedAt(P.D) : 0, rain: RAIN }); }
   renderer.render(scene, camera);
 }
 
@@ -415,11 +433,14 @@ function step(dt) {
   let v = speedAt(P.D) * (PW.chaya > 0 ? 1.55 : 1) * (P.stumbleT > 0 ? 0.72 : 1);
   A.setIntensity(clamp(P.D / 2500, 0, 1));
   P.s += v * dt; P.D += v * dt;
+  // footsteps in time with his stride (about three a second), his breath getting heavier over a long run
+  if (P.y <= 0.01 && P.slideT <= 0) { const ph = stepPh; stepPh += dt * clamp(v / 3.1, 2.6, 3.8); if (Math.floor(stepPh) !== Math.floor(ph)) { A.footstep({ bridge: curZone === 'bridge', wet: RAIN, breath: clamp((performance.now() - run.start) / 70000, 0.1, 1) }); if (R() < 0.35) puff(heroBox.position, 1, 0.2, 0.4); } }
+  if ((streetT -= dt) <= 0) { streetT = rr(3.5, 8); const town = ['town', 'market', 'stand'].includes(curZone); A.streetSfx(town ? pick(['crow', 'farHorn', 'farHorn', 'bell']) : pick(['crow', 'farHorn'])); }
   run.score += v * dt * SV.mult;
   // lanes: quick and smooth
   const tx = LANES[P.lane + 1]; const ox = P.x; P.x += (tx - P.x) * Math.min(1, dt * 14); P.xv = (P.x - ox) / dt;
   // jump and slide
-  if (P.y > 0 || P.vy > 0) { P.vy -= 25 * dt; P.y += P.vy * dt; if (P.y <= 0) { P.y = 0; P.vy = 0; A.sfx('land'); } }
+  if (P.y > 0 || P.vy > 0) { P.vy -= 25 * dt; P.y += P.vy * dt; if (P.y <= 0) { P.y = 0; P.vy = 0; A.sfx('land'); puff(heroBox.position, 6, 0.4, 0.9); jolt(0.12, 0); } }
   if (P.slideT > 0) P.slideT -= dt;
   // the junction: take the turn, or run into the wall
   if (seg.choice && P.s >= seg.L) {
@@ -498,7 +519,7 @@ function takePow(k) {
   if (k === 'mag') { PW.mag = magDur(); A.sfx('power'); toast(T('mag'), '🧲'); }
 }
 function stumble() {
-  run.stumbles++; A.sfx('stumble'); vib(60); flash();
+  run.stumbles++; A.sfx('stumble'); A.streetSfx('oof'); vib(60); flash(); jolt(0.5, 0.06); puff(heroBox.position, 10, 0.5, 1.1);
   if (dogClose > 0) { die('dog'); return; }
   dogClose = 7; P.stumbleT = 0.6; P.invT = Math.max(P.invT, 0.6); dogGap = Math.min(dogGap, 4); pop(T('stumble')); A.sfx('bark');
 }
@@ -529,7 +550,7 @@ function placeHero(dt, v) {
 // ---------------- the end of a run ----------------
 let deadWhy = '', deadX = '';
 function die(why, x = '') {
-  P.alive = false; state = 'dead'; deadT = 0; deadWhy = why; deadX = x; A.sfx(why === 'dog' ? 'bark' : 'crash'); if (why !== 'dog') A.sfx('bark'); vib([80, 40, 120]); flash();
+  P.alive = false; state = 'dead'; deadT = 0; deadWhy = why; deadX = x; jolt(why === 'dog' ? 0.4 : 0.95, why === 'dog' ? 0.05 : 0.13); puff(heroBox.position, 16, 0.7, 1.4); A.streetSfx('oof'); A.sfx(why === 'dog' ? 'bark' : 'crash'); if (why !== 'dog') A.sfx('bark'); vib([80, 40, 120]); flash();
   $('turnA').classList.remove('on'); $('pad').classList.add('hide'); $('speedfx').style.opacity = 0;
   hideHint();
 }
