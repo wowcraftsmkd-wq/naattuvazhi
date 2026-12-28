@@ -75,3 +75,6 @@ js/kaattuvazhi.js (story, puzzles, notebook), js/kv_art.js (all drawing) and js/
 - Floodlight cup: quarter-final, semi-final, final (2:30 each) against other teams, penalties on a draw; coins; team points table (win 3, draw 1, cup +5) from every player's record (Nostr events nv-7vote1 / nv-7st1).
 - Sevens nights in matches: floodlights, bamboo galleries with a crowd, chenda, fireworks on goals, Malayalam commentary.
 - Mannarkkad town: floodlit stadium with gallery and entrance arch, Christmas stars on shopfronts, bunting over the main roads near the bus stand, sevens flex boards.
+
+## കിഡ്സ് കളരി (Kids Kalari) · `kids/`
+A learning game for small children, opened from the 🧒 side button. Four ways to play: say the name (the phone's speech recognition listens, a parent's ✓ always works), make the word (drag jumbled letters into place, Malayalam letter blocks or English letters), trace letters with a finger, listen and touch the right picture. Sticker book, parents' corner (hold 🔒 for 2 seconds: voice, music, daily time limit, privacy note). No chat, no accounts, no ads; progress stays in localStorage. Source: `/mnt/project-files/kids-game/src/` (build.py bundles it into one plain script).
