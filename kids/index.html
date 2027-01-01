@@ -107,6 +107,12 @@ button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulat
 .kWord{font-size:clamp(30px,9vw,46px);font-weight:900;color:#2d6fb5;line-height:1.1}
 .kLetter{font-size:min(40vw,190px);font-weight:900;line-height:1;color:#f0506e;text-shadow:0 6px 0 rgba(240,80,110,.2)}
 .kSub{display:flex;align-items:center;gap:10px;font-size:clamp(22px,6vw,30px);font-weight:800;color:#2d6fb5}.kSub .hPicEmo,.kSub .hPicSvg{font-size:1.5em}
+.kStrip{display:flex;gap:6px;overflow-x:auto;max-width:96vw;padding:8px 12px;margin:4px 0 0;scrollbar-width:none;-webkit-overflow-scrolling:touch;scroll-snap-type:x proximity}.kStrip::-webkit-scrollbar{display:none}
+.kStrip i{flex:0 0 auto;width:32px;height:32px;border-radius:11px;background:rgba(255,255,255,.8);font-style:normal;font-weight:900;font-size:17px;color:#2d6fb5;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 0 rgba(45,111,181,.2);cursor:pointer;transition:transform .2s}
+.kStrip i.done{background:#3ec46d;color:#fff}.kStrip i.now{background:#ffd34d;color:#7a4a00;transform:scale(1.2);box-shadow:0 0 0 3px #fff}
+.kItem.abc{gap:2px}.kAbc{display:flex;align-items:baseline;justify-content:center;gap:.08em;font-size:min(32vw,146px);font-weight:900;line-height:.92;color:var(--lc);text-shadow:0 6px 0 rgba(30,60,100,.13)}.kAbc .sml{font-size:.74em}
+.kAbcPic{font-size:min(19vw,84px);line-height:1;margin-top:8px;filter:drop-shadow(0 6px 5px rgba(30,60,100,.16))}.kAbcPic .hPicSvg{font-size:1.1em}
+.kAbcWord{font-size:clamp(28px,8vw,40px);font-weight:900;color:#2d6fb5;line-height:1.15;margin-top:4px}.kAbcWord u{text-decoration:none}
 .kSay,.kSpell,.kFind,.kTrace{flex:1;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:0;padding-bottom:6px}
 .kHeard{min-height:24px;font-size:15px;font-weight:700;color:#2d4a72;text-align:center;max-width:520px;padding:0 70px;line-height:1.35}
 .kSayBar{display:flex;align-items:center;justify-content:center;gap:14px}
@@ -186,6 +192,7 @@ button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulat
 .kRest h2{margin:6px 0 0;font-size:30px}.kRest p{margin:0 0 16px;font-size:17px;opacity:.9}.kRest small{opacity:.7}
 /* landscape phones: side by side */
 @media (orientation:landscape) and (max-height:520px){
+.kAbc{font-size:min(23vh,104px)}.kAbcPic{font-size:min(13vh,58px);margin-top:4px}.kAbcWord{font-size:26px}.kStrip{max-width:60vw;padding:4px 10px}.kStrip i{width:26px;height:26px;font-size:14px;border-radius:9px}
  .kHero{margin:0}.kMascot{width:90px}.kName h1{font-size:36px}
  .kModes{grid-template-columns:repeat(4,1fr);gap:10px}.kMode{min-height:118px}
  .kMascot.corner{display:none}
@@ -195,14 +202,15 @@ button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulat
  .kItem.sm{width:min(28vh,110px)}.kItem.sm .kPic{font-size:min(18vh,72px)}.kSlot{width:60px;height:62px;font-size:32px;border-radius:16px}.kSlots.long .kSlot{width:54px;height:58px;font-size:28px}
  .kSpell .kSayBar{position:fixed;right:calc(12px + env(safe-area-inset-right));top:50%;transform:translateY(-50%)}
  .kTrace{flex-direction:row}.kPad{width:min(74vh,420px)}
- .kFind{flex-direction:row;gap:14px}.kChoices{width:auto;flex:0 1 auto;max-width:none;grid-template-columns:repeat(4,min(30vh,130px))}.kChoices.n3{grid-template-columns:repeat(3,min(36vh,150px))}.kChoices.n2{grid-template-columns:repeat(2,min(40vh,160px))}
- .kChoice{font-size:min(20vh,84px)}.kAsk{flex-direction:column;padding:12px 16px;font-size:20px;max-width:200px;text-align:center}
+ .kFind{flex-direction:row;gap:12px}.kChoices{width:auto;flex:0 1 auto;max-width:none;gap:10px;grid-template-columns:repeat(4,min(30vh,130px,calc((100vw - 250px) / 4)))}.kChoices.n3{grid-template-columns:repeat(3,min(36vh,150px,calc((100vw - 240px) / 3)))}.kChoices.n2{grid-template-columns:repeat(2,min(40vh,160px,calc((100vw - 230px) / 2)))}
+ .kChoice{font-size:min(20vh,84px,calc((100vw - 250px) / 6))}.kAsk{flex-direction:column;padding:10px 12px;font-size:18px;max-width:170px;flex:0 0 auto;text-align:center}
 }
+@media (orientation:landscape) and (max-height:420px){.kSay .kSayBar{display:grid;grid-template-columns:auto auto;gap:10px 12px;align-items:center;justify-items:center}.kSay .kMic{width:84px;height:84px;font-size:38px}}
 </style>
 </head>
 <body>
 <div id="app"></div>
 <noscript>Please turn on JavaScript to play.</noscript>
-<script src="kids.bundle.js?v=d96bcd4c"></script>
+<script src="kids.bundle.js?v=f7ede83d"></script>
 </body>
 </html>
